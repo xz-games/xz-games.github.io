@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knightfall · Hall of Conviction — XSZ</title>
+<link rel="stylesheet" href="detail.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="./">← XSZ GAMES</a>
+    <a class="playbtn" href="knightfall/">▸ PLAY GAME</a>
+  </div>
+
+  <h1>Knightfall · Hall of Conviction</h1>
+  <div class="sub">2D · ACTION · PIXEL · 8 HALLS · BOSS POWERS — by Xiaoshan Zhong</div>
+
+  <div class="video">
+    <video src="media/knightfall.mp4" poster="media/knightfall.jpg" autoplay muted loop playsinline controls></video>
+  </div>
+
+  <div class="panel">
+    <h2>About</h2>
+    <p style="font-size:14px;line-height:1.75;color:#bfd1e2">
+      A pixel knight fights his way out of a condemned prison. Six melee weapons — sword, great blade, whirl, spear, twin, maul —
+      nine ranged arts, a shield that blocks anything coming at your face, and eight halls ending in a boss that hands you its own power.
+      Runs on desktop and on iPad with on-screen touch keys.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Ratings &amp; Reviews</h2>
+    <div class="scoretop">
+      <div>
+        <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
+        <div class="avgstars" id="ravgstars">☆☆☆☆☆</div>
+        <div class="avgmeta" id="ravgmeta">no ratings yet</div>
+      </div>
+      <div class="bars" id="rbars" style="flex:1;min-width:240px;margin-top:0"></div>
+    </div>
+
+    <div class="picker">
+      <div class="stars"></div>
+      <div class="pickval" id="rpick">Tap a star — left half = .5, right half = whole</div>
+    </div>
+
+    <form class="form">
+      <div class="row2">
+        <div>
+          <label for="rname">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="off">
+        </div>
+        <div>
+          <label>HOW TO ADD YOUR SCORE</label>
+          <div class="hint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+        </div>
+      </div>
+      <div>
+        <label for="rtext">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="What did you like? What was too hard?"></textarea>
+      </div>
+      <button class="send" type="submit">POST REVIEW</button>
+      <div class="hint">Reviews are stored in this browser (demo build).</div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Player comments</h2>
+    <div class="list" id="rlist"></div>
+  </div>
+
+  <footer>
+    itch.io: <a href="https://xiaoshanzhong.itch.io/knightfall">xiaoshanzhong.itch.io/knightfall</a><br>
+    Built with vanilla JS and Canvas. No ads, no installs.
+  </footer>
+</div>
+<script>window.GAME_ID = 'knightfall';</script>
+<script src="reviews.js"></script>
+</body>
+</html>
