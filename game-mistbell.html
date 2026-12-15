@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mistbell Archipelago — XSZ</title>
+<link rel="stylesheet" href="detail.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="./">← XSZ GAMES</a>
+    <a class="playbtn" href="mistbell/">▸ PLAY GAME</a>
+  </div>
+
+  <h1>Mistbell Archipelago</h1>
+  <div class="sub">3D · EXPLORE · FIRST PERSON · ISLANDS — by Xiaoshan Zhong</div>
+
+  <div class="video">
+    <video src="media/mistbell.mp4" poster="media/mistbell.jpg" autoplay muted loop playsinline controls></video>
+  </div>
+
+  <div class="panel">
+    <h2>About</h2>
+    <p style="font-size:14px;line-height:1.75;color:#bfd1e2">
+      A first-person archipelago you can walk, climb and glide across. Forests, cliffs, ruined arches and wild animals;
+      gather wood and stone, keep your lantern lit, and ring the fog bell hidden on the far island.
+      Built with three.js — it runs in the browser, no download.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Ratings &amp; Reviews</h2>
+    <div class="scoretop">
+      <div>
+        <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
+        <div class="avgstars" id="ravgstars">☆☆☆☆☆</div>
+        <div class="avgmeta" id="ravgmeta">no ratings yet</div>
+      </div>
+      <div class="bars" id="rbars" style="flex:1;min-width:240px;margin-top:0"></div>
+    </div>
+
+    <div class="picker">
+      <div class="stars"></div>
+      <div class="pickval" id="rpick">Tap a star — left half = .5, right half = whole</div>
+    </div>
+
+    <form class="form">
+      <div class="row2">
+        <div>
+          <label for="rname">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="off">
+        </div>
+        <div>
+          <label>HOW TO ADD YOUR SCORE</label>
+          <div class="hint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+        </div>
+      </div>
+      <div>
+        <label for="rtext">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="What did you like? What was too hard?"></textarea>
+      </div>
+      <button class="send" type="submit">POST REVIEW</button>
+      <div class="hint">Reviews are stored in this browser (demo build).</div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Player comments</h2>
+    <div class="list" id="rlist"></div>
+  </div>
+
+  <footer>
+    Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>
+    Built with three.js. Runs in the browser.
+  </footer>
+</div>
+<script>window.GAME_ID = 'mistbell';</script>
+<script src="reviews.js"></script>
+</body>
+</html>
