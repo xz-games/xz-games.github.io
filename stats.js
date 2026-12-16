@@ -2,7 +2,7 @@
    每次页面打开往 abacus.jasoncameron.dev 计数一次；数据看 stats.html。
    微信 / iPad / 国内网络都能加载，失败也不影响页面本身。 */
 (function () {
-  var NS = 'xz-games';
+  var NS = 'xszgames';
   var API = 'https://abacus.jasoncameron.dev';
   var page = window.STATS_PAGE || (function () {
     var p = location.pathname;
