@@ -1,6 +1,6 @@
 /* stats.js —— 极简访问统计（无需账号、无 Cookie、无 Google 依赖）
-   每次页面打开往 abacus.jasoncameron.dev 计数一次；数据看 stats.html。
-   微信 / iPad / 国内网络都能加载，失败也不影响页面本身。 */
+   每次页面打开往 abacus.jasoncameron.dev 计数；离开页面时再记一次停留时长档位。
+   数据在 stats.html 看。微信 / iPad / 国内网络都能加载，失败也不影响页面本身。 */
 (function () {
   var NS = 'xszgames';
   var API = 'https://abacus.jasoncameron.dev';
@@ -27,4 +27,25 @@
   hit(page + '-d' + today);                   // 当天
   if (touch) hit(page + '-touch-total');      // 触屏累计
   hit(page + '-d' + today + '-h' + Math.floor(now.getHours() / 6));  // 当天时段（0/6/12/18 起）
+
+  /* 停留时长：6 档，离开页面（切后台 / 关标签 / 跳走）时记一次
+     0:<10s  1:10-30s  2:30-60s  3:1-3min  4:3-10min  5:>=10min */
+  var t0 = Date.now(), sent = false;
+  function durBucket(sec) {
+    if (sec < 10) return 0;
+    if (sec < 30) return 1;
+    if (sec < 60) return 2;
+    if (sec < 180) return 3;
+    if (sec < 600) return 4;
+    return 5;
+  }
+  function sendDuration() {
+    if (sent) return;
+    var sec = (Date.now() - t0) / 1000;
+    if (sec < 1) return;
+    sent = true;
+    hit(page + '-dur' + durBucket(sec));
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) sendDuration(); });
+  window.addEventListener('pagehide', sendDuration);
 })();
