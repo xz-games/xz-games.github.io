@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>访问统计 · XSZ Games</title>
+<style>
+  :root{--bg:#070a0e;--panel:#0d121a;--line:#1c2531;--txt:#d7e3f2;--dim:#7d8da3;--acc:#5fd2c0}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 20px 80px}
+  h1{font-size:22px;margin:0 0 6px;letter-spacing:.02em}
+  p.sub{color:var(--dim);margin:0 0 26px;font-size:13px}
+  .tabs{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+  .tab{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--dim);cursor:pointer;font-size:13px}
+  .tab.on{border-color:var(--acc);color:var(--acc)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card b{display:block;font-size:26px;line-height:1.2;color:var(--acc);font-variant-numeric:tabular-nums}
+  .card span{font-size:12px;color:var(--dim)}
+  h2{font-size:14px;color:var(--dim);font-weight:500;margin:26px 0 10px;letter-spacing:.04em}
+  .bars{display:flex;align-items:flex-end;gap:8px;height:120px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+  .b i{display:block;width:100%;background:linear-gradient(180deg,#5fd2c0,#2a6f68);border-radius:4px;min-height:2px}
+  .b em{font-size:11px;color:var(--dim);font-style:normal;font-variant-numeric:tabular-nums}
+  .hours{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .h{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+  .h b{display:block;font-size:20px;color:var(--txt);font-variant-numeric:tabular-nums}
+  .h span{font-size:11px;color:var(--dim)}
+  .note{margin-top:30px;padding:14px 16px;border-left:2px solid var(--line);color:var(--dim);font-size:13px}
+  a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>访问统计</h1>
+  <p class="sub">XSZ Games · 数据来自一个不依赖 Google 的公开计数接口，微信 / iPad 打开也能记上。</p>
+
+  <div class="tabs">
+    <button class="tab on" data-p="home">首页</button>
+    <button class="tab" data-p="knightfall">Knightfall 页</button>
+    <button class="tab" data-p="mistbell">Mistbell 页</button>
+  </div>
+
+  <div class="cards">
+    <div class="card"><b id="all">—</b><span>累计访问</span></div>
+    <div class="card"><b id="today">—</b><span>今天</span></div>
+    <div class="card"><b id="yday">—</b><span>昨天</span></div>
+    <div class="card"><b id="touchPct">—</b><span>触屏设备占比</span></div>
+  </div>
+
+  <h2>最近 7 天</h2>
+  <div class="bars" id="bars"></div>
+
+  <h2>今天的时间分布</h2>
+  <div class="hours" id="hours"></div>
+
+  <div class="note">
+    这里只能看到「有多少次、什么时候、用的什么设备」，看不到具体是谁——网页本身拿不到姓名。想收人名和具体问题走的是反馈表单。
+  </div>
+</div>
+<script>
+(function(){
+  var NS='xz-games', API='https://abacus.jasoncameron.dev';
+  var page='home';
+  function pad(n){return n<10?'0'+n:''+n;}
+  function ymd(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());}
+  function get(key){
+    return fetch(API+'/get/'+NS+'/'+key,{mode:'cors'})
+      .then(function(r){ return r.ok?r.json():{value:0}; })
+      .then(function(j){ return (j&&j.value)||0; })
+      ['catch'](function(){ return 0; });
+  }
+  function sum(arr){ return arr.reduce(function(a,b){return a+b;},0); }
+
+  function load(){
+    var now=new Date(), today=ymd(now);
+    var y=new Date(now.getTime()-86400000), yday=ymd(y);
+    var days=[];
+    for(var i=6;i>=0;i--){ var d=new Date(now.getTime()-i*86400000); days.push({k:page+'-d'+ymd(d), label:(d.getMonth()+1)+'/'+d.getDate()}); }
+    var jobs=[get(page+'-total'),get(page+'-d'+today),get(page+'-d'+yday),get(page+'-touch-total')];
+    days.forEach(function(d){ jobs.push(get(d.k)); });
+    var hours=['0-5','6-11','12-17','18-23'];
+    hours.forEach(function(h,i){ jobs.push(get(page+'-d'+today+'-h'+i)); });
+
+    Promise.all(jobs).then(function(v){
+      var all=v[0], t=v[1], yd=v[2], touch=v[3];
+      var dayVals=v.slice(4,11), hourVals=v.slice(11,15);
+      document.getElementById('all').textContent=all||0;
+      document.getElementById('today').textContent=t||0;
+      document.getElementById('yday').textContent=yd||0;
+      document.getElementById('touchPct').textContent=all?Math.round(touch/all*100)+'%':'—';
+
+      var max=Math.max(1,Math.max.apply(null,dayVals.concat([t||0])));
+      document.getElementById('bars').innerHTML=days.map(function(d,i){
+        var n=dayVals[i]||0, h=Math.max(2,Math.round(n/max*88));
+        return '<div class="b"><em>'+n+'</em><i style="height:'+h+'px"></i><em>'+d.label+'</em></div>';
+      }).join('');
+
+      document.getElementById('hours').innerHTML=hours.map(function(h,i){
+        return '<div class="h"><b>'+(hourVals[i]||0)+'</b><span>'+h+' 点</span></div>';
+      }).join('');
+    });
+  }
+
+  document.querySelectorAll('.tab').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); page=b.getAttribute('data-p'); load();
+    });
+  });
+  load();
+})();
+</script>
+</body>
+</html>
