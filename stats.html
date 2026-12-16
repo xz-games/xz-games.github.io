@@ -27,6 +27,13 @@
   .h{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
   .h b{display:block;font-size:20px;color:var(--txt);font-variant-numeric:tabular-nums}
   .h span{font-size:11px;color:var(--dim)}
+  .durs{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 16px}
+  .drow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(28,37,49,.7);font-size:13px}
+  .drow:last-child{border-bottom:0}
+  .drow span:first-child{width:86px;color:var(--dim)}
+  .drow .bar{flex:1;height:8px;background:#131b26;border-radius:4px;overflow:hidden}
+  .drow .bar i{display:block;height:100%;background:linear-gradient(90deg,#3aa79b,#5fd2c0)}
+  .drow span:last-child{width:54px;text-align:right;font-variant-numeric:tabular-nums}
   .note{margin-top:30px;padding:14px 16px;border-left:2px solid var(--line);color:var(--dim);font-size:13px}
   a{color:var(--acc)}
 </style>
@@ -34,7 +41,7 @@
 <body>
 <div class="wrap">
   <h1>访问统计</h1>
-  <p class="sub">XSZ Games · 数据来自一个不依赖 Google 的公开计数接口，微信 / iPad 打开也能记上。</p>
+  <p class="sub">XSZ Games · 不依赖 Google 的公开计数接口，微信 / iPad 打开也能记上。</p>
 
   <div class="tabs">
     <button class="tab on" data-p="home">首页</button>
@@ -46,6 +53,7 @@
     <div class="card"><b id="all">—</b><span>累计访问</span></div>
     <div class="card"><b id="today">—</b><span>今天</span></div>
     <div class="card"><b id="yday">—</b><span>昨天</span></div>
+    <div class="card"><b id="avg">—</b><span>平均停留时长</span></div>
     <div class="card"><b id="touchPct">—</b><span>触屏设备占比</span></div>
   </div>
 
@@ -55,14 +63,20 @@
   <h2>今天的时间分布</h2>
   <div class="hours" id="hours"></div>
 
+  <h2>停留时长分布（共 <span id="durN">0</span> 次有离开记录的访问）</h2>
+  <div class="durs" id="durs"></div>
+
   <div class="note">
-    这里只能看到「有多少次、什么时候、用的什么设备」，看不到具体是谁——网页本身拿不到姓名。想收人名和具体问题走的是反馈表单。
+    停留时长是「打开页面 → 切后台 / 关标签 / 跳走」之间的时间，只统计真的发生离开动作的访问；手机微信里切出去通常能记上，直接关浏览器进程可能来不及发出去，所以样本会比总访问少。<br>
+    这里只能看到「多少次、什么时候、用了多久、什么设备」，看不到具体是谁——网页拿不到姓名。要收人名和具体问题走的是反馈表单。
   </div>
 </div>
 <script>
 (function(){
   var NS='xszgames', API='https://abacus.jasoncameron.dev';
   var page='home';
+  var DUR=['<10 秒','10–30 秒','30–60 秒','1–3 分钟','3–10 分钟','≥10 分钟'];
+  var MID=[5,20,45,120,390,900];
   function pad(n){return n<10?'0'+n:''+n;}
   function ymd(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());}
   function get(key){
@@ -71,25 +85,45 @@
       .then(function(j){ return (j&&j.value)||0; })
       ['catch'](function(){ return 0; });
   }
-  function sum(arr){ return arr.reduce(function(a,b){return a+b;},0); }
+  function fmtDur(sec){
+    if(!sec) return '—';
+    if(sec<60) return Math.round(sec)+' 秒';
+    var m=Math.floor(sec/60), s=Math.round(sec%60);
+    return m+' 分'+(s?s+' 秒':'');
+  }
 
   function load(){
     var now=new Date(), today=ymd(now);
     var y=new Date(now.getTime()-86400000), yday=ymd(y);
     var days=[];
     for(var i=6;i>=0;i--){ var d=new Date(now.getTime()-i*86400000); days.push({k:page+'-d'+ymd(d), label:(d.getMonth()+1)+'/'+d.getDate()}); }
+    var hours=['0-5','6-11','12-17','18-23'];
+
     var jobs=[get(page+'-total'),get(page+'-d'+today),get(page+'-d'+yday),get(page+'-touch-total')];
     days.forEach(function(d){ jobs.push(get(d.k)); });
-    var hours=['0-5','6-11','12-17','18-23'];
     hours.forEach(function(h,i){ jobs.push(get(page+'-d'+today+'-h'+i)); });
+    var iDurStart=jobs.length;
+    for(var b=0;b<6;b++){ jobs.push(get(page+'-dur'+b)); }
 
     Promise.all(jobs).then(function(v){
       var all=v[0], t=v[1], yd=v[2], touch=v[3];
-      var dayVals=v.slice(4,11), hourVals=v.slice(11,15);
+      var dayVals=v.slice(4,11), hourVals=v.slice(11,15), durVals=v.slice(iDurStart,iDurStart+6);
+
       document.getElementById('all').textContent=all||0;
       document.getElementById('today').textContent=t||0;
       document.getElementById('yday').textContent=yd||0;
       document.getElementById('touchPct').textContent=all?Math.round(touch/all*100)+'%':'—';
+
+      var durN=durVals.reduce(function(a,b){return a+b;},0);
+      var durSum=durVals.reduce(function(a,n,i){return a+MID[i]*n;},0);
+      document.getElementById('avg').textContent=durN?fmtDur(durSum/durN):'—';
+      document.getElementById('durN').textContent=durN;
+
+      var dmax=Math.max(1,Math.max.apply(null,durVals));
+      document.getElementById('durs').innerHTML=DUR.map(function(lab,i){
+        var n=durVals[i]||0, w=Math.round(n/dmax*100);
+        return '<div class="drow"><span>'+lab+'</span><span class="bar"><i style="width:'+w+'%"></i></span><span>'+n+' 人</span></div>';
+      }).join('');
 
       var max=Math.max(1,Math.max.apply(null,dayVals.concat([t||0])));
       document.getElementById('bars').innerHTML=days.map(function(d,i){
