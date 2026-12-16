@@ -1,21 +1,57 @@
-/* reviews.js —— 评分 + 评论（当前为本机演示版：数据存在浏览器 localStorage）
-   后端接好后只需改 Store.read / Store.write 两个函数即可全网共享。 */
+/* reviews.js —— 评分 + 评论（全网共享：数据存在 Google Apps Script 后端）
+   读：JSONP（GET ?callback=xxx）；写：POST text/plain（no-cors）。
+   本地 localStorage 只做缓存/离线兜底。 */
 (function () {
   'use strict';
   var MAX = 5, STEP = 0.5;
-  var KEY = 'xsz.reviews.' + (window.GAME_ID || 'game');
+  var GAME = window.GAME_ID || 'game';
+  var KEY = 'xsz.reviews.' + GAME;
+  var API = 'https://script.google.com/macros/s/AKfycbzqEXX_0oX1HO9LMY_PTI1VRN-vfr87hBzG0paqotOs7DPGcAo88Flrwf7m8fX3lHOO/exec';
+
+  var cache = [];
+  try { cache = JSON.parse(localStorage.getItem(KEY) || 'null') || []; } catch (e) { cache = []; }
 
   var Store = {
-    read: function () {
-      try { return JSON.parse(localStorage.getItem(KEY) || 'null') || []; } catch (e) { return []; }
+    seq: 0,
+    all: function () {
+      return cache.filter(function (r) { return !r.game || r.game === GAME; });
     },
-    write: function (list) {
-      try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { }
+    load: function (cb) {
+      var done = false;
+      function finish() { if (done) return; done = true; if (cb) cb(); }
+      var name = 'xszcb' + (++Store.seq);
+      window[name] = function (data) {
+        if (Array.isArray(data)) {
+          cache = data;
+          try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { }
+        }
+        try { delete window[name]; } catch (e) { window[name] = undefined; }
+        finish();
+      };
+      var sc = document.createElement('script');
+      sc.src = API + '?callback=' + name + '&t=' + Date.now();
+      sc.onerror = function () { finish(); };
+      document.head.appendChild(sc);
+      setTimeout(finish, 9000);
     },
+    push: function (entry) {
+      cache.push(entry);
+      try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { }
+      try {
+        fetch(API, {
+          method: 'POST', mode: 'no-cors', cache: 'no-store',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(entry)
+        }).catch(function () { });
+      } catch (e) { }
+      setTimeout(function () { Store.load(render); }, 1800);
+      setTimeout(function () { Store.load(render); }, 5000);
+    }
   };
 
   var stars = [];
-  var picked = 0;
+  var picked = -1;          // -1 = 还没选；0 = 明确打 0 分
+  var zeroEl;
   var form, nameEl, textEl, listEl, avgEl, avgStarsEl, avgMetaEl, barsEl, pickEl;
 
   function fmtScore(s) { return (Math.round(s * 2) / 2).toFixed(1).replace(/\.0$/, ''); }
@@ -46,6 +82,15 @@
         stars.push(d);
       })(i);
     }
+    // 0 分：单独的按钮，点它就是打 0 分（不是"没选"）
+    zeroEl = document.createElement('button');
+    zeroEl.type = 'button';
+    zeroEl.className = 'zero-pick';
+    zeroEl.textContent = '0 / 5';
+    zeroEl.style.cssText = 'margin-left:12px;padding:3px 12px;border:1px solid #5a6b80;background:transparent;color:#c9d6e5;border-radius:999px;font-size:12px;line-height:1.4;cursor:pointer';
+    box.appendChild(zeroEl);
+    zeroEl.addEventListener('click', function (e) { e.stopPropagation(); picked = 0; paint(); });
+
     box.addEventListener('click', function (e) {
       var t = e.target.closest('span');
       if (!t) return;
@@ -70,11 +115,19 @@
       else if (v >= level - 0.5) el.classList.add('half');
       el.querySelector('.glyph').style.clipPath = '';
     });
-    if (pickEl) pickEl.innerHTML = picked ? 'Your rating: <b>' + fmtScore(picked) + '</b> / 5' : 'Tap a star — left half = .5, right half = whole';
+    if (zeroEl) {
+      var on = (picked === 0 && hover === undefined);
+      zeroEl.style.borderColor = on ? '#5fd2c0' : '#5a6b80';
+      zeroEl.style.color = on ? '#5fd2c0' : '#c9d6e5';
+    }
+    if (pickEl) {
+      if (picked < 0) pickEl.innerHTML = 'Tap a star — left half = .5, right half = whole. Or press <b>0 / 5</b> to give zero.';
+      else pickEl.innerHTML = 'Your rating: <b>' + fmtScore(picked) + '</b> / 5';
+    }
   }
 
   function render() {
-    var list = Store.read();
+    var list = Store.all();
     var total = list.length;
     var sum = list.reduce(function (a, r) { return a + (r.score || 0); }, 0);
     var avg = total ? sum / total : 0;
@@ -83,10 +136,9 @@
     avgMetaEl.textContent = total ? total + (total > 1 ? ' ratings' : ' rating') : 'no ratings yet';
 
     var buckets = [];
-    for (var s = MAX; s >= STEP; s -= STEP) buckets.push({ s: s, n: 0 });
+    for (var s = MAX; s >= 0; s -= STEP) buckets.push({ s: s, n: 0 });
     list.forEach(function (r) {
       var sc = Math.round((r.score || 0) * 2) / 2;
-      if (sc <= 0) return;
       var b = buckets.find(function (x) { return Math.abs(x.s - sc) < 0.01; });
       if (b) b.n++;
     });
@@ -119,13 +171,12 @@
     var name = (nameEl.value || '').trim();
     var text = (textEl.value || '').trim();
     if (!name) { alert('Please write your name first.'); nameEl.focus(); return; }
-    if (!picked) { alert('Please pick a score (0.5 – 5).'); return; }
+    if (picked < 0) { alert('Please pick a score (0 – 5).'); return; }
     if (!text) { alert('Please write a short comment.'); textEl.focus(); return; }
-    var list = Store.read();
-    list.push({ name: name.slice(0, 24), score: picked, text: text.slice(0, 400), ts: Date.now() });
-    Store.write(list);
+    var entry = { name: name.slice(0, 24), score: picked, text: text.slice(0, 400), ts: Date.now(), game: GAME };
+    Store.push(entry);
     textEl.value = '';
-    picked = 0;
+    picked = -1;
     paint();
     render();
   }
@@ -144,5 +195,6 @@
     paint();
     if (form) form.addEventListener('submit', submit);
     render();
+    Store.load(render);
   });
 })();
