@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="Pragma" content="no-cache">
 <title>访问统计 · XSZ Games</title>
 <style>
   :root{--bg:#070a0e;--panel:#0d121a;--line:#1c2531;--txt:#d7e3f2;--dim:#7d8da3;--acc:#5fd2c0}
@@ -99,13 +101,22 @@
     for(var i=6;i>=0;i--){ var d=new Date(now.getTime()-i*86400000); days.push({k:page+'-d'+ymd(d), label:(d.getMonth()+1)+'/'+d.getDate()}); }
     var hours=['0-5','6-11','12-17','18-23'];
 
-    var jobs=[get(page+'-total'),get(page+'-d'+today),get(page+'-d'+yday),get(page+'-touch-total')];
-    days.forEach(function(d){ jobs.push(get(d.k)); });
-    hours.forEach(function(h,i){ jobs.push(get(page+'-d'+today+'-h'+i)); });
-    var iDurStart=jobs.length;
-    for(var b=0;b<6;b++){ jobs.push(get(page+'-dur'+b)); }
+    var keys=[page+'-total', page+'-d'+today, page+'-d'+yday, page+'-touch-total'];
+    days.forEach(function(d){ keys.push(d.k); });
+    hours.forEach(function(h,i){ keys.push(page+'-d'+today+'-h'+i); });
+    var iDurStart=keys.length;
+    for(var b=0;b<6;b++){ keys.push(page+'-dur'+b); }
 
-    Promise.all(jobs).then(function(v){
+    // 逐条串行取，避免 20+ 个并发撞上接口「30 请求 / 10 秒」限制（撞了会返回 0，看着像没人来过）
+    function runSeq(list, done){
+      var out=[], i=0;
+      (function next(){
+        if(i>=list.length){ done(out); return; }
+        get(list[i]).then(function(v){ out.push(v); i++; setTimeout(next, 60); });
+      })();
+    }
+
+    runSeq(keys, function(v){
       var all=v[0], t=v[1], yd=v[2], touch=v[3];
       var dayVals=v.slice(4,11), hourVals=v.slice(11,15), durVals=v.slice(iDurStart,iDurStart+6);
 
