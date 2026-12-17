@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Knightfall: Hall of Conviction</title>
+<style>
+  html,body{margin:0;height:100%;height:100dvh;background:#0e1116;overflow:hidden;font-family:"Microsoft YaHei",system-ui,sans-serif;
+            touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+            -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  #wrap{position:fixed;inset:0;display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  canvas{display:block;cursor:crosshair;image-rendering:pixelated;box-shadow:0 0 0 1px #20262e;touch-action:none}
+  #hud{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;color:#8fa8c4;font-size:12px;
+       background:rgba(8,14,24,.55);padding:5px 12px;border-radius:8px;pointer-events:none;white-space:nowrap;
+       max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  #build{position:fixed;left:8px;top:6px;color:#5d7d9c;font-size:10px;font-family:Consolas,monospace;
+         pointer-events:none;opacity:.85;letter-spacing:.5px}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="960" height="540"></canvas></div>
+<div id="build">build 2026-12-17 · 官方版</div>
+<div id="hud">LMB melee (wheel = 6 blades) · Q shoot · 1~9 cast · RMB hold to aim · Shift dash · A/D move · Space/W jump · Esc settings · <b style="color:#ffd98a">build 2026-12-17 07:2x</b></div>
+<script src="/owner.js?v=3"></script><script src="pixel-currency.js?v=20261218a"></script><script src="combat-art.js?v=20261218a"></script><script>window.XZ_OFFICIAL=true;window.drawTestPanel=function(){};</script><script src="main.js?v=20261218a"></script><script src="pixel-art.js?v=20261218a"></script><script src="pixel-knights.js?v=20261218a"></script><script src="characters-skins.js?v=20261218a"></script><script src="mage-shop.js?v=20261218a"></script><script src="trial-hub.js?v=20261218a"></script>
+</body>
+</html>
+
