@@ -235,6 +235,7 @@
     buildStars();
     paint();
     render();
+    if (form) form.addEventListener('submit', submit);
     // 先读后端 → 再补发本机还没确认的条目 → 再读一次（刚补发的就能在列表里出现）
     Store.load(function () {
       render();
