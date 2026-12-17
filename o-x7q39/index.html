@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>OWNER KEY</title>
+<style>
+  :root{ --gold:#e8c987; --line:rgba(150,190,235,.22); --ink:#04060a; }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  body{
+    min-height:100vh; display:grid; place-items:center; padding:24px;
+    background:
+      radial-gradient(760px 460px at 78% -12%, rgba(70,105,160,.30), transparent 66%),
+      radial-gradient(620px 380px at 4% 108%, rgba(120,32,32,.26), transparent 66%),
+      var(--ink);
+    color:#dfeaf6; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  }
+  .box{ width:min(440px,100%); border:1px solid var(--line); border-radius:16px; background:rgba(10,16,26,.72); padding:26px 24px 22px; }
+  h1{ font-size:22px; letter-spacing:.16em; color:#f2dda8; font-weight:800; }
+  .sub{ margin-top:8px; font-size:12px; color:#8fa8c4; line-height:1.7; }
+  label{ display:block; margin-top:22px; font-size:12px; letter-spacing:.08em; color:#9fb6cd; }
+  input{
+    width:100%; margin-top:8px; padding:12px 14px; border-radius:10px; font:600 16px/1.2 Consolas,"Segoe UI",sans-serif;
+    color:#ffe9b0; background:rgba(2,5,9,.9); border:1px solid rgba(255,205,120,.55); outline:none; letter-spacing:.08em;
+  }
+  input:focus{ border-color:rgba(255,205,120,.95); box-shadow:0 0 0 3px rgba(232,201,135,.12); }
+  button{
+    width:100%; margin-top:14px; padding:13px 0; border-radius:10px; cursor:pointer;
+    font:700 15px/1 "Microsoft YaHei",sans-serif; letter-spacing:.1em;
+    color:#0a0f16; border:none; background:linear-gradient(#f4e1b4,#d9b972);
+  }
+  button:active{ transform:translateY(1px); }
+  .msg{ margin-top:12px; font-size:12px; line-height:1.7; min-height:18px; color:#ff9a9a; }
+  .ok{ color:#8ef0c0; }
+  .links{ margin-top:18px; display:none; }
+  .links a{
+    display:block; margin-top:8px; padding:11px 14px; border-radius:10px; text-decoration:none;
+    border:1px solid rgba(150,200,255,.28); color:#cfe4ff; font-size:13px; background:rgba(14,22,36,.6);
+  }
+  .links a:hover{ border-color:rgba(232,201,135,.6); }
+  .foot{ margin-top:18px; font-size:11px; color:#5f7386; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>OWNER KEY</h1>
+  <div class="sub">只在这一页输口令。输对一次，这台设备就被记住；之后打开任何游戏，按 F8 / T / 右下角小点都直接出测试台，不再问码。</div>
+
+  <label for="code">口令</label>
+  <input id="code" type="password" autocomplete="off" placeholder="••••••" inputmode="latin">
+  <button id="go" type="button">解锁这台设备</button>
+  <div class="msg" id="msg"></div>
+
+  <div class="links" id="links">
+    <a href="../">← 回 XSZ 首页</a>
+    <a href="../knightfall/">▸ 打开 Knightfall（F8 / T）</a>
+  </div>
+
+  <div class="foot">这一页没有任何地方链过去，只能靠这条网址进来。换设备、换浏览器要重新输一次。</div>
+</div>
+
+<script>
+(function () {
+  var CODE = 'xz88kz9', KEY = 'xzOwnerV1', SECRET = '../g-8821kz/index.html';
+  var msg = document.getElementById('msg');
+  var links = document.getElementById('links');
+  var input = document.getElementById('code');
+
+  function paint(kind, text) {
+    msg.className = 'msg' + (kind === 'ok' ? ' ok' : '');
+    msg.textContent = text;
+  }
+  function showLinks() {
+    links.style.display = 'block';
+    var extra = document.createElement('a');
+    extra.href = SECRET;
+    extra.textContent = '▸ 打开隐藏试玩页';
+    links.appendChild(extra);
+  }
+  function unlockedAlready() {
+    try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
+  }
+  function unlock() {
+    try { localStorage.setItem(KEY, '1'); } catch (e) { }
+  }
+
+  if (unlockedAlready()) {
+    paint('ok', '这台设备已经解锁过了，直接去玩就行。');
+    showLinks();
+  } else {
+    paint('', '');
+  }
+
+  document.getElementById('go').addEventListener('click', function () {
+    var v = input.value.trim().toLowerCase();
+    if (!v) { paint('', '先输入口令。'); return; }
+    if (v !== CODE) { paint('', '口令不对，再试一次。'); input.value = ''; return; }
+    unlock();
+    paint('ok', '解锁成功。这台设备以后都不用再输码了 —— 打开游戏，刷新一下，按 F8 / T / 右下角小点就是测试台。');
+    showLinks();
+    input.value = '';
+  });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('go').click(); });
+
+  // 直接带口令进网址也能一次解锁
+  var q = location.search || '';
+  if (/[?&]k=xz88kz9/.test(q)) { unlock(); paint('ok', '已用网址里的口令解锁。'); showLinks(); }
+})();
+</script>
+</body>
+</html>
+
