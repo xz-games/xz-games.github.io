@@ -60,6 +60,7 @@
   <div class="foot">这一页没有任何地方链过去，只能靠这条网址进来。换设备、换浏览器要重新输一次。</div>
 </div>
 
+<script src="../owner.js"></script>
 <script>
 (function () {
   var CODE = 'xz88kz9', KEY = 'xzOwnerV1', SECRET = '../g-8821kz/index.html';
@@ -79,9 +80,11 @@
     links.appendChild(extra);
   }
   function unlockedAlready() {
+    try { if (window.XZOwner && XZOwner.has()) return true; } catch (e) { }
     try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
   }
   function unlock() {
+    try { if (window.XZOwner) XZOwner.set(); } catch (e) { }
     try { localStorage.setItem(KEY, '1'); } catch (e) { }
   }
 
