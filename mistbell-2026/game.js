@@ -1156,7 +1156,7 @@ function begin(trial=false){if(mode!=='title')return;mode='play';$('cover').hidd
  for(const o of interactives)if(o.type==='temple'||o.type==='summit')keepFar.add(o.g);
  budget.track(scene,noCull,keepFar);
  applyQuality();
- if(location.search.includes('debug'))window.__look={renderer,scene,light,cam,T,budget,sun:light,hemi:scene.children.find(o=>o.isHemisphereLight)};
+ if(location.search.includes('debug')){window.__look={renderer,scene,light,cam,T,budget,sun:light,hemi:scene.children.find(o=>o.isHemisphereLight)};window.__mb={P,interactives,cam:()=>cam,tap:tapTarget,io:interactObject,state,mode:()=>mode};}
  requestAnimationFrame(frame);
 })();
 
