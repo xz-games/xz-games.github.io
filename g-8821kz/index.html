@@ -12,7 +12,7 @@
   #wrap{position:fixed;inset:0;display:grid;place-items:center}
   canvas{display:block;background:#05070a;touch-action:none;box-shadow:0 0 0 1px #141a22}
 </style>
-<script src="../owner.js?v=2"></script>
+<script src="../owner.js?v=3"></script>
 </head>
 <body>
 <div id="wrap"><canvas id="c"></canvas></div>
@@ -184,25 +184,22 @@ const touch = { move: { on: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, aim: { 
 
 // ── 作弊面板：只对「这台设备解锁过」的人开放 ─────────────
 // 解锁方式：在 coming 页输过一次口令，或带 ?k=口令 打开过一次游戏
-const OWNER_KEY = 'xzOwnerV1', OWNER_CODE = 'xz88kz9';
+const OWNER_KEY = 'xzOwnerV1', OWNER_CODE = (window.XZOwner && XZOwner.CODE) || 'xz88kz9';
 const cheat = { owner: false, open: false, god: false, ammo: false, nade: false, xray: false, oneshot: false, rows: [], dot: null };
 try {
-  // 永久记住：优先认 owner.js 的 token（cookie 10 年 + IndexedDB + localStorage 冗余），再退回旧标记
+  // 永久记住：优先认 owner.js 的记忆（网址口令 / cookie 10 年 / IndexedDB / localStorage 四层），再退回旧标记
   if (window.XZOwner && XZOwner.has()) cheat.owner = true;
   if (localStorage.getItem(OWNER_KEY) === '1') cheat.owner = true;
-  const mk = /[?&]k=([^&]*)/.exec(location.search);
-  if (mk && decodeURIComponent(mk[1] || '') === OWNER_CODE) {
+  // 网址里带口令也算（?k= 或 #k=），并顺手把四层补齐
+  const mk = /[?&]k=([^&]*)/.exec((location.search || '') + '&' + (location.hash || '').replace(/^#/, ''));
+  let mkv = '';
+  try { mkv = decodeURIComponent((mk && mk[1]) || ''); } catch (e2) { mkv = (mk && mk[1]) || ''; }
+  if (mk && mkv.trim().toLowerCase() === OWNER_CODE) {
     try { if (window.XZOwner) XZOwner.set(); } catch (e2) {}
-    localStorage.setItem(OWNER_KEY, '1'); cheat.owner = true;
+    try { localStorage.setItem(OWNER_KEY, '1'); } catch (e2) {}
+    cheat.owner = true;
   }
 } catch (e) {}
-// 懒判定：owner.js 的 IndexedDB 是异步自愈的，用到时再问一次
-function ownerNow() {
-  if (cheat.owner) return true;
-  try { if (window.XZOwner && XZOwner.has()) cheat.owner = true; } catch (e) {}
-  try { if (localStorage.getItem(OWNER_KEY) === '1') cheat.owner = true; } catch (e) {}
-  return cheat.owner;
-}
 function cheatToast(t) { game.msg = t; game.msgT = 1.8; }
 const CHEAT_ITEMS = [
   { k: 'god', t: '无敌（不会掉血）', toggle: true },
@@ -1398,7 +1395,7 @@ cvs.addEventListener('mousedown', e => {
 cvs.addEventListener('mouseup', e => { if (e.button === 2) return; input.shoot = false; });
 addEventListener('keydown', e => {
   AU.init();
-  if (e.code === 'KeyF8') { if (ownerNow()) { cheat.open = !cheat.open; e.preventDefault(); } return; }
+  if (e.code === 'KeyF8') { if (cheat.owner) { cheat.open = !cheat.open; e.preventDefault(); } return; }
   if (cheat.open) {
     if (/^Digit[1-9]$/.test(e.code)) { cheatAct(+e.code.slice(5) - 1); e.preventDefault(); return; }
     if (e.code === 'Escape') { cheat.open = false; return; }
@@ -1482,4 +1479,3 @@ window.__state = () => ({ mode: game.mode, floor: game.floorIdx, enemies: game.w
 </script>
 </body>
 </html>
-
