@@ -17,9 +17,15 @@
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 
-  function hit(key) {
+  function hit(key, tries) {
+    var n = tries || 2;
     try {
-      fetch(API + '/hit/' + NS + '/' + key, { mode: 'cors', keepalive: true })['catch'](function () { });
+      fetch(API + '/hit/' + NS + '/' + key, { mode: 'cors', keepalive: true }).then(function (r) {
+        if (!r.ok) { throw new Error('bad ' + r.status); }
+      })['catch'](function () {
+        // 这个服务一次发太密会被挡，失败就隔几秒再补一次
+        if (n > 1) setTimeout(function () { hit(key, n - 1); }, 5000);
+      });
     } catch (e) { }
   }
 
@@ -45,9 +51,15 @@
     write('xsz.uid', uid);
   }
   var dk = 'xsz.u.' + page + '.' + today;
-  if (read(dk) !== '1') { hit(page + '-u' + today); write(dk, '1'); }
+  if (read(dk) !== '1') {
+    setTimeout(function () { hit(page + '-u' + today); }, 1200);   // 错开发，别和上面那几发挤在一起
+    write(dk, '1');
+  }
   var ek = 'xsz.udev.' + page;
-  if (read(ek) !== '1') { hit(page + '-udev'); write(ek, '1'); }
+  if (read(ek) !== '1') {
+    setTimeout(function () { hit(page + '-udev'); }, 2400);
+    write(ek, '1');
+  }
 
   /* 停留时长：8 档，离开页面（切后台 / 关标签 / 跳走）时记一次
      0:<10秒  1:10秒-1分  2:1-3分  3:3-5分  4:5-10分  5:10分-1小时  6:1-3小时  7:>=3小时 */
