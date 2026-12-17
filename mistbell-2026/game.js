@@ -678,7 +678,7 @@
    const hits=rc.intersectObjects(list.map(o=>o.g),true);
    for(const h of hits){
     let g=h.object;
-    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2)return o;break}g=g.parent}
+    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2)return o;note(ipadTxt('走近一点再交互','Move closer to interact'));return false}g=g.parent}
    }
   }catch(e){}
   return null;
@@ -886,6 +886,7 @@ if(holdMode){holdMode=false;dotOff();if(mode==='play'&&!paused)releaseAttack();r
 dotOff();
 if(t<1000&&tapD<26&&mode==='play'&&!paused){
  const oo=tapTarget(e.clientX,e.clientY);
+ if(oo===false)return;
  if(oo){interactObject(oo);return}
  pressAttack();releaseAttack()
 }
