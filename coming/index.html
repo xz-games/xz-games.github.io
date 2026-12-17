@@ -56,11 +56,11 @@
   <div id="err"></div>
 </div></div>
 
-<script src="../owner.js?v=2"></script>
+<script src="../owner.js?v=3"></script>
 <script>
 (function () {
   var SECRET = '../g-8821kz/index.html';     // 真正的试玩页（未在任何地方链接）
-  var CODE = 'xz88kz9';                       // 口令
+  var CODE = (window.XZOwner && XZOwner.CODE) || 'xz88kz9';   // 口令
   var KEY = 'xzOwnerV1';
   var unlock = function () {
     try { if (window.XZOwner) XZOwner.set(); } catch (e) {}
@@ -70,15 +70,20 @@
     try { if (window.XZOwner && XZOwner.has()) return true; } catch (e) {}
     try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
   };
+  // 跳转时把口令带上：试玩页自己也会把四层记忆补齐（这之后清缓存也忘不掉）
+  var goSecret = function () { location.href = SECRET + (SECRET.indexOf('?') >= 0 ? '&' : '?') + 'k=' + CODE; };
 
-  // 带 ?k=口令 打开一次 > 直接解锁并跳转
-  var q = new URLSearchParams(location.search).get('k');
+  // 带 ?k= 或 #k= 口令打开一次 > 直接解锁并跳转
+  var raw = (location.search || '') + '&' + (location.hash || '').replace(/^#/, '');
+  var q = (/[?&]k=([^&]*)/.exec(raw) || [])[1] || '';
+  try { q = decodeURIComponent(q); } catch (e) {}
+  q = q.trim().toLowerCase();
   if (q) {
-    if (q === CODE) { unlock(); location.replace(SECRET); return; }
+    if (q === CODE) { unlock(); goSecret(); return; }
   }
   if (isOwner()) {
     document.getElementById('enter').style.display = 'block';
-    document.getElementById('enterBtn').onclick = function () { location.href = SECRET; };
+    document.getElementById('enterBtn').onclick = goSecret;
   }
 
   // 右下角小点：点 3 下才开口令框（别人点了也看不出什么）
@@ -90,8 +95,8 @@
     if (taps >= 3) { document.getElementById('gate').style.display = 'grid'; document.getElementById('code').focus(); }
   });
   document.getElementById('go').onclick = function () {
-    var v = document.getElementById('code').value.trim();
-    if (v === CODE) { unlock(); location.href = SECRET; }
+    var v = document.getElementById('code').value.trim().toLowerCase();
+    if (v === CODE) { unlock(); goSecret(); }
     else { document.getElementById('err').textContent = '口令不对'; }
   };
   document.getElementById('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('go').click(); });
