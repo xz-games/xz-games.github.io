@@ -1272,16 +1272,19 @@ function drawTouchUI() {
     ctx.strokeStyle = 'rgba(120,170,215,.22)'; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.arc(96, VH - 96, 62, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
-  // 右半边：点到哪就瞄哪（十字准星跟手指走）
+  // 右半边：点到哪就瞄哪（只画一条虚线弹道，穿过手指点的位置）
   const rx = touch.aim.tx - game.cam.x, ry = touch.aim.ty - game.cam.y;
   if (touch.aim.on) {
-    ctx.strokeStyle = 'rgba(255,230,170,.85)'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(rx, ry, 13, 0, TAU); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(rx - 20, ry); ctx.lineTo(rx - 6, ry); ctx.moveTo(rx + 6, ry); ctx.lineTo(rx + 20, ry);
-    ctx.moveTo(rx, ry - 20); ctx.lineTo(rx, ry - 6); ctx.moveTo(rx, ry + 6); ctx.lineTo(rx, ry + 20); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,210,130,.35)'; ctx.setLineDash([4, 5]);
-    ctx.beginPath(); ctx.moveTo(player.x - game.cam.x, player.y - game.cam.y); ctx.lineTo(rx, ry); ctx.stroke(); ctx.setLineDash([]);
+    const px0 = player.x - game.cam.x, py0 = player.y - game.cam.y;
+    const dx = rx - px0, dy = ry - py0;
+    const ang = Math.atan2(dy, dx);
+    const len = Math.max(760, Math.hypot(dx, dy) + 30);   // 至少画到子弹射程，保证穿过手指点
+    ctx.strokeStyle = 'rgba(255,215,140,.55)'; ctx.lineWidth = 2; ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(px0 + Math.cos(ang) * len, py0 + Math.sin(ang) * len); ctx.stroke();
+    ctx.setLineDash([]);
+    // 线尾一点点淡出，看起来像弹道飞出去
+    ctx.strokeStyle = 'rgba(255,215,140,.18)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(px0 + Math.cos(ang) * len, py0 + Math.sin(ang) * len, 4, 0, TAU); ctx.stroke();
   } else {
     ctx.fillStyle = 'rgba(200,180,140,.30)'; ctx.font = '600 12px "Microsoft YaHei"'; ctx.textAlign = 'center';
     ctx.fillText('右半边：点哪打哪', VW * .72, VH - 34);
