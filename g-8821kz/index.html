@@ -196,6 +196,13 @@ try {
     localStorage.setItem(OWNER_KEY, '1'); cheat.owner = true;
   }
 } catch (e) {}
+// 懒判定：owner.js 的 IndexedDB 是异步自愈的，用到时再问一次
+function ownerNow() {
+  if (cheat.owner) return true;
+  try { if (window.XZOwner && XZOwner.has()) cheat.owner = true; } catch (e) {}
+  try { if (localStorage.getItem(OWNER_KEY) === '1') cheat.owner = true; } catch (e) {}
+  return cheat.owner;
+}
 function cheatToast(t) { game.msg = t; game.msgT = 1.8; }
 const CHEAT_ITEMS = [
   { k: 'god', t: '无敌（不会掉血）', toggle: true },
@@ -1391,7 +1398,7 @@ cvs.addEventListener('mousedown', e => {
 cvs.addEventListener('mouseup', e => { if (e.button === 2) return; input.shoot = false; });
 addEventListener('keydown', e => {
   AU.init();
-  if (e.code === 'KeyF8') { if (cheat.owner) { cheat.open = !cheat.open; e.preventDefault(); } return; }
+  if (e.code === 'KeyF8') { if (ownerNow()) { cheat.open = !cheat.open; e.preventDefault(); } return; }
   if (cheat.open) {
     if (/^Digit[1-9]$/.test(e.code)) { cheatAct(+e.code.slice(5) - 1); e.preventDefault(); return; }
     if (e.code === 'Escape') { cheat.open = false; return; }
