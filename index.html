@@ -24,6 +24,14 @@
   }
   .brand small{ display:block; font-size:12px; letter-spacing:.34em; color:#8fb0d4; font-weight:600; margin-top:6px; }
   .who{ font-size:13px; color:#93a9c2; letter-spacing:.04em; }
+  .hd-right{ display:flex; align-items:center; gap:14px; padding-bottom:4px; }
+  /* 语言开关：默认英文，点一下切中文，游戏会跟着变 */
+  #langBtn{
+    font:700 12px/1 "Segoe UI","Microsoft YaHei",sans-serif; letter-spacing:.06em;
+    color:#f2dda8; background:rgba(14,22,34,.72); border:1px solid rgba(232,201,135,.45);
+    border-radius:999px; padding:8px 14px; cursor:pointer; transition:background .16s,border-color .16s,color .16s;
+  }
+  #langBtn:hover{ background:rgba(232,201,135,.14); border-color:rgba(232,201,135,.8); }
   .lead{ margin:clamp(22px,4vh,44px) 0 clamp(18px,3vh,30px); font-size:clamp(15px,1.6vw,19px); color:#a9c0d8; max-width:56ch; line-height:1.6; }
   .lead b{ color:#e9f3ff; font-weight:600; }
   .cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:clamp(16px,2.4vw,26px); }
@@ -51,50 +59,101 @@
 <div class="wrap">
   <header>
     <div class="brand">XSZ<small>GAMES</small></div>
-    <div class="who">made by Xiaoshan Zhong</div>
+    <div class="hd-right">
+      <div class="who" data-i18n="who">made by Xiaoshan Zhong</div>
+      <button id="langBtn" type="button" title="Switch language / 切换语言">中文</button>
+    </div>
   </header>
 
-  <p class="lead">Two small worlds I built: a <b>2D dark-fantasy pixel knight</b> who fights through eight prison halls, and a <b>3D island</b> you can walk around, climb and explore. Tap one to play — everything runs in the browser. There is a third one still in the workshop.</p>
+  <p class="lead" data-i18n="lead">Two small worlds I built: a <b>2D dark-fantasy pixel knight</b> who fights through eight prison halls, and a <b>3D island</b> you can walk around, climb and explore. Tap one to play — everything runs in the browser. There is a third one still in the workshop.</p>
 
   <div class="cards">
     <a class="card" href="game-knightfall.html">
-      <div class="thumb"><span class="badge">2D · ACTION</span><img src="cover-knightfall.jpg" alt="Knightfall cover"></div>
+      <div class="thumb"><span class="badge" data-i18n="b1">2D · ACTION</span><img src="cover-knightfall.jpg" alt="Knightfall cover"></div>
       <div class="body">
         <h2>Knightfall · Hall of Conviction</h2>
-        <p>Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.</p>
-        <span class="go">REVIEWS &amp; PLAY ▸</span>
+        <p data-i18n="p1">Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.</p>
+        <span class="go" data-i18n="go1">REVIEWS &amp; PLAY ▸</span>
       </div>
     </a>
 
     <a class="card" href="game-mistbell.html">
-      <div class="thumb"><span class="badge">3D · EXPLORE</span><img src="cover-mistbell.png" alt="Mistbell Archipelago"></div>
+      <div class="thumb"><span class="badge" data-i18n="b2">3D · EXPLORE</span><img src="cover-mistbell.png" alt="Mistbell Archipelago"></div>
       <div class="body">
         <h2>Mistbell Archipelago</h2>
-        <p>A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.</p>
-        <span class="go">REVIEWS &amp; PLAY ▸</span>
+        <p data-i18n="p2">A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.</p>
+        <span class="go" data-i18n="go2">REVIEWS &amp; PLAY ▸</span>
       </div>
     </a>
 
     <a class="card" href="coming/">
       <div class="thumb" style="display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 42%,#13223a 0%,#080c14 68%,#05070b 100%)">
-        <span class="badge">COMING SOON</span>
+        <span class="badge" data-i18n="b3">COMING SOON</span>
         <span style="font-size:46px;color:#3d5878;font-weight:800;letter-spacing:.18em">?</span>
       </div>
       <div class="body">
-        <h2>New project · unannounced</h2>
-        <p>Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.</p>
-        <span class="go">soon ▸</span>
+        <h2 data-i18n="h3">New project · unannounced</h2>
+        <p data-i18n="p3">Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.</p>
+        <span class="go" data-i18n="go3">soon ▸</span>
       </div>
     </a>
   </div>
 
   <footer>
-    Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLScvySWqIH-yoMIB64d2G80N0iTns-88vaDVu7nyPUrwUPnbrw/viewform">Report it here ▸</a><br>
+    <span data-i18n="f1">Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLScvySWqIH-yoMIB64d2G80N0iTns-88vaDVu7nyPUrwUPnbrw/viewform">Report it here ▸</a></span><br>
     itch.io: <a href="https://xiaoshanzhong.itch.io/knightfall">xiaoshanzhong.itch.io/knightfall</a><br>
-    Built with vanilla JS, Canvas and three.js. No ads, no installs.
+    <span data-i18n="f2">Built with vanilla JS, Canvas and three.js. No ads, no installs.</span>
   </footer>
 </div>
 <script>window.STATS_PAGE="home";</script>
 <script src="stats.js"></script>
+<script>
+// ── 站点语言：默认英文，切到中文后游戏也会按这个语言开 ──
+var TXT = {
+  en: {
+    who: 'made by Xiaoshan Zhong',
+    lead: 'Two small worlds I built: a <b>2D dark-fantasy pixel knight</b> who fights through eight prison halls, and a <b>3D island</b> you can walk around, climb and explore. Tap one to play — everything runs in the browser. There is a third one still in the workshop.',
+    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'COMING SOON',
+    p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.',
+    p2: 'A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.',
+    h3: 'New project · unannounced',
+    p3: 'Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.',
+    go1: 'REVIEWS &amp; PLAY ▸', go2: 'REVIEWS &amp; PLAY ▸', go3: 'soon ▸',
+    f1: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLScvySWqIH-yoMIB64d2G80N0iTns-88vaDVu7nyPUrwUPnbrw/viewform">Report it here ▸</a>',
+    f2: 'Built with vanilla JS, Canvas and three.js. No ads, no installs.'
+  },
+  zh: {
+    who: '作者 · 钟晓珊',
+    lead: '两个我自己做的小世界：一个是<b>2D 黑暗奇幻像素骑士</b>，要闯过八座牢厅；另一个是可以走动、攀爬、探索的<b>3D 海岛</b>。点一张就开玩——全部跑在浏览器里。第三个还在工坊里。',
+    b1: '2D · 动作', b2: '3D · 探索', b3: '即将上线',
+    p1: '像素骑士对抗恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏可玩。',
+    p2: '第一人称海岛：森林、断崖、遗迹和野兽。攀爬、采集、制作，穿过整片群岛找到自己的路。',
+    h3: '新项目 · 尚未公布',
+    p3: '工坊里正在做的东西。现在还没有名字、没有预告、没有截图——做好了就会出现在这里。',
+    go1: '评分 &amp; 试玩 ▸', go2: '评分 &amp; 试玩 ▸', go3: '即将 ▸',
+    f1: '发现 bug 或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLScvySWqIH-yoMIB64d2G80N0iTns-88vaDVu7nyPUrwUPnbrw/viewform">在这里反馈 ▸</a>',
+    f2: '用原生 JS、Canvas 和 three.js 做的。没有广告，不用安装。'
+  }
+};
+var LANG = 'en';
+try { var saved = localStorage.getItem('xzLang'); if (saved === 'en' || saved === 'zh') LANG = saved; } catch (e) {}
+function applyLang() {
+  var d = TXT[LANG] || TXT.en;
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  document.title = LANG === 'zh' ? 'XSZ · 小游戏' : 'XSZ · Games';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+    var k = el.getAttribute('data-i18n');
+    if (d[k] != null) el.innerHTML = d[k];
+  });
+  var b = document.getElementById('langBtn');
+  b.textContent = LANG === 'en' ? '中文' : 'EN';   // 按钮上写的是「点它能切到哪种语言」
+  try { localStorage.setItem('xzLang', LANG); } catch (e) {}
+}
+document.getElementById('langBtn').addEventListener('click', function () {
+  LANG = LANG === 'en' ? 'zh' : 'en';
+  applyLang();
+});
+applyLang();
+</script>
 </body>
 </html>
