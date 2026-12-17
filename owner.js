@@ -26,7 +26,7 @@
   function ssGet() { try { return ok(sessionStorage.getItem(SSK)); } catch (e) { return null; } }
   function ssSet(v) { try { sessionStorage.setItem(SSK, v); } catch (e) { } }
 
-  var idbVal = null;
+  var idbVal = null, idbLoaded = false, pendingTok = null;
   function idbOpen(cb) {
     try {
       var rq = indexedDB.open(DB, 1);
@@ -76,7 +76,12 @@
       return v;
     },
     has: function () { return !!(anyToken() || legacy()); },
-    set: function () { var v = anyToken() || gen(); heal(v); return v; },
+    set: function () {
+      var v = anyToken();
+      if (!v) { v = gen(); if (!idbLoaded) pendingTok = v; }   // IndexedDB 还没读完，先记住这个临时身份
+      heal(v);
+      return v;
+    },
     clear: function () {
       try { document.cookie = CK + '=; path=/; max-age=0'; } catch (e) { }
       try { localStorage.removeItem(LSK); localStorage.removeItem('xzOwnerV1'); } catch (e) { }
@@ -88,7 +93,10 @@
 
   // 开机自愈：IndexedDB 是异步的，读完再补一次，确保 4 处都有值
   idbGet(function (v) {
+    idbLoaded = true;
     idbVal = v || null;
+    // 页面刚启动时用过 set()、临时令牌和仓库里存的老令牌不一样：认老的，保持“这台设备”身份不变
+    if (pendingTok && idbVal && idbVal !== pendingTok) { heal(idbVal); return; }
     var tok = anyToken();
     if (!tok && legacy()) tok = gen();
     if (tok) heal(tok);
