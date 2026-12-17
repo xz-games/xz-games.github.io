@@ -63,7 +63,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   door(g, 23, 7);
   floorDef({
     w, h, g, name: 'B1 · 静默走廊', accent: '#7ba7d8', fog: '#050810',
-    tut: '走动 WASD / 摇杆 · 瞄准 鼠标（iPad 点哪打哪） · 左键开枪 · 右键/空格 手雷 · 门要按 E / 点门才开',
+    tut: '鼠标瞄准 · 左键开枪 · 右键手雷 · WASD 走路 · E 开门 · 清完人坐电梯上楼',
     spawn: { x: 2.4, y: 11.6 }, exit: { x: 14.4, y: 2.2 },
     enemies: [{ x: 5.2, y: 5.6 }, { x: 20.6, y: 6.4 }, { x: 21.4, y: 11.4 }],
     money: 0,
@@ -83,7 +83,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   door(g, 8, 14);
   floorDef({
     w, h, g, name: 'B2 · 三层回廊', accent: '#86bf9a', fog: '#050b09',
-    tut: '走到门前按 E / 点门才推开 · 开门会响 · 暗处只有记忆灰，别信它',
+    tut: '开门会响 · 暗处只有记忆灰 · 清光后走到电梯门口按 E 上楼',
     spawn: { x: 2.4, y: 15.6 }, exit: { x: 27.4, y: 15.2 },
     enemies: [{ x: 4.8, y: 6.4 }, { x: 8.4, y: 14.6 }, { x: 15.6, y: 6.4 }, { x: 27.6, y: 13.6 }, { x: 31.2, y: 4.6 }],
     money: 0,
@@ -104,7 +104,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   wallRect(g, 2, 3, 10, 1); wallRect(g, 2, 3, 1, 6); wallRect(g, 11, 3, 1, 6); door(g, 11, 6);
   floorDef({
     w, h, g, name: 'B3 · 阴影大厅', accent: '#c98f7a', fog: '#0a0605',
-    tut: '清光了撤离点才亮 · 敌人开火前有预警虚线 · 手雷只有 3 颗',
+    tut: '电梯清光才亮 · 敌人开火前有预警虚线 · 手雷只有 3 颗',
     spawn: { x: 2.4, y: 19.6 }, exit: { x: 34.4, y: 4.0 },
     enemies: [{ x: 6.4, y: 6.4 }, { x: 20.4, y: 5.4 }, { x: 22.4, y: 16.4 }, { x: 17.4, y: 16.4 },
               { x: 32.4, y: 4.6 }, { x: 32.4, y: 16.6 }, { x: 20.4, y: 18.4 }],
@@ -112,7 +112,35 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   });
 })();
 
-// ── 音效（带穿墙衰减 + 反射）────────────────────────────────
+// 第 4 层：董事长办公室（最终目标）
+(function () {
+  const w = 32, h = 18, g = newGrid(w, h);
+  // 顶层办公室：右上大房间
+  wallRect(g, 10, 2, 19, 1);
+  wallRect(g, 10, 9, 19, 1);
+  wallRect(g, 10, 2, 1, 8);
+  wallRect(g, 28, 2, 1, 8);
+  door(g, 16, 9); door(g, 23, 9);
+  // 办公桌 / 会议桌当掩体
+  wallRect(g, 13, 4, 4, 1);
+  wallRect(g, 20, 5, 3, 1);
+  wallRect(g, 25, 3, 2, 1);
+  // 下层大厅的隔断 + 前台
+  wallRect(g, 16, 12, 1, 5); door(g, 16, 14);
+  wallRect(g, 4, 11, 7, 1); door(g, 8, 11);
+  wallRect(g, 5, 2, 1, 6); wallRect(g, 5, 8, 4, 1);
+  floorDef({
+    w, h, g, name: 'B4 · 董事长办公室', accent: '#d8b273', fog: '#0a0705',
+    final: true, boss: true,
+    tut: '清掉所有护卫 → 冲进办公室 → 干掉董事长',
+    spawn: { x: 2.4, y: 15.4 }, exit: { x: 2.4, y: 15.4 },
+    enemies: [{ x: 12.4, y: 13.4 }, { x: 21.4, y: 13.6 }, { x: 26.4, y: 7.4 }, { x: 13.4, y: 7.4 }],
+    bossAt: { x: 18.4, y: 6.2 },
+    money: 0,
+  });
+})();
+
+
 const AU = {
   on: false, ac: null, master: null, wet: null,
   init() {
@@ -179,6 +207,9 @@ const game = {
   reveal: 0,
   msg: '', msgT: 0,
   nearDoor: null,
+  nearLift: false,     // 站在电梯门口
+  intro: true,         // 开屏“建议用电脑玩”弹窗
+  bossName: '', bossMax: 0, kills: 0,
 };
 const player = { x: 0, y: 0, a: 0, vx: 0, vy: 0, shootCd: 0, dead: false };
 const input = { keys: {}, mx: VW / 2, my: VH / 2, down: false, shoot: false, nade: false, aimX: 0, aimY: 0, usingAim: false };
@@ -252,7 +283,22 @@ function resetFloor(idx) {
     lkp: null, lkpT: 0, repath: 0, searchT: 0, wait: rnd(.3, 1.4),
     patrol: patrolFor(Math.floor(e.x), Math.floor(e.y)),
   }));
-  bullets = []; fx = []; nades = [];
+  bullets = []; fx = []; nades = []; game.nearLift = false;
+  // Boss（董事长）：血厚、枪快、只在办公室那一块活动
+  if (cfg.boss && cfg.bossAt) {
+    const bx = cfg.bossAt.x * T, by = cfg.bossAt.y * T;
+    const boss = {
+      x: bx, y: by, a: Math.PI / 2, hp: 520, alive: true, boss: true,
+      state: 'patrol', path: null, pi: 0, cd: 1.2, tele: 0, seenAt: 0, step: 0,
+      alertT: 0, id: 99, lkp: null, lkpT: 0, repath: 0, searchT: 0, wait: .6,
+      patrol: [{ x: Math.floor(cfg.bossAt.x), y: Math.floor(cfg.bossAt.y) },
+               { x: Math.floor(cfg.bossAt.x) - 2, y: Math.floor(cfg.bossAt.y) },
+               { x: Math.floor(cfg.bossAt.x) + 2, y: Math.floor(cfg.bossAt.y) }],
+    };
+    enemies.push(boss);
+    game.bossName = '董事长 · CHAIRMAN';
+    game.bossMax = boss.hp;
+  } else { game.bossName = ''; game.bossMax = 0; }
   // 画布
   const mk = () => { const c = document.createElement('canvas'); c.width = worldW; c.height = worldH; return c; };
   memC = mk(); memCtx = memC.getContext('2d');
@@ -561,7 +607,7 @@ function update(dt) {
         e.a = Math.atan2(player.y - e.y, player.x - e.x);
         e.step -= dt;
         if (e.step <= 0) { e.step = 1.1; if (AU.on && distP < 380) { const v = .22 * Math.pow(1 / (1 + distP / 90), 1.4) * Math.pow(.5, wallCount(e.x, e.y, player.x, player.y)); if (v > .015) AU.click(v, clamp((e.x - player.x) / 300, -1, 1)); } }
-        if (e.tele <= 0 && e.cd <= 0) { e.tele = .46; e.aimA = Math.atan2(player.y - e.y, player.x - e.x); }
+        if (e.tele <= 0 && e.cd <= 0) { e.tele = e.boss ? .34 : .46; e.aimA = Math.atan2(player.y - e.y, player.x - e.x); }
       } else if (e.lkp) {
         // 看不见：跑去你最后一次露头的地方，跑到就搜一圈
         walkTo(e, e.lkp.x, e.lkp.y, 78, dt, () => { e.lkp = null; e.state = 'alert'; e.searchT = 2.6; e.path = null; });
@@ -606,9 +652,9 @@ function update(dt) {
     if (e.tele > 0) {
       e.tele -= dt;
       if (e.tele <= 0) {
-        e.cd = 1.4 + rnd(0, .9);
+        e.cd = e.boss ? .8 + rnd(0, .3) : 1.4 + rnd(0, .9);
         const ang = e.aimA + rnd(-.06, .06);
-        bullets.push({ x: e.x + Math.cos(ang) * 16, y: e.y + Math.sin(ang) * 16, vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560, life: .8, dmg: 11, from: 'e' });
+        bullets.push({ x: e.x + Math.cos(ang) * 16, y: e.y + Math.sin(ang) * 16, vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560, life: .8, dmg: e.boss ? 15 : 11, from: 'e' });
         emitSound(e.x, e.y, .85, 'shot');
       }
     }
@@ -656,7 +702,7 @@ function update(dt) {
       for (const e of enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) < 108) {
         e.hp -= 72;
         addDecal(e.x, e.y, true);
-        if (e.hp <= 0) { e.alive = false; game.money += 10; }
+        if (e.hp <= 0 && e.alive) { e.alive = false; game.kills++; game.money += e.boss ? 60 : 10; }
       }
       if (!player.dead && Math.hypot(player.x - x, player.y - y) < 96) hurtPlayer(38);
     }
@@ -667,14 +713,18 @@ function update(dt) {
   for (const f of fx) f.t += dt;
   fx = fx.filter(f => f.t < (f.type === 'boom' ? .75 : f.type === 'hit' ? .28 : f.type === 'spark' ? .25 : .2));
 
-  // 剩余敌人 & 撤离
+  // 剩余敌人 & 电梯
   game.wanted = enemies.filter(e => e.alive).length;
-  if (game.wanted === 0) {
+  if (!cfg.final) {
     const ex = cfg.exit.x * T, ey = cfg.exit.y * T;
-    if (Math.hypot(player.x - ex, player.y - ey) < 38) {
-      if (game.floorIdx + 1 < FLOORS.length) { nextFloor(); }
-      else { game.mode = 'cleared'; }
-    }
+    game.nearLift = game.wanted === 0 && Math.hypot(player.x - ex, player.y - ey) < 74;
+  } else {
+    game.nearLift = false;
+  }
+  // 董事长被干掉 → 直接结算
+  if (cfg.boss && game.mode === 'play' && !enemies.some(e => e.boss && e.alive)) {
+    game.mode = 'cleared';
+    emitSound(player.x, player.y, 1, 'boom');
   }
 
   // 声音事件老化
@@ -759,6 +809,15 @@ function nextFloor() {
   game.floorIdx++;
   resetFloor(game.floorIdx);
   game.mode = 'shop';
+}
+
+// 电梯：本层清空后走到电梯门口，按 E / 点电梯门才上去
+function takeElevator() {
+  if (game.mode !== 'play' || cfg.final) return;
+  if (game.wanted > 0) { game.msg = '这一层还有人，先清干净'; game.msgT = 1.6; return; }
+  if (!game.nearLift) { game.msg = '走到电梯门口再按 E'; game.msgT = 1.6; return; }
+  emitSound(player.x, player.y, .9, 'door');
+  nextFloor();
 }
 
 // ── 摄像机 ──────────────────────────────────────────────
@@ -863,16 +922,33 @@ function drawWorld(c, camx, camy, live) {
     c.fillStyle = 'rgba(206,228,255,.20)'; c.fillRect(sx, sy + T - WH, 5, 2); c.fillRect(sx + T - 5, sy + T - WH, 5, 2);
     c.fillStyle = 'rgba(200,164,87,.30)'; c.fillRect(sx + 5, sy + T - 3, T - 10, 3);
   }
-  // 撤离点
-  const ex = cfg.exit.x * T, ey = cfg.exit.y * T;
-  const ready = enemies.filter(e => e.alive).length === 0;
-  c.save();
-  c.globalAlpha = ready ? .85 + .15 * Math.sin(time * 4) : .45;
-  c.fillStyle = ready ? '#6ef0b0' : '#3a7a5e';
-  c.fillRect(ex - 16, ey - 16, 32, 32);
-  c.strokeStyle = ready ? '#b6ffdd' : '#2b5a45'; c.lineWidth = 2;
-  c.strokeRect(ex - 21, ey - 21, 42, 42);
-  c.restore();
+  // 电梯（坐到下一层）：清光本层才会亮绿
+  if (!cfg.final) {
+    const ex = cfg.exit.x * T, ey = cfg.exit.y * T;
+    const ready = enemies.filter(e => e.alive).length === 0;
+    const bx = ex - 24, by = ey + 10, bw = 48, bh = 46;
+    c.save();
+    // 地面光晕
+    const gl = c.createRadialGradient(ex, ey, 4, ex, ey, 60);
+    gl.addColorStop(0, ready ? 'rgba(120,255,190,.5)' : 'rgba(255,120,90,.22)');
+    gl.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gl; c.beginPath(); c.arc(ex, ey, 60, 0, TAU); c.fill();
+    // 门框
+    c.fillStyle = '#121722'; c.fillRect(bx - 4, by - bh - 4, bw + 8, bh + 8);
+    // 金属双开门（立起来）
+    const dg = c.createLinearGradient(bx, by - bh, bx, by);
+    dg.addColorStop(0, '#66748f'); dg.addColorStop(.45, '#3c465c'); dg.addColorStop(1, '#1d2331');
+    c.fillStyle = dg; c.fillRect(bx, by - bh, bw, bh);
+    c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(ex - 1.6, by - bh + 5, 3.2, bh - 9);
+    c.fillStyle = 'rgba(214,234,255,.20)';
+    c.fillRect(bx + 5, by - bh + 6, bw / 2 - 10, 2); c.fillRect(ex + 5, by - bh + 6, bw / 2 - 10, 2);
+    // 面板灯 + 上行箭头
+    c.fillStyle = ready ? '#7df0b6' : '#e8796a';
+    c.beginPath(); c.arc(ex, by - bh - 12, 4.2, 0, TAU); c.fill();
+    c.fillStyle = ready ? 'rgba(150,255,205,.95)' : 'rgba(255,140,110,.65)';
+    c.beginPath(); c.moveTo(ex, by - bh - 28); c.lineTo(ex - 8, by - bh - 17); c.lineTo(ex + 8, by - bh - 17); c.closePath(); c.fill();
+    c.restore();
+  }
   // 敌人
   for (const e of enemies) {
     if (!e.alive) continue;
@@ -983,7 +1059,9 @@ function drawPlayer(c) {
 function drawEnemy(c, e, live) {
   const x = e.x, y = e.y;
   const hunting = e.state === 'hunt', alert = e.state === 'alert';
-  const footY = y + 12, hipY = y - 5, shY = y - 37, headY = y - 48;
+  const s = e.boss ? 1.45 : 1;                       // 董事长的立绘更大
+  const footY = y + 12 * s, hipY = y - 5 * s, shY = y - 37 * s, headY = y - 48 * s;
+  const bw = 22 * s, hw = 8 * s;
   c.save();
   // 视野锥（很淡，让你能看出它在往哪儿看）
   if (live) {
@@ -994,41 +1072,57 @@ function drawEnemy(c, e, live) {
     c.beginPath(); c.moveTo(x, y); c.arc(x, y, 250, e.a - 1.22, e.a + 1.22); c.closePath(); c.fill();
   }
   // 落地影
-  c.fillStyle = 'rgba(0,0,0,.58)'; c.beginPath(); c.ellipse(x, footY + 1, 15, 7, 0, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.58)'; c.beginPath(); c.ellipse(x, footY + 1, 15 * s, 7 * s, 0, 0, TAU); c.fill();
   // 腿
   c.fillStyle = '#12161c';
-  c.fillRect(x - 7, hipY, 5.5, footY - hipY); c.fillRect(x + 1.5, hipY, 5.5, footY - hipY);
+  c.fillRect(x - 7 * s, hipY, 5.5 * s, footY - hipY); c.fillRect(x + 1.5 * s, hipY, 5.5 * s, footY - hipY);
   // 躯干
-  const g = c.createLinearGradient(x - 11, shY, x + 11, hipY);
-  g.addColorStop(0, hunting ? '#cf7a68' : alert ? '#ad9770' : '#948a9e');
-  g.addColorStop(.55, hunting ? '#7a3b33' : '#4a4150');
-  g.addColorStop(1, '#1c1721');
-  rrect(c, x - 11, shY, 22, hipY - shY + 4, 7.5); c.fillStyle = g; c.fill();
-  // 防弹背心 + 肩带
-  c.fillStyle = 'rgba(12,16,22,.6)'; rrect(c, x - 8.8, shY + 7, 17.6, 14, 4.2); c.fill();
-  c.fillStyle = hunting ? 'rgba(255,140,110,.55)' : 'rgba(206,190,168,.30)';
-  c.fillRect(x - 8.8, shY + 8, 17.6, 1.6);
+  const g = c.createLinearGradient(x - bw / 2, shY, x + bw / 2, hipY);
+  if (e.boss) {
+    g.addColorStop(0, '#59657d'); g.addColorStop(.45, '#2b3242'); g.addColorStop(1, '#12161f');
+  } else {
+    g.addColorStop(0, hunting ? '#cf7a68' : alert ? '#ad9770' : '#948a9e');
+    g.addColorStop(.55, hunting ? '#7a3b33' : '#4a4150');
+    g.addColorStop(1, '#1c1721');
+  }
+  rrect(c, x - bw / 2, shY, bw, hipY - shY + 4 * s, 7.5 * s); c.fillStyle = g; c.fill();
+  // 防弹背心 / 董事长的西装领口 + 金领带
+  if (e.boss) {
+    c.fillStyle = 'rgba(233,236,244,.9)';
+    c.beginPath(); c.moveTo(x, shY + 3 * s); c.lineTo(x - 5.5 * s, shY + 9 * s); c.lineTo(x + 5.5 * s, shY + 9 * s); c.closePath(); c.fill();
+    c.fillStyle = '#d8b273';
+    c.beginPath(); c.moveTo(x, shY + 8 * s); c.lineTo(x - 2.6 * s, shY + 10 * s); c.lineTo(x, hipY - 2 * s); c.lineTo(x + 2.6 * s, shY + 10 * s); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(216,178,115,.5)'; c.fillRect(x - bw / 2 + 2 * s, shY + 12 * s, bw - 4 * s, 1.6 * s);
+  } else {
+    c.fillStyle = 'rgba(12,16,22,.6)'; rrect(c, x - 8.8 * s, shY + 7 * s, 17.6 * s, 14 * s, 4.2 * s); c.fill();
+    c.fillStyle = hunting ? 'rgba(255,140,110,.55)' : 'rgba(206,190,168,.30)';
+    c.fillRect(x - 8.8 * s, shY + 8 * s, 17.6 * s, 1.6 * s);
+  }
   // 枪
-  c.save(); c.translate(x, shY + 10); c.rotate(e.a);
-  c.fillStyle = '#1a1d24'; c.fillRect(5, -2.8, 22, 5.6);
-  c.fillStyle = '#4a5464'; c.fillRect(5, -2.8, 11, 2.3);
-  c.fillStyle = '#0e1116'; c.fillRect(8, 2.6, 5, 5.2);
+  c.save(); c.translate(x, shY + 10 * s); c.rotate(e.a);
+  c.fillStyle = '#1a1d24'; c.fillRect(5 * s, -2.8 * s, 22 * s, 5.6 * s);
+  c.fillStyle = '#4a5464'; c.fillRect(5 * s, -2.8 * s, 11 * s, 2.3 * s);
+  c.fillStyle = '#0e1116'; c.fillRect(8 * s, 2.6 * s, 5 * s, 5.2 * s);
   c.restore();
   // 头 + 眼灯
-  c.fillStyle = '#1d222b'; c.beginPath(); c.arc(x, headY, 8, 0, TAU); c.fill();
+  c.fillStyle = e.boss ? '#20232c' : '#1d222b'; c.beginPath(); c.arc(x, headY, hw, 0, TAU); c.fill();
+  if (e.boss) { // 董事长的油头
+    c.fillStyle = 'rgba(190,200,215,.35)';
+    c.beginPath(); c.arc(x - 1.5 * s, headY - 3.4 * s, 4.6 * s, 0, TAU); c.fill();
+  }
   c.fillStyle = hunting ? '#ff5c48' : alert ? '#ffc46a' : 'rgba(255,124,92,.65)';
-  c.beginPath(); c.arc(x + Math.cos(e.a) * 6.2, headY + Math.sin(e.a) * 3.4, 2.5, 0, TAU); c.fill();
-  // 受伤了才显示小血条（浮在头顶）
-  if (e.hp < 56) {
-    const bw = 26, k = Math.max(0, e.hp / 60);
-    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - bw / 2, headY - 15, bw, 3.4);
-    c.fillStyle = k > .5 ? '#e0b45a' : '#e2635a'; c.fillRect(x - bw / 2 + .6, headY - 14.6, (bw - 1.2) * k, 2.6);
+  c.beginPath(); c.arc(x + Math.cos(e.a) * 6.2 * s, headY + Math.sin(e.a) * 3.4 * s, 2.5 * s, 0, TAU); c.fill();
+  // 受伤了才显示小血条（浮在头顶）——董事长用屏幕顶部的大血条，不画这个
+  if (!e.boss && e.hp < 56) {
+    const bw2 = 26, k = Math.max(0, e.hp / 60);
+    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - bw2 / 2, headY - 15, bw2, 3.4);
+    c.fillStyle = k > .5 ? '#e0b45a' : '#e2635a'; c.fillRect(x - bw2 / 2 + .6, headY - 14.6, (bw2 - 1.2) * k, 2.6);
   }
   // 开火预警
   if (e.tele > 0) {
     c.strokeStyle = 'rgba(255,90,70,.55)'; c.lineWidth = 1.5;
     c.setLineDash([6, 6]);
-    c.beginPath(); c.moveTo(x, shY + 10); c.lineTo(x + Math.cos(e.aimA) * 360, shY + 10 + Math.sin(e.aimA) * 360); c.stroke();
+    c.beginPath(); c.moveTo(x, shY + 10 * s); c.lineTo(x + Math.cos(e.aimA) * 360, shY + 10 * s + Math.sin(e.aimA) * 360); c.stroke();
     c.setLineDash([]);
   }
   c.restore();
@@ -1071,7 +1165,33 @@ function buildMask() {
   maskCtx.restore();
 }
 
-// ── 红色瞄准线 ────────────────────────────────────────────
+// ── 桌面端：鼠标指向的虚线（不用准心，靠一条虚线告诉你子弹会往哪飞）─────
+function drawAimGuide(ox, oy) {
+  if (isTouch || game.mode !== 'play' || player.dead || game.intro) return;
+  const wx = input.mx + ox, wy = input.my + oy;
+  const sx = player.x - ox, sy = player.y - oy + 10;
+  const dx = wx - player.x, dy = wy - player.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 24) return;
+  const ux = dx / len, uy = dy / len;
+  const reach = Math.max(760, len + 30);
+  ctx.save();
+  ctx.setLineDash([9, 7]);
+  ctx.lineWidth = 1.4;
+  const g = ctx.createLinearGradient(sx, sy, sx + ux * reach, sy + uy * reach);
+  g.addColorStop(0, 'rgba(180,225,255,.10)');
+  g.addColorStop(.35, 'rgba(210,238,255,.42)');
+  g.addColorStop(1, 'rgba(150,205,255,.04)');
+  ctx.strokeStyle = g;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + ux * reach, sy + uy * reach); ctx.stroke();
+  ctx.setLineDash([]);
+  // 手指/鼠标落点一个小圈（不是准心，只是个落点提示）
+  ctx.strokeStyle = 'rgba(190,230,255,.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(wx - ox, wy - oy, 4.5, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+
 function drawLaser(ox, oy) {
   if (game.mode !== 'play' || player.dead) return;
   const a = aimAngle();
@@ -1152,6 +1272,7 @@ function render() {
   ctx.restore();
   // 红色瞄准线（激光）
   drawLaser(ox, oy);
+  drawAimGuide(ox, oy);
   // 3) 透视（作弊开）：黑暗里的敌人也标出来
   if (cheat.xray) {
     for (const e of enemies) {
@@ -1204,6 +1325,7 @@ function render() {
     ctx.fillStyle = 'rgba(150,20,20,' + a + ')'; ctx.fillRect(0, 0, VW, VH);
   }
   drawCheatPanel();
+  if (game.intro) drawIntro();
 }
 
 // ── 作弊面板：绘制 + 点击判定 ─────────────────────────────
@@ -1296,13 +1418,43 @@ function drawHUD() {
   ctx.fillText(tutTag + 'B' + (game.floorIdx + 1) + '  /  88   ·   ' + cfg.name, VW / 2, 34);
   ctx.font = '600 14px "Microsoft YaHei"'; ctx.fillStyle = 'rgba(190,210,235,.8)';
   ctx.fillText('剩余敌人 ' + game.wanted + '   ·   金钱 $' + game.money, VW / 2, 58);
-  if (game.floorIdx < 3 && cfg.tut) {
+  if (cfg.tut) {
     ctx.font = '600 13px "Microsoft YaHei"'; ctx.fillStyle = 'rgba(255,214,140,' + (.55 + .25 * Math.sin(time * 2)) + ')';
     ctx.fillText(cfg.tut, VW / 2, 80);
   }
   if (game.wanted === 0) {
     ctx.fillStyle = '#8ef0c0'; ctx.font = '700 15px "Microsoft YaHei"';
-    ctx.fillText('区域已清空 → 前往绿色撤离点', VW / 2, game.floorIdx < 3 ? 104 : 84);
+    if (cfg.final) ctx.fillText('护卫清空 · 冲进办公室干掉董事长', VW / 2, cfg.tut ? 104 : 84);
+    else ctx.fillText('本层已清空 · 走到电梯门口按 E / 点电梯', VW / 2, cfg.tut ? 104 : 84);
+  }
+  // 电梯提示
+  if (game.mode === 'play' && game.nearLift) {
+    ctx.textAlign = 'center';
+    ctx.font = '700 17px "Microsoft YaHei"';
+    ctx.fillStyle = 'rgba(150,255,205,' + (.6 + .3 * Math.sin(time * 5)) + ')';
+    ctx.fillText(isTouch ? '点电梯门 → 上楼' : '按 E 乘电梯 → 下一层', VW / 2, VH - 76);
+    ctx.textAlign = 'left';
+  }
+  // 董事长血条：贴屏幕最顶端，横贯整屏
+  if (cfg.boss) {
+    const boss = enemies.find(e => e.boss);
+    if (boss && boss.alive) {
+      const bw = VW - 120, bh = 16, bx = 60, by = 8;
+      ctx.fillStyle = 'rgba(10,6,4,.8)'; ctx.fillRect(bx - 3, by - 3, bw + 6, bh + 6);
+      ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(bx, by, bw, bh);
+      const k = Math.max(0, boss.hp / (game.bossMax || 1));
+      const bg = ctx.createLinearGradient(bx, by, bx + bw, by);
+      bg.addColorStop(0, '#e0654f'); bg.addColorStop(.5, '#f0b25a'); bg.addColorStop(1, '#d4472f');
+      ctx.fillStyle = bg; ctx.fillRect(bx, by, bw * k, bh);
+      ctx.strokeStyle = 'rgba(255,210,150,.7)'; ctx.lineWidth = 1.4; ctx.strokeRect(bx - .5, by - .5, bw + 1, bh + 1);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffe2b0'; ctx.font = '700 13px "Microsoft YaHei"';
+      ctx.fillText(game.bossName, bx, by + bh + 15);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,205,170,.95)';
+      ctx.fillText(Math.max(0, Math.round(boss.hp)) + ' / ' + game.bossMax, bx + bw, by + bh + 15);
+      ctx.textAlign = 'left';
+    }
   }
   // 门口提示：走近关着的门才出现
   if (game.mode === 'play' && game.nearDoor) {
@@ -1490,16 +1642,60 @@ function drawDead() {
   ctx.textAlign = 'left';
 }
 function drawCleared() {
-  ctx.fillStyle = 'rgba(4,10,8,.9)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(6,10,8,.92)'; ctx.fillRect(0, 0, VW, VH);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#9ef0c4'; ctx.font = '700 34px "Microsoft YaHei"';
-  ctx.fillText('教学关卡 3/3 通过', VW / 2, VH / 2 - 46);
-  ctx.fillStyle = '#ffd98a'; ctx.font = '700 17px "Microsoft YaHei"';
-  ctx.fillText('从这里开始就不是教学了 —— B4 起会真的很难', VW / 2, VH / 2 - 8);
-  ctx.fillStyle = 'rgba(200,230,215,.85)'; ctx.font = '600 15px "Microsoft YaHei"';
-  ctx.fillText('目前只造了前 3 层（教学），B4 – B88 等你想好变化再继续。', VW / 2, VH / 2 + 26);
-  ctx.fillText('点击回到 B1 再练一遍', VW / 2, VH / 2 + 56);
+  ctx.fillStyle = '#ffd98a'; ctx.font = '700 44px "Microsoft YaHei"';
+  ctx.fillText('董事长已伏诛', VW / 2, VH / 2 - 56);
+  ctx.fillStyle = 'rgba(255,200,140,.95)'; ctx.font = '700 20px "Microsoft YaHei"';
+  ctx.fillText('CHAIRMAN DOWN', VW / 2, VH / 2 - 24);
+  ctx.fillStyle = 'rgba(210,232,220,.9)'; ctx.font = '600 16px "Microsoft YaHei"';
+  ctx.fillText('B1 → B4 一路清上来，这一层的头，你拿到了。', VW / 2, VH / 2 + 18);
+  ctx.fillStyle = 'rgba(180,205,195,.75)'; ctx.font = '600 14px "Microsoft YaHei"';
+  ctx.fillText('干掉 ' + (game.kills || 0) + ' 人 · 剩余金钱 $' + game.money, VW / 2, VH / 2 + 46);
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = '600 15px "Microsoft YaHei"';
+  ctx.fillText('点击任意位置，从 B1 重新开始', VW / 2, VH / 2 + 80);
   ctx.textAlign = 'left';
+}
+
+// ── 开屏提示：建议用电脑玩 ─────────────────────────────────
+const introBtn = { x: 0, y: 0, w: 0, h: 0 };
+function drawIntro() {
+  const PW = 700, PH = 320, PX = (VW - PW) / 2, PY = (VH - PH) / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(3,6,11,.88)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(10,16,26,.96)'; ctx.fillRect(PX, PY, PW, PH);
+  ctx.strokeStyle = 'rgba(130,185,240,.55)'; ctx.lineWidth = 1.6; ctx.strokeRect(PX, PY, PW, PH);
+  ctx.textAlign = 'left';
+  // 左：中文
+  ctx.fillStyle = '#cfe6ff'; ctx.font = '700 26px "Microsoft YaHei"';
+  ctx.fillText('这个游戏用电脑玩更好玩', PX + 30, PY + 46);
+  ctx.fillStyle = 'rgba(180,205,230,.9)'; ctx.font = '600 14px "Microsoft YaHei"';
+  ctx.fillText('iPad 触屏玩很别扭：瞄不准、点门也费劲。', PX + 30, PY + 82);
+  ctx.fillText('鼠标瞄准 · 左键开枪 · 右键手雷', PX + 30, PY + 110);
+  ctx.fillText('WASD 走路 · E 开门 · E 坐电梯', PX + 30, PY + 136);
+  // 右：英文（右侧同步）
+  ctx.fillStyle = '#ffe0b0'; ctx.font = '700 17px "Microsoft YaHei"';
+  ctx.fillText('BEST ON A COMPUTER', PX + 380, PY + 46);
+  ctx.fillStyle = 'rgba(210,225,240,.85)'; ctx.font = '600 13px "Microsoft YaHei"';
+  ctx.fillText('Mouse aims · Left click fires', PX + 380, PY + 84);
+  ctx.fillText('Right click throws a grenade', PX + 380, PY + 110);
+  ctx.fillText('WASD moves · E opens doors / elevator', PX + 380, PY + 136);
+  // 目标
+  ctx.fillStyle = 'rgba(255,214,140,.95)'; ctx.font = '700 15px "Microsoft YaHei"';
+  ctx.fillText('目标：清光本层 → 坐电梯上楼 → 一直到董事长办公室，干掉董事长', PX + 30, PY + 186);
+  ctx.fillStyle = 'rgba(190,215,235,.75)'; ctx.font = '600 12px "Microsoft YaHei"';
+  ctx.fillText('GOAL: clear each floor, ride the elevator up, kill the chairman in his office.', PX + 30, PY + 208);
+  // 按钮
+  const bw = 300, bh = 46, bx = VW / 2 - bw / 2, by = PY + PH - 74;
+  introBtn.x = bx; introBtn.y = by; introBtn.w = bw; introBtn.h = bh;
+  const pulse = .6 + .25 * Math.sin(time * 4);
+  ctx.fillStyle = 'rgba(90,190,140,' + (.18 + .1 * pulse) + ')'; ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = 'rgba(140,240,190,' + pulse + ')'; ctx.lineWidth = 1.8; ctx.strokeRect(bx, by, bw, bh);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#b8f2d4'; ctx.font = '700 18px "Microsoft YaHei"';
+  ctx.fillText('知道了，开始   /   GOT IT', VW / 2, by + 30);
+  ctx.textAlign = 'left';
+  ctx.restore();
 }
 
 // ── 输入 ──────────────────────────────────────────────────
@@ -1514,16 +1710,29 @@ cvs.addEventListener('mousemove', e => {
 cvs.addEventListener('mousedown', e => {
   AU.init();
   const p = canvasPos(e); input.mx = p.x; input.my = p.y;
+  if (game.intro) {
+    if (p.x >= introBtn.x && p.x <= introBtn.x + introBtn.w && p.y >= introBtn.y && p.y <= introBtn.y + introBtn.h) game.intro = false;
+    e.preventDefault();
+    return;
+  }
   if (cheatHit(p.x, p.y)) return;
   if (game.mode === 'shop') { shopClick(p.x, p.y); return; }
   if (game.mode === 'dead') { game.mode = 'shop'; game.hp = game.hpMax; resetFloor(game.floorIdx); return; }
-  if (game.mode === 'cleared') { game.floorIdx = 0; game.money = 100; game.weapon = null; game.owned = { pistol: false, shotgun: false, smg: false }; game.mode = 'shop'; resetFloor(0); return; }
+  if (game.mode === 'cleared') { game.floorIdx = 0; game.money = 100; game.kills = 0; game.weapon = null; game.owned = { pistol: false, shotgun: false, smg: false }; game.mode = 'shop'; resetFloor(0); return; }
   if (e.button === 2) { input.nade = true; return; }
+  // 点了电梯门：楼上（只有本层清空才生效）
+  if (game.nearLift) { takeElevator(); return; }
   input.shoot = true; input.shootQueue = true;
 });
 cvs.addEventListener('mouseup', e => { if (e.button === 2) return; input.shoot = false; });
 addEventListener('keydown', e => {
   AU.init();
+  if (game.intro) {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || e.code === 'Escape' || e.code === 'KeyE') {
+      game.intro = false; e.preventDefault();
+    }
+    return;
+  }
   if (e.code === 'KeyF8') { if (ownerNow()) { cheat.open = !cheat.open; e.preventDefault(); } return; }
   if (cheat.open) {
     if (/^Digit[1-9]$/.test(e.code)) { cheatAct(+e.code.slice(5) - 1); e.preventDefault(); return; }
@@ -1532,10 +1741,13 @@ addEventListener('keydown', e => {
   }
   input.keys[e.code] = true;
   if (e.code === 'KeyR') startReload();
-  if (e.code === 'KeyE' && game.mode === 'play' && game.nearDoor) openDoorAt(game.nearDoor.i, game.nearDoor.j, 140);
+  if (e.code === 'KeyE' && game.mode === 'play') {
+    if (game.nearLift) takeElevator();
+    else if (game.nearDoor) openDoorAt(game.nearDoor.i, game.nearDoor.j, 140);
+  }
   if (e.code === 'Space') { input.nade = true; e.preventDefault(); }
   // 测试用（只有本人能按）：K 清光本层敌人，V 直接去撤离点
-  if (e.code === 'KeyK' && cheat.owner && game.mode === 'play') { for (const en of enemies) en.alive = false; }
+  if (e.code === 'KeyK' && cheat.owner && game.mode === 'play') { for (const en of enemies) if (en.alive) { en.alive = false; game.kills++; } }
   if (e.code === 'KeyV' && cheat.owner && game.mode === 'play') { player.x = cfg.exit.x * T; player.y = cfg.exit.y * T; }
 });
 addEventListener('keyup', e => { input.keys[e.code] = false; });
