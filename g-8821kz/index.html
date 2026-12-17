@@ -62,7 +62,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   door(g, 23, 7);
   floorDef({
     w, h, g, name: 'B1 · 静默走廊', accent: '#7ba7d8', fog: '#050810',
-    tut: '走动 WASD / 摇杆 · 瞄准 鼠标（iPad 点哪打哪） · 左键开枪 · 右键/空格 手雷',
+    tut: '走动 WASD / 摇杆 · 瞄准 鼠标（iPad 点哪打哪） · 左键开枪 · 右键/空格 手雷 · 门要按 E / 点门才开',
     spawn: { x: 2.4, y: 11.6 }, exit: { x: 14.4, y: 2.2 },
     enemies: [{ x: 5.2, y: 5.6 }, { x: 20.6, y: 6.4 }, { x: 21.4, y: 11.4 }],
     money: 0,
@@ -82,7 +82,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   door(g, 8, 14);
   floorDef({
     w, h, g, name: 'B2 · 三层回廊', accent: '#86bf9a', fog: '#050b09',
-    tut: '靠近门自动推开 · 开门会响 · 暗处只有记忆灰，别信它',
+    tut: '走到门前按 E / 点门才推开 · 开门会响 · 暗处只有记忆灰，别信它',
     spawn: { x: 2.4, y: 15.6 }, exit: { x: 27.4, y: 15.2 },
     enemies: [{ x: 4.8, y: 6.4 }, { x: 8.4, y: 14.6 }, { x: 15.6, y: 6.4 }, { x: 27.6, y: 13.6 }, { x: 31.2, y: 4.6 }],
     money: 0,
@@ -177,6 +177,7 @@ const game = {
   died: 0,
   reveal: 0,
   msg: '', msgT: 0,
+  nearDoor: null,
 };
 const player = { x: 0, y: 0, a: 0, vx: 0, vy: 0, shootCd: 0, dead: false };
 const input = { keys: {}, mx: VW / 2, my: VH / 2, down: false, shoot: false, nade: false, aimX: 0, aimY: 0, usingAim: false };
@@ -423,6 +424,18 @@ function startReload() {
   if (game.reloading > 0 || game.magazine >= w.mag) return;
   game.reloading = .95;
 }
+// 开门：只有站在门边（按住 E / 点门）才推得开，推门会响，会把人引过来
+function openDoorAt(cx, cy, maxD) {
+  if (cx < 0 || cy < 0 || cx >= W || cy >= H) return false;
+  const c = grid[cy][cx];
+  if (!c || !c.door || c.open) return false;
+  const d = Math.hypot(player.x - (cx * T + T / 2), player.y - (cy * T + T / 2));
+  if (d > maxD) { game.msg = '离门太远，走近一点'; game.msgT = 1.2; return false; }
+  c.open = true;
+  emitSound(cx * T + T / 2, cy * T + T / 2, .55, 'door');
+  game.shake = 1;
+  return true;
+}
 function throwNade() {
   if (player.dead) return;
   if (cheat.nade) game.grenades = 3;
@@ -490,15 +503,17 @@ function update(dt) {
   if (!input.shoot) input.fired = false;
   if (input.nade) { throwNade(); input.nade = false; }
 
-  // 门：靠近自动推开（会响）
+  // 门：不再自动开，站到门前按 E（没键盘就点那扇门）才会推开，推门会响
   const tgx = Math.floor(player.x / T), tgy = Math.floor(player.y / T);
+  let near = null, nd = 110;
   for (let j = tgy - 1; j <= tgy + 1; j++) for (let i = tgx - 1; i <= tgx + 1; i++) {
     if (j < 0 || i < 0 || j >= H || i >= W) continue;
     const c = grid[j][i];
-    if (c.door && !c.open && Math.hypot(player.x - (i * T + T / 2), player.y - (j * T + T / 2)) < 66) {
-      c.open = true; emitSound(i * T + T / 2, j * T + T / 2, .55, 'door');
-    }
+    if (!c.door || c.open) continue;
+    const d = Math.hypot(player.x - (i * T + T / 2), player.y - (j * T + T / 2));
+    if (d < nd) { nd = d; near = { i, j, c, d }; }
   }
+  game.nearDoor = near;
 
   // 敌人：巡逻 → 听到动静去查看 → 真看见人才交火（看不见就追你最后出现的位置）
   for (const e of enemies) {
@@ -1214,6 +1229,14 @@ function drawHUD() {
     ctx.fillStyle = '#8ef0c0'; ctx.font = '700 15px "Microsoft YaHei"';
     ctx.fillText('区域已清空 → 前往绿色撤离点', VW / 2, game.floorIdx < 3 ? 104 : 84);
   }
+  // 门口提示：走近关着的门才出现
+  if (game.mode === 'play' && game.nearDoor) {
+    ctx.textAlign = 'center';
+    ctx.font = '700 16px "Microsoft YaHei"';
+    ctx.fillStyle = 'rgba(255,220,150,' + (.6 + .3 * Math.sin(time * 5)) + ')';
+    ctx.fillText(isTouch ? '点这扇门 → 开门' : '按 E 开门', VW / 2, VH - 46);
+    ctx.textAlign = 'left';
+  }
   if (game.msgT > 0) {
     game.msgT -= 1 / 60;
     ctx.fillStyle = 'rgba(255,240,190,' + Math.min(1, game.msgT) + ')';
@@ -1434,6 +1457,7 @@ addEventListener('keydown', e => {
   }
   input.keys[e.code] = true;
   if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyE' && game.mode === 'play' && game.nearDoor) openDoorAt(game.nearDoor.i, game.nearDoor.j, 140);
   if (e.code === 'Space') { input.nade = true; e.preventDefault(); }
   // 测试用（只有本人能按）：K 清光本层敌人，V 直接去撤离点
   if (e.code === 'KeyK' && cheat.owner && game.mode === 'play') { for (const en of enemies) en.alive = false; }
@@ -1460,14 +1484,17 @@ function touchStart(e) {
         continue;
       }
     }
+    // 点在关着的门上：不管左右半边，都是开门（不瞄也不开枪）
+    const wx0 = p.x + game.cam.x, wy0 = p.y + game.cam.y;
+    const dcx = Math.floor(wx0 / T), dcy = Math.floor(wy0 / T);
+    const dcell = (dcy >= 0 && dcy < H && dcx >= 0 && dcx < W) ? grid[dcy][dcx] : null;
+    if (dcell && dcell.door && !dcell.open && openDoorAt(dcx, dcy, 170)) continue;
     if (p.x < VW * .45) {
       touch.move.on = true; touch.move.id = t.identifier; touch.move.ox = p.x; touch.move.oy = p.y; touch.move.dx = 0; touch.move.dy = 0;
     } else {
-      // 右半边：点到哪就瞄哪、并且直接开一枪；弹匣空了再点一下就是换弹
-      const wx = p.x + game.cam.x, wy = p.y + game.cam.y;
       touch.aim.on = true; touch.aim.id = t.identifier;
-      touch.aim.ox = p.x; touch.aim.oy = p.y; touch.aim.tx = wx; touch.aim.ty = wy;
-      player.a = Math.atan2(wy - player.y, wx - player.x);
+      touch.aim.ox = p.x; touch.aim.oy = p.y; touch.aim.tx = wx0; touch.aim.ty = wy0;
+      player.a = Math.atan2(wy0 - player.y, wx0 - player.x);
       input.shoot = true; input.fired = false; input.shootQueue = true;
     }
   }
