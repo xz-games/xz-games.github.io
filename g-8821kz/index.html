@@ -12,6 +12,7 @@
   #wrap{position:fixed;inset:0;display:grid;place-items:center}
   canvas{display:block;background:#05070a;touch-action:none;box-shadow:0 0 0 1px #141a22}
 </style>
+<script src="../owner.js"></script>
 </head>
 <body>
 <div id="wrap"><canvas id="c"></canvas></div>
@@ -186,9 +187,14 @@ const touch = { move: { on: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, aim: { 
 const OWNER_KEY = 'xzOwnerV1', OWNER_CODE = 'xz88kz9';
 const cheat = { owner: false, open: false, god: false, ammo: false, nade: false, xray: false, oneshot: false, rows: [], dot: null };
 try {
+  // 永久记住：优先认 owner.js 的 token（cookie 10 年 + IndexedDB + localStorage 冗余），再退回旧标记
+  if (window.XZOwner && XZOwner.has()) cheat.owner = true;
   if (localStorage.getItem(OWNER_KEY) === '1') cheat.owner = true;
   const mk = /[?&]k=([^&]*)/.exec(location.search);
-  if (mk && decodeURIComponent(mk[1] || '') === OWNER_CODE) { localStorage.setItem(OWNER_KEY, '1'); cheat.owner = true; }
+  if (mk && decodeURIComponent(mk[1] || '') === OWNER_CODE) {
+    try { if (window.XZOwner) XZOwner.set(); } catch (e2) {}
+    localStorage.setItem(OWNER_KEY, '1'); cheat.owner = true;
+  }
 } catch (e) {}
 function cheatToast(t) { game.msg = t; game.msgT = 1.8; }
 const CHEAT_ITEMS = [
