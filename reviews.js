@@ -15,6 +15,10 @@
   var serverIds = {};        // 后端已确认存在的条目（id = ts + '|' + name）
   var synced = false;
 
+  var ATT = 'xsz.att.' + GAME;                 // 每条没确认的评论尝试了几次（避免反复重发造成重复）
+  var att = {};
+  try { att = JSON.parse(localStorage.getItem(ATT) || 'null') || {}; } catch (e) { att = {}; }
+
   function idOf(r) { return String(r && r.ts) + '|' + String((r && r.name) || ''); }
   function saveCache() { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { } }
   function sameGame(r) { return !r.game || r.game === GAME; }
@@ -46,10 +50,11 @@
       return Store.all().filter(function (r) { return !serverIds[idOf(r)]; });
     },
     flush: function () {
-      // 离线队列：把后端还没有的本地条目补发一遍
-      var list = Store.pending();
+      // 离线队列：只补发后端还没有、且尝试次数 < 3 的条目
+      var list = Store.pending().filter(function (r) { return (att[idOf(r)] || 0) < 3; });
       if (!list.length) return 0;
-      list.forEach(function (r) { post(r); });
+      list.forEach(function (r) { att[idOf(r)] = (att[idOf(r)] || 0) + 1; post(r); });
+      try { localStorage.setItem(ATT, JSON.stringify(att)); } catch (e) { }
       return list.length;
     },
     load: function (cb) {
@@ -59,7 +64,11 @@
       window[name] = function (data) {
         if (Array.isArray(data)) {
           serverIds = {};
-          data.forEach(function (r) { serverIds[idOf(r)] = 1; });
+          data.forEach(function (r) {
+            serverIds[idOf(r)] = 1;
+            if (att[idOf(r)]) delete att[idOf(r)];
+          });
+          try { localStorage.setItem(ATT, JSON.stringify(att)); } catch (e) { }
           // 服务器列表为准，但保留本地还没发出去的那几条（不覆盖，避免刚打的评论当场消失）
           var local = cache.filter(sameGame);
           var keep = local.filter(function (r) { return !serverIds[idOf(r)]; });
@@ -239,7 +248,7 @@
     // 先读后端 → 再补发本机还没确认的条目 → 再读一次（刚补发的就能在列表里出现）
     Store.load(function () {
       render();
-      Store.flush();
+      if (synced) Store.flush();
       setTimeout(function () { Store.load(render); }, 3000);
     });
   });
