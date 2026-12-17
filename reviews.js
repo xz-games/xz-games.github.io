@@ -1,6 +1,8 @@
 /* reviews.js —— 评分 + 评论（全网共享：数据存在 Google Apps Script 后端）
    读：JSONP（GET ?callback=xxx）；写：POST text/plain（no-cors）。
-   本地 localStorage 只做缓存/离线兜底。 */
+   本地 localStorage 只做缓存 + 离线队列：
+   只要本机缓存里有一条后端还没有的评论，下次打开这一页会自动补发（所以 iPad 上打过、
+   当时没发出去的分，等这台设备再联网打开页面就会同步到服务器，电脑上也能看到）。 */
 (function () {
   'use strict';
   var MAX = 5, STEP = 0.5;
@@ -10,11 +12,45 @@
 
   var cache = [];
   try { cache = JSON.parse(localStorage.getItem(KEY) || 'null') || []; } catch (e) { cache = []; }
+  var serverIds = {};        // 后端已确认存在的条目（id = ts + '|' + name）
+  var synced = false;
+
+  function idOf(r) { return String(r && r.ts) + '|' + String((r && r.name) || ''); }
+  function saveCache() { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { } }
+  function sameGame(r) { return !r.game || r.game === GAME; }
+
+  function post(entry) {
+    try {
+      fetch(API, {
+        method: 'POST', mode: 'no-cors', cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(entry)
+      }).catch(function () { });
+      return true;
+    } catch (e) { return false; }
+  }
 
   var Store = {
     seq: 0,
     all: function () {
-      return cache.filter(function (r) { return !r.game || r.game === GAME; });
+      // 后端确认过的 + 本机还没确认的，合并去重（同一条只出现一次）
+      var seen = {}, out = [];
+      cache.filter(sameGame).forEach(function (r) {
+        var k = idOf(r);
+        if (seen[k]) return;
+        seen[k] = 1; out.push(r);
+      });
+      return out;
+    },
+    pending: function () {
+      return Store.all().filter(function (r) { return !serverIds[idOf(r)]; });
+    },
+    flush: function () {
+      // 离线队列：把后端还没有的本地条目补发一遍
+      var list = Store.pending();
+      if (!list.length) return 0;
+      list.forEach(function (r) { post(r); });
+      return list.length;
     },
     load: function (cb) {
       var done = false;
@@ -22,8 +58,14 @@
       var name = 'xszcb' + (++Store.seq);
       window[name] = function (data) {
         if (Array.isArray(data)) {
-          cache = data;
-          try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { }
+          serverIds = {};
+          data.forEach(function (r) { serverIds[idOf(r)] = 1; });
+          // 服务器列表为准，但保留本地还没发出去的那几条（不覆盖，避免刚打的评论当场消失）
+          var local = cache.filter(sameGame);
+          var keep = local.filter(function (r) { return !serverIds[idOf(r)]; });
+          cache = data.concat(keep);
+          saveCache();
+          synced = true;
         }
         try { delete window[name]; } catch (e) { window[name] = undefined; }
         finish();
@@ -35,17 +77,13 @@
       setTimeout(finish, 9000);
     },
     push: function (entry) {
-      cache.push(entry);
-      try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { }
-      try {
-        fetch(API, {
-          method: 'POST', mode: 'no-cors', cache: 'no-store',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(entry)
-        }).catch(function () { });
-      } catch (e) { }
+      if (!serverIds[idOf(entry)]) cache.push(entry);
+      saveCache();
+      post(entry);
+      // 后端读回：成功则确认这条已在服务器上；失败则本地保留，下次打开再补发
       setTimeout(function () { Store.load(render); }, 1800);
       setTimeout(function () { Store.load(render); }, 5000);
+      setTimeout(function () { Store.load(render); }, 12000);
     }
   };
 
@@ -133,7 +171,10 @@
     var avg = total ? sum / total : 0;
     avgEl.textContent = total ? (Math.round(avg * 10) / 10).toFixed(1) : '—';
     avgStarsEl.textContent = total ? starStr(Math.round(avg * 2) / 2) : '☆☆☆☆☆';
-    avgMetaEl.textContent = total ? total + (total > 1 ? ' ratings' : ' rating') : 'no ratings yet';
+    var pend = Store.pending().length;
+    avgMetaEl.textContent = total
+      ? total + (total > 1 ? ' ratings' : ' rating') + (!synced ? ' · offline copy' : (pend ? ' · ' + pend + ' syncing' : ''))
+      : 'no ratings yet';
 
     var buckets = [];
     for (var s = MAX; s >= 0; s -= STEP) buckets.push({ s: s, n: 0 });
@@ -193,8 +234,12 @@
     pickEl = document.querySelector('#rpick');
     buildStars();
     paint();
-    if (form) form.addEventListener('submit', submit);
     render();
-    Store.load(render);
+    // 先读后端 → 再补发本机还没确认的条目 → 再读一次（刚补发的就能在列表里出现）
+    Store.load(function () {
+      render();
+      Store.flush();
+      setTimeout(function () { Store.load(render); }, 3000);
+    });
   });
 })();
