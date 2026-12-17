@@ -16,7 +16,7 @@
       var(--ink);
     color:#dfeaf6; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
   }
-  .box{ width:min(440px,100%); border:1px solid var(--line); border-radius:16px; background:rgba(10,16,26,.72); padding:26px 24px 22px; }
+  .box{ width:min(480px,100%); border:1px solid var(--line); border-radius:16px; background:rgba(10,16,26,.72); padding:26px 24px 22px; }
   h1{ font-size:22px; letter-spacing:.16em; color:#f2dda8; font-weight:800; }
   .sub{ margin-top:8px; font-size:12px; color:#8fa8c4; line-height:1.7; }
   label{ display:block; margin-top:22px; font-size:12px; letter-spacing:.08em; color:#9fb6cd; }
@@ -30,6 +30,9 @@
     font:700 15px/1 "Microsoft YaHei",sans-serif; letter-spacing:.1em;
     color:#0a0f16; border:none; background:linear-gradient(#f4e1b4,#d9b972);
   }
+  button.ghost{
+    background:rgba(14,22,36,.6); color:#cfe4ff; border:1px solid rgba(150,200,255,.28); font-weight:600;
+  }
   button:active{ transform:translateY(1px); }
   .msg{ margin-top:12px; font-size:12px; line-height:1.7; min-height:18px; color:#ff9a9a; }
   .ok{ color:#8ef0c0; }
@@ -39,6 +42,18 @@
     border:1px solid rgba(150,200,255,.28); color:#cfe4ff; font-size:13px; background:rgba(14,22,36,.6);
   }
   .links a:hover{ border-color:rgba(232,201,135,.6); }
+
+  /* 永久链接区块 */
+  #perm{ margin-top:18px; display:none; border-top:1px dashed rgba(150,190,235,.22); padding-top:16px; }
+  #perm h2{ font-size:13px; letter-spacing:.1em; color:#f2dda8; }
+  #perm .tip{ margin-top:8px; font-size:12px; color:#93a9c1; line-height:1.75; }
+  #permlink{ margin-top:10px; font-size:12px; letter-spacing:0; color:#bfe8d6; border-color:rgba(120,235,180,.5);
+             background:rgba(3,12,10,.85); word-break:break-all; }
+  .rowsteps{ margin-top:10px; font-size:12px; line-height:1.85; color:#9fb6cd; }
+  .rowsteps b{ color:#ffd89b; }
+  .chips{ margin-top:12px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chip{ font-size:11px; padding:3px 9px; border-radius:999px; border:1px solid rgba(150,200,255,.28); color:#8fa8c4; }
+  .chip.on{ color:#8ef0c0; border-color:rgba(120,235,180,.55); }
   .foot{ margin-top:18px; font-size:11px; color:#5f7386; line-height:1.7; }
 </style>
 </head>
@@ -52,32 +67,77 @@
   <button id="go" type="button">解锁这台设备</button>
   <div class="msg" id="msg"></div>
 
-  <div class="links" id="links">
-    <a href="../">← 回 XSZ 首页</a>
-    <a href="../knightfall/">▸ 打开 Knightfall（F8 / T）</a>
+  <div id="perm">
+    <h2>永久链接（清缓存也清不掉的那种记住）</h2>
+    <div class="tip">下面的网址里已经带着口令。把它收藏起来，以后只从收藏打开 —— 就算浏览器把 Cookie、缓存、站点数据全清了，也照样一次过，不用再输码。</div>
+    <input id="permlink" readonly>
+    <button id="copy" class="ghost" type="button">复制这条永久链接</button>
+    <div class="rowsteps">
+      <b>1.</b> 按 <b>Ctrl + D</b> 收藏这个页面（收藏的就是带口令的网址）<br>
+      <b>2.</b> 或者把上面的链接拖到桌面 / 设为浏览器首页 / 存进手机备忘录<br>
+      <b>3.</b> 换电脑、换浏览器、无痕窗口：打开这条链接就行，口令跟着网址走
+    </div>
+    <div class="chips" id="chips"></div>
   </div>
 
-  <div class="foot">这一页没有任何地方链过去，只能靠这条网址进来。换设备、换浏览器要重新输一次。</div>
+  <div class="links" id="links">
+    <a href="../">← 回 XSZ 首页</a>
+    <a href="../knightfall/" id="lk-game">▸ 打开 Knightfall（带口令）</a>
+    <a href="../g-8821kz/index.html" id="lk-hidden">▸ 打开隐藏试玩页（带口令）</a>
+  </div>
+
+  <div class="foot">这一页没有任何地方链过去，只能靠这条网址进来。换设备、换浏览器时，带上 ?k= 的网址就是全部凭据。</div>
 </div>
 
-<script src="../owner.js?v=2"></script>
+<script src="../owner.js?v=3"></script>
 <script>
 (function () {
-  var CODE = 'xz88kz9', KEY = 'xzOwnerV1', SECRET = '../g-8821kz/index.html';
+  var XO = window.XZOwner || null;
+  var CODE = (XO && XO.CODE) || 'xz88kz9';
+  var KEY = 'xzOwnerV1';
   var msg = document.getElementById('msg');
   var links = document.getElementById('links');
+  var perm = document.getElementById('perm');
+  var permLink = document.getElementById('permlink');
+  var chips = document.getElementById('chips');
   var input = document.getElementById('code');
 
   function paint(kind, text) {
     msg.className = 'msg' + (kind === 'ok' ? ' ok' : '');
     msg.textContent = text;
   }
-  function showLinks() {
+  function permUrl(p) {
+    if (XO && XO.link) return XO.link(p || '/o-x7q39/index.html');
+    var o = (location.origin && location.origin !== 'null') ? location.origin : 'https://xz-games.github.io';
+    return o + (p || '/o-x7q39/index.html') + '?k=' + CODE;
+  }
+  function chipState() {
+    var s = (XO && XO.layers) ? XO.layers() : { url: false, cookie: false, local: false, session: false, indexdb: false };
+    var items = [
+      ['url', '网址口令'],
+      ['cookie', 'Cookie 10年'],
+      ['local', '本地存储'],
+      ['indexdb', 'IndexedDB'],
+      ['session', '本会话']
+    ];
+    chips.innerHTML = items.map(function (it) {
+      return '<span class="chip' + (s[it[0]] ? ' on' : '') + '">' + it[1] + (s[it[0]] ? ' ✓' : '') + '</span>';
+    }).join('');
+  }
+  function showEverything() {
     links.style.display = 'block';
-    var extra = document.createElement('a');
-    extra.href = SECRET;
-    extra.textContent = '▸ 打开隐藏试玩页';
-    links.appendChild(extra);
+    perm.style.display = 'block';
+    var here = permUrl();
+    permLink.value = here;
+    if (XO && !(XO.layers && XO.layers().url)) { var u = new URL(location.href); u.searchParams.set('k', CODE); permLink.value = u.toString(); }
+    permLink.title = permLink.value;
+    // 游戏链接也把口令带上，点过去会自动补齐全四层
+    var g = document.getElementById('lk-game');
+    var h = document.getElementById('lk-hidden');
+    if (g) g.href = permUrl('/knightfall/');
+    if (h) h.href = permUrl('/g-8821kz/index.html');
+    chipState();
+    setTimeout(chipState, 600);   // IndexedDB 是异步的，稍后再刷一次
   }
   function unlockedAlready() {
     try { if (window.XZOwner && XZOwner.has()) return true; } catch (e) { }
@@ -90,7 +150,7 @@
 
   if (unlockedAlready()) {
     paint('ok', '这台设备已经解锁过了，直接去玩就行。');
-    showLinks();
+    showEverything();
   } else {
     paint('', '');
   }
@@ -100,18 +160,30 @@
     if (!v) { paint('', '先输入口令。'); return; }
     if (v !== CODE) { paint('', '口令不对，再试一次。'); input.value = ''; return; }
     unlock();
-    paint('ok', '解锁成功。这台设备以后都不用再输码了 —— 打开游戏，刷新一下，按 F8 / T / 右下角小点就是测试台。');
-    showLinks();
+    // 把口令写进地址栏：这之后（收藏 / 恢复上次会话）都自带口令
+    try { if (XO && XO.sticky) XO.sticky(); } catch (e) { }
+    paint('ok', '解锁成功。现在这台设备四层都记住了 —— 把下面的永久链接收藏起来，以后清缓存也忘不掉。');
+    showEverything();
     input.value = '';
   });
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('go').click(); });
 
-  // 直接带口令进网址也能一次解锁
-  var q = location.search || '';
-  if (/[?&]k=xz88kz9/.test(q)) { unlock(); paint('ok', '已用网址里的口令解锁。'); showLinks(); }
+  document.getElementById('copy').addEventListener('click', function () {
+    var txt = permLink.value;
+    function done() { paint('ok', '永久链接已复制，去收藏夹里存起来。'); }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, function () { permLink.select(); document.execCommand('copy'); done(); });
+      } else { permLink.select(); document.execCommand('copy'); done(); }
+    } catch (e) { permLink.select(); }
+  });
+
+  // 直接带 ?k=口令 进网址也能一次解锁
+  if (XO && XO.fromUrl && XO.fromUrl()) {
+    unlock(); paint('ok', '已用网址里的口令解锁，这台设备的四层记忆已自动补齐。');
+    showEverything();
+  }
 })();
 </script>
 </body>
 </html>
-
-
