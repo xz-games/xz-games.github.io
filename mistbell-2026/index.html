@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Fogbell Realms</title><link rel="stylesheet" href="style.css">
+<style>
+#boot{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,#16323a,#0a161b 72%);color:#e7dfc8;font:14px/1.7 "Microsoft YaHei","Segoe UI",sans-serif;transition:opacity .35s ease}
+#boot[hidden]{display:none!important}
+#boot.gone{opacity:0;pointer-events:none}
+#boot .card{width:min(420px,84vw);text-align:center}
+#boot h2{margin:0 0 6px;font-size:22px;letter-spacing:.34em;color:#f0e4bd;font-weight:600}
+#boot .sigil{display:block;width:16px;height:16px;margin:0 auto 14px;border:1px solid #4f9b86;border-radius:50%;box-shadow:0 0 12px #1f5b4d inset,0 0 0 3px #0a161b}
+#boot .tagline{margin:0 0 20px;font-size:11px;letter-spacing:.24em;color:#7fa39b}
+#bootTrack{position:relative;height:10px;border-radius:6px;background:#081216;box-shadow:inset 0 0 0 1px #2c4a4d;overflow:hidden}
+#bootBar{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#4f9b86,#c9a45c);transition:width .25s ease}
+#bootBar.bad{background:linear-gradient(90deg,#8a3f36,#c2694c)}
+#bootMsg{margin:14px 0 2px;font-size:13px;color:#dcd3ba}
+#bootSub{margin:0;font-size:11.5px;color:#7fa39b;letter-spacing:.06em}
+#bootRetry{margin-top:16px;padding:9px 22px;border:1px solid #c9a45c;border-radius:8px;background:#12262b;color:#f0e4bd;font:inherit;letter-spacing:.12em;cursor:pointer}
+#bootRetry:hover{background:#1b3a40}
+#bootRetry:disabled{opacity:.55;cursor:default}
+#boot .mapfig{display:block;width:184px;height:auto;margin:0 auto 16px;opacity:.92}
+.titleCard .outline{width:84px;height:53px;margin:0 auto 10px}
+</style>
+<style>
+#touch{position:fixed;inset:0;z-index:70;pointer-events:none;touch-action:none}
+#touch[hidden]{display:none!important}
+#tlook{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+#tstick{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(56px,calc(env(safe-area-inset-bottom) + 40px));width:132px;height:132px;border-radius:50%;background:rgba(9,20,24,.55);border:1px solid rgba(201,164,92,.35);pointer-events:auto;touch-action:none}
+#tstick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(201,164,92,.78);border:1px solid #f4e6bf;box-shadow:0 3px 14px rgba(0,0,0,.5)}
+#tbtns{position:absolute;left:calc(max(16px,env(safe-area-inset-left)) + 150px);bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px));display:grid;grid-template-columns:repeat(2,56px);grid-auto-rows:56px;gap:12px;pointer-events:none}
+#tdot{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid rgba(201,164,92,.75);background:rgba(9,20,24,.2);pointer-events:none;opacity:0;transform:scale(.8);transition:opacity .12s,transform .18s,box-shadow .18s}
+#tdot.on{transform:scale(1.16);border-color:#e8c98a;box-shadow:0 0 0 4px rgba(201,164,92,.22),0 0 18px rgba(201,164,92,.5)}
+#tbtns button{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;width:56px;height:56px;border-radius:50%;border:1px solid rgba(201,164,92,.45);background:rgba(12,26,31,.55);color:#f0e6cd;font:600 12px/1.2 "Microsoft YaHei","Segoe UI",sans-serif;letter-spacing:.04em;padding:0}
+#tbtns .g1{grid-column:1;grid-row:1}#tbtns .g2{grid-column:2;grid-row:1}#tbtns .g3{grid-column:1;grid-row:2}#tbtns .g4{grid-column:2;grid-row:2}#tbtns .g5{grid-column:1;grid-row:3}#tbtns .g6{grid-column:2;grid-row:3}
+
+#tbtns button:active{background:rgba(201,164,92,.58);color:#20180c}
+body.touch #controls,body.touch .fpsTag{display:none}
+body.touch #hint{bottom:auto;top:max(10px,env(safe-area-inset-top))}
+@media (max-height:520px){#tstick{width:104px;height:104px}#tbtns{left:calc(max(16px,env(safe-area-inset-left)) + 120px);grid-template-columns:repeat(2,50px);grid-auto-rows:50px;gap:9px}#tbtns button{width:50px;height:50px;font-size:11px}}
+</style></head><body>
+<div id="boot" role="status" aria-live="polite"><div class="card"><svg class="mapfig" viewBox="0 0 240 150" aria-label="continent outline"><path d="M18 84L34 60L62 50L88 34L118 28L142 36L168 30L196 52L216 76L222 100L198 116L170 122L146 138L114 140L86 130L58 116L30 100Z" fill="#2f5145" stroke="#c9a45c" stroke-width="1.2"/><path d="M92 70q20-12 38 6q14 14-8 24q-26 8-30-30" fill="#0f2429" stroke="#4f9b86" stroke-width=".8"/><circle cx="118" cy="96" r="2.4" fill="#ffd394"/></svg><h2 id="bootTitle">Fogbell Realms</h2><p class="tagline">THE FOG BELL CONTINENT</p><div id="bootTrack" aria-label="loading progress"><i id="bootBar"></i></div><p id="bootMsg">Waking the continent…</p><p id="bootSub">script 0 / 17</p><button id="bootRetry" hidden>Reload</button></div></div>
+<script>
+// 加载页自己带中英两套文案：语言文件要等所有脚本到齐才生效，这里先用同一个开关
+window.fogbellBoot=(function(){
+ var EN=(function(){try{var v=localStorage.getItem('fogbell-language');return v? v==='en' : true}catch(e){return true}})();
+ function T(zh,en){return EN?en:zh}
+ document.documentElement.lang=EN?'en':'zh-CN';document.title=T('雾钟大陆','Fogbell Realms');
+ var titleEl=document.getElementById('bootTitle');if(titleEl)titleEl.textContent=T('雾钟大陆','Fogbell Realms');
+ var retryLabel=document.getElementById('bootRetry');if(retryLabel)retryLabel.textContent=T('重新载入','Reload');
+ var el=document.getElementById('boot'),bar=document.getElementById('bootBar'),msg=document.getElementById('bootMsg'),sub=document.getElementById('bootSub'),retry=document.getElementById('bootRetry');
+ var total=17,ready=false,failed=false,pct=0,t0=Date.now();
+ function countSrc(){return document.querySelectorAll('script[src]').length}
+ function paint(p,text,small){
+  if(p>=0){pct=p;bar.style.width=Math.max(0,Math.min(100,pct))+'%';bar.dataset.p=String(Math.round(pct))}
+  if(text)msg.textContent=text;if(small)sub.textContent=small;
+ }
+ function finish(){
+  if(ready)return;ready=true;failed=false;
+  paint(100,T('全部就绪 · 可以启程','All set — you can set out'),T('雾钟大陆 · 载入完成','Fogbell Realms · loaded'));
+  el.classList.add('gone');setTimeout(function(){el.hidden=true;el.classList.remove('gone')},420);
+ }
+ // 同步结算：定时器被长任务挤住时也能立刻认账（测试 harness 与低帧率机器用）
+ function settle(){
+  if(failed)return false;
+  var s=document.getElementById('start');
+  if(!ready&&s&&s.onclick){ready=true;paint(100,T('全部就绪 · 可以启程','All set — you can set out'),T('雾钟大陆 · 载入完成','Fogbell Realms · loaded'));el.classList.add('gone');el.hidden=true;return true}
+  return ready;
+ }
+ function doFail(reason){
+  failed=true;el.hidden=false;el.classList.remove('gone');bar.classList.add('bad');
+  paint(-1,T('启动失败：','Startup failed: ')+reason,T('点下面的按钮重新载入，或按 Ctrl+F5 强制刷新','Press Reload below, or hit Ctrl+F5 for a hard refresh'));
+  retry.hidden=false;retry.disabled=false;
+ }
+ function onErr(reason){if(ready||failed)return;doFail(reason)}
+ function tick(){
+  if(ready||failed)return;
+  if(Date.now()-t0>20000){doFail(T('20 秒仍未就绪','still not ready after 20s'));return}
+  var s=document.getElementById('start');
+  if(s&&s.onclick){finish();return}
+  var n=countSrc(),p=Math.min(70,70*Math.min(1,n/total));
+  paint(p,T('正在载入脚本 '+n+' / '+total,'Loading scripts '+n+' / '+total),T('正在建立地形、生物与古钟…','Building terrain, beasts and old bells…'));
+  setTimeout(tick,140);
+ }
+ document.addEventListener('DOMContentLoaded',function(){total=countSrc()||17});
+ window.addEventListener('error',function(e){
+  var t=e.target;
+  if(t&&t!==window&&(t.src||t.href))onErr(T('脚本没能载入：','script failed to load: ')+(t.src||t.href).split('/').pop());
+  else onErr((e&&e.message)||T('未知错误','unknown error'));
+ },true);
+ window.addEventListener('unhandledrejection',function(e){onErr((e&&e.reason&&e.reason.message)||T('异步错误','async error'))});
+ retry.onclick=function(){
+  retry.disabled=true;msg.textContent=T('正在重新载入…','Reloading…');sub.textContent='';
+  location.replace(location.pathname+'?r='+Date.now());
+ };
+ setTimeout(tick,0);
+ return {
+  get state(){return failed?'failed':ready?'ready':'loading'},
+  get percent(){return pct},
+  get total(){return total},
+  fail:function(r){doFail(r||T('手动触发','manual trigger'))},
+  sync:settle,
+  reset:function(){failed=false;retry.hidden=true;retry.disabled=false;bar.classList.remove('bad');el.classList.add('gone');el.hidden=true}
+ };
+})();
+</script>
+<canvas id="world" aria-label="大陆三维游戏画面"></canvas>
+<canvas id="swipe" aria-hidden="true"></canvas>
+<section id="cover"><div class="titleCard"><div class="sigil" aria-hidden="true"><svg class="outline" viewBox="0 0 240 150" aria-label="大陆轮廓"><path d="M18 84L34 60L62 50L88 34L118 28L142 36L168 30L196 52L216 76L222 100L198 116L170 122L146 138L114 140L86 130L58 116L30 100Z" fill="none" stroke="#c9a45c" stroke-width="1.6"/><path d="M92 70q20-12 38 6q14 14-8 24q-26 8-30-30" fill="none" stroke="#4f9b86" stroke-width="1.1"/></svg></div><h1>雾钟<span>大陆</span></h1><p>穿过松林和废矿，敲响失落的古钟。<br>攀过折页石庭，校准潮汐星台。集齐三位守主的传承，进入雾冠王城。</p><label><span id="languageCaption">语言</span> <select id="gameLanguage"><option value="zh">中文</option><option value="en">English</option></select></label><div class="routes"><button id="trial">进入演武场 <span>→</span></button><button id="start">启程　↗</button></div><small>演武场可直接挑战四阵。主线冒险从铜帆港出发。</small><small id="deviceHint" style="display:block;margin-top:10px;color:#c9a45c">iPad / 触屏：支持触屏操作 —— 左摇杆走动，点屏幕挥刀，按住 1 秒再滑是拖刀，拖动转视角。</small></div></section>
+<div id="hud" hidden><div id="vitals"><strong>巡钟人</strong><span id="money"></span><div class="bar"><i id="hp"></i></div><div class="bar stamina"><i id="st"></i></div><small id="hptext"></small><small id="equipmentReadout"></small></div>
+<div id="quest"><b id="place"></b><span id="objective"></span></div><div id="boss" hidden><b>雾冠魔王</b><small id="enemyState"></small><div class="bar"><i></i></div></div>
+<div id="reticle" hidden aria-label="弓箭准星"><i></i></div><div id="skillReadout"></div><div id="hint"></div><div id="notice"></div><div id="controls"><span><kbd>左键</kbd>按住划动 · 松开挥出</span><span><kbd>右键</kbd>持盾 / 瞄准</span><span><kbd>持盾＋左键</kbd>盾反</span><span><kbd>Shift</kbd>闪避</span><span><kbd>空格</kbd>跳跃</span><span><kbd>中键</kbd>锁定</span><span><kbd>Tab</kbd>背包</span><span><kbd id="viewKey">V</kbd>视角</span><span><kbd>M</kbd>地图</span></div></div>
+<div id="panel" hidden><article><small id="panelKind"></small><h2 id="panelTitle"></h2><div id="panelBody"></div><div id="actions"></div></article></div><noscript>请启用浏览器的 JavaScript。</noscript>
+<script src="vendor/three.min.js"></script>
+<script src="post.js"></script><script src="field-guide.js"></script><script src="wilds.js"></script><script src="frontier.js"></script><script src="gallery.js"></script><script src="railway.js"></script><script src="stone-dens.js"></script><script src="forest-life.js"></script><script src="summit-line.js"></script><script src="ember-peak.js"></script><script src="villagers.js"></script><script src="world.js"></script><script src="expedition.js"></script><script src="beasts.js"></script><script src="beast-atlas.js"></script><script src="beast-coats.js"></script><script src="canopy-atlas.js"></script><script src="frame-budget.js"></script><script src="english-catalog.js"></script><script src="english-strings.js"></script><script src="english-curated.js"></script><script src="language.js"></script><script src="game.js"></script></body></html>
