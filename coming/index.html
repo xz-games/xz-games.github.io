@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coming soon · XSZ Games</title>
+<style>
+  :root{ --bg:#070a10; --line:rgba(150,190,235,.18); --gold:#e8c987; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 50% 0%,#0d1522 0%,#070a10 60%,#05070b 100%);
+    color:#cfe0f2;font-family:"Microsoft YaHei",system-ui,-apple-system,sans-serif;overflow:hidden}
+  .wrap{position:fixed;inset:0;display:grid;place-items:center;padding:24px}
+  .box{width:min(560px,92vw);text-align:center}
+  .kicker{font-size:11px;letter-spacing:.42em;color:#7d95ae;font-weight:700}
+  h1{margin:14px 0 6px;font-size:clamp(34px,7vw,58px);letter-spacing:.06em;color:#f0e8d6;
+     text-shadow:0 0 40px rgba(232,201,135,.16)}
+  .bar{height:1px;background:linear-gradient(90deg,transparent,rgba(232,201,135,.55),transparent);margin:18px 0}
+  p{margin:0 auto;max-width:44ch;font-size:14px;line-height:1.75;color:#9db4cb}
+  .chip{display:inline-block;margin-top:26px;padding:9px 20px;border:1px solid rgba(232,201,135,.35);
+    border-radius:999px;font-size:12px;letter-spacing:.24em;color:#e2cb95;background:rgba(232,201,135,.06)}
+  .foot{position:fixed;left:0;right:0;bottom:18px;text-align:center;font-size:11px;color:#5c7186}
+  .foot a{color:#84a7c9;text-decoration:none}
+  #dot{position:fixed;right:16px;bottom:14px;width:26px;height:26px;border-radius:50%;
+    background:rgba(120,160,200,.06);cursor:pointer;border:1px solid rgba(120,160,200,.12)}
+  #gate{position:fixed;inset:0;display:none;place-items:center;background:rgba(3,5,9,.94);z-index:9}
+  #gate .card{width:min(420px,90vw);border:1px solid var(--line);border-radius:14px;padding:26px 24px;background:rgba(10,16,26,.9)}
+  #gate h2{margin:0 0 8px;font-size:16px;color:#e9dcbd;letter-spacing:.06em}
+  #gate p{font-size:12px;color:#8ba2b8}
+  #code{width:100%;margin-top:16px;padding:11px 12px;border-radius:9px;border:1px solid var(--line);
+    background:#0a111c;color:#dfe9f5;font-size:15px;letter-spacing:.14em;text-align:center}
+  #go{width:100%;margin-top:12px;padding:11px;border-radius:9px;border:1px solid rgba(140,220,180,.45);
+    background:rgba(40,110,80,.5);color:#d8ffe9;font-size:14px;letter-spacing:.1em;cursor:pointer}
+  #enter{display:none;margin-top:26px}
+  #enter button{padding:11px 26px;border-radius:10px;border:1px solid rgba(140,220,180,.45);
+    background:rgba(40,110,80,.45);color:#d8ffe9;font-size:13px;letter-spacing:.14em;cursor:pointer}
+  #err{margin-top:10px;font-size:12px;color:#e0857a;min-height:16px}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="box">
+  <div class="kicker">XSZ GAMES · WORKSHOP</div>
+  <h1>COMING SOON</h1>
+  <div class="bar"></div>
+  <p>Something is being built in the workshop. No name, no screenshots, no announcement yet — when it is ready, it will appear on this site.</p>
+  <div class="chip">STATUS · 未公布 / UNANNOUNCED</div>
+  <div id="enter"><button id="enterBtn">进入试玩 ▸ PLAYTEST</button></div>
+</div></div>
+<div class="foot">back to <a href="../index.html">XSZ Games</a></div>
+<div id="dot" title=""></div>
+
+<div id="gate"><div class="card">
+  <h2>OWNER ACCESS</h2>
+  <p>只有本人可以进。输入口令后这台设备会被记住，下次点开自动进入。</p>
+  <input id="code" placeholder="••••••" autocomplete="off">
+  <button id="go">UNLOCK</button>
+  <div id="err"></div>
+</div></div>
+
+<script>
+(function () {
+  var SECRET = '../g-8821kz/index.html';     // 真正的试玩页（未在任何地方链接）
+  var CODE = 'xz88kz9';                       // 口令
+  var KEY = 'xzOwnerV1';
+  var unlock = function () { try { localStorage.setItem(KEY, '1'); } catch (e) {} };
+  var isOwner = function () { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+
+  // 带 ?k=口令 打开一次 > 直接解锁并跳转
+  var q = new URLSearchParams(location.search).get('k');
+  if (q) {
+    if (q === CODE) { unlock(); location.replace(SECRET); return; }
+  }
+  if (isOwner()) {
+    document.getElementById('enter').style.display = 'block';
+    document.getElementById('enterBtn').onclick = function () { location.href = SECRET; };
+  }
+
+  // 右下角小点：点 3 下才开口令框（别人点了也看不出什么）
+  var taps = 0, t0 = 0;
+  document.getElementById('dot').addEventListener('click', function () {
+    var now = Date.now();
+    taps = (now - t0 < 1200) ? taps + 1 : 1;
+    t0 = now;
+    if (taps >= 3) { document.getElementById('gate').style.display = 'grid'; document.getElementById('code').focus(); }
+  });
+  document.getElementById('go').onclick = function () {
+    var v = document.getElementById('code').value.trim();
+    if (v === CODE) { unlock(); location.href = SECRET; }
+    else { document.getElementById('err').textContent = '口令不对'; }
+  };
+  document.getElementById('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('go').click(); });
+  document.getElementById('gate').addEventListener('click', function (e) { if (e.target.id === 'gate') this.style.display = 'none'; });
+})();
+</script>
+</body>
+</html>
