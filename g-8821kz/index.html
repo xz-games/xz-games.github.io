@@ -542,6 +542,9 @@ function update(dt) {
         const d = Math.hypot(nx - e.x, ny - e.y);
         if (d < 9) e.path.shift();
         else { e.a = Math.atan2(ny - e.y, nx - e.x); moveEntity(e, (nx - e.x) / d * 36 * dt, (ny - e.y) / d * 36 * dt, 12); }
+      } else {
+        // 出不去（门关着）：原地慢慢扫视，别像木头一样站着
+        e.a += dt * .55;
       }
     }
 
