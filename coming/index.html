@@ -56,13 +56,20 @@
   <div id="err"></div>
 </div></div>
 
+<script src="../owner.js"></script>
 <script>
 (function () {
   var SECRET = '../g-8821kz/index.html';     // 真正的试玩页（未在任何地方链接）
   var CODE = 'xz88kz9';                       // 口令
   var KEY = 'xzOwnerV1';
-  var unlock = function () { try { localStorage.setItem(KEY, '1'); } catch (e) {} };
-  var isOwner = function () { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+  var unlock = function () {
+    try { if (window.XZOwner) XZOwner.set(); } catch (e) {}
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+  };
+  var isOwner = function () {
+    try { if (window.XZOwner && XZOwner.has()) return true; } catch (e) {}
+    try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; }
+  };
 
   // 带 ?k=口令 打开一次 > 直接解锁并跳转
   var q = new URLSearchParams(location.search).get('k');
