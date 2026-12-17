@@ -62,7 +62,7 @@ function floorDef(cfg) { FLOORS.push(cfg); }
   door(g, 23, 7);
   floorDef({
     w, h, g, name: 'B1 · 静默走廊', accent: '#7ba7d8', fog: '#050810',
-    tut: '走动 WASD / 摇杆 · 瞄准 鼠标 · 左键开枪 · 右键手雷',
+    tut: '走动 WASD / 摇杆 · 瞄准 鼠标（iPad 点哪打哪） · 左键开枪 · 右键/空格 手雷',
     spawn: { x: 2.4, y: 11.6 }, exit: { x: 14.4, y: 2.2 },
     enemies: [{ x: 5.2, y: 5.6 }, { x: 20.6, y: 6.4 }, { x: 21.4, y: 11.4 }],
     money: 0,
@@ -180,7 +180,7 @@ const game = {
 };
 const player = { x: 0, y: 0, a: 0, vx: 0, vy: 0, shootCd: 0, dead: false };
 const input = { keys: {}, mx: VW / 2, my: VH / 2, down: false, shoot: false, nade: false, aimX: 0, aimY: 0, usingAim: false };
-const touch = { move: { on: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, aim: { on: false, id: -1, ox: 0, oy: 0, ax: 0, ay: 0 } };
+const touch = { move: { on: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }, aim: { on: false, id: -1, ox: 0, oy: 0, ax: 0, ay: 0, tx: 0, ty: 0 } };
 
 // ── 作弊面板：只对「这台设备解锁过」的人开放 ─────────────
 // 解锁方式：在 coming 页输过一次口令，或带 ?k=口令 打开过一次游戏
@@ -230,7 +230,8 @@ const WEAPONS = {
 // 楼层运行时对象
 let W = 0, H = 0, grid = null, cfg = null;
 let enemies = [], bullets = [], fx = [], nades = [], walls = [];
-let memC, memCtx, sceneC, sceneCtx, maskC, maskCtx, litC, litCtx;
+let memC, memCtx, ghostC, ghostCtx, sceneC, sceneCtx, maskC, maskCtx, litC, litCtx;
+let ghostMarks = [];
 let seen = [], vis = [];
 let worldW = 0, worldH = 0;
 
@@ -253,6 +254,10 @@ function resetFloor(idx) {
   // 画布
   const mk = () => { const c = document.createElement('canvas'); c.width = worldW; c.height = worldH; return c; };
   memC = mk(); memCtx = memC.getContext('2d');
+  // 记忆里的“人影”单独一层：人不在了就擦掉，不会一直挂在墙上
+  ghostC = document.createElement('canvas'); ghostC.width = worldW; ghostC.height = worldH;
+  ghostCtx = ghostC.getContext('2d');
+  ghostMarks = [];
   sceneC = mk(); sceneCtx = sceneC.getContext('2d');
   maskC = document.createElement('canvas'); maskC.width = VW; maskC.height = VH; maskCtx = maskC.getContext('2d');
   litC = document.createElement('canvas'); litC.width = VW; litC.height = VH; litCtx = litC.getContext('2d');
@@ -332,17 +337,30 @@ function stampVisible() {
     memCtx.strokeStyle = '#20283a'; memCtx.lineWidth = 1;
     memCtx.strokeRect(x * T + .5, y * T + .5, T - 1, T - 1);
     // 只盖印当时在场的敌人（以后不会再更新 → 敌人偷偷摸过来也看不到）
+    // 画在 ghostC 这一层，人死了/被清掉就把这一小块擦掉，免得“房间里还有个人”的假影
     for (const e of enemies) {
       if (!e.alive) continue;
       if (Math.floor(e.x / T) === x && Math.floor(e.y / T) === y) {
-        memCtx.fillStyle = 'rgba(150,160,180,.85)';
-        memCtx.beginPath(); memCtx.arc(e.x, e.y, 13, 0, TAU); memCtx.fill();
+        ghostCtx.fillStyle = 'rgba(150,160,180,.85)';
+        ghostCtx.beginPath(); ghostCtx.arc(e.x, e.y, 13, 0, TAU); ghostCtx.fill();
+        ghostMarks.push({ e, x: e.x, y: e.y });
       }
     }
     // 撤离点
     if (Math.abs(cfg.exit.x * T - x * T) < T && Math.abs(cfg.exit.y * T - y * T) < T) {
       memCtx.fillStyle = '#4a5a6a'; memCtx.fillRect(x * T + T * .25, y * T + T * .25, T * .5, T * .5);
     }
+  }
+}
+
+// ── 记忆里的人影：人没了就立刻擦掉 ─────────────────────────
+function clearDeadGhosts() {
+  if (!ghostMarks.length) return;
+  for (let i = ghostMarks.length - 1; i >= 0; i--) {
+    const m = ghostMarks[i];
+    if (m.e.alive) continue;
+    ghostCtx.clearRect(m.x - 16, m.y - 16, 32, 32);
+    ghostMarks.splice(i, 1);
   }
 }
 
@@ -380,7 +398,7 @@ function emitSound(x, y, loud, kind) {
 
 // ── 玩家动作 ──────────────────────────────────────────────
 function aimAngle() {
-  if (touch.aim.on && (Math.hypot(touch.aim.ax, touch.aim.ay) > 8)) return Math.atan2(touch.aim.ay, touch.aim.ax);
+  if (touch.aim.on) return Math.atan2(touch.aim.ty - player.y, touch.aim.tx - player.x);
   return player.a;
 }
 function shoot() {
@@ -428,6 +446,7 @@ function hurtPlayer(dmg) {
 let time = 0;
 function update(dt) {
   time += dt;
+  clearDeadGhosts();
   if (cheat.open) return;   // 面板打开时游戏暂停，方便慢慢选
   if (game.mode !== 'play') {
     if (game.mode === 'dead') { game.died += dt; game.reveal = Math.max(0, game.reveal - dt); }
@@ -449,10 +468,10 @@ function update(dt) {
   player.vx = mx * spd; player.vy = my * spd;
   moveEntity(player, player.vx * dt, player.vy * dt, 14);
 
-  if (!touch.aim.on || Math.hypot(touch.aim.ax, touch.aim.ay) < 8) {
-    if (!isTouch) player.a = Math.atan2(input.my - (player.y - game.cam.y), input.mx - (player.x - game.cam.x));
-  } else {
-    player.a = Math.atan2(touch.aim.ay, touch.aim.ax);
+  if (touch.aim.on) {
+    player.a = Math.atan2(touch.aim.ty - player.y, touch.aim.tx - player.x);
+  } else if (!isTouch) {
+    player.a = Math.atan2(input.my - (player.y - game.cam.y), input.mx - (player.x - game.cam.x));
   }
 
   if (game.reloading > 0) {
@@ -1024,6 +1043,7 @@ function render() {
   const ox = game.cam.x, oy = game.cam.y;
   // 1) 记忆灰底
   ctx.drawImage(memC, ox, oy, VW, VH, 0, 0, VW, VH);
+  ctx.drawImage(ghostC, ox, oy, VW, VH, 0, 0, VW, VH);
   ctx.fillStyle = 'rgba(90,105,125,.10)'; ctx.fillRect(0, 0, VW, VH);
   // 2) 实时场景 → 用视线遮罩裁切
   sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1235,7 +1255,7 @@ function drawKnob() {
   ctx.textAlign = 'left'; ctx.restore();
 }
 
-// ── 触摸 UI（左移动 / 右瞄准 + 射击、手雷）──────────────────
+// ── 触摸 UI（左半边拖动走路 / 右半边点哪打哪 + 手雷）──────────
 const BTN = {
   fire: { x: VW - 190, y: VH - 150, r: 52, label: '射击' },
   nade: { x: VW - 88, y: VH - 178, r: 40, label: '手雷' },
@@ -1252,15 +1272,20 @@ function drawTouchUI() {
     ctx.strokeStyle = 'rgba(120,170,215,.22)'; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.arc(96, VH - 96, 62, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
   }
-  // 右瞄准
+  // 右半边：点到哪就瞄哪（十字准星跟手指走）
+  const rx = touch.aim.tx - game.cam.x, ry = touch.aim.ty - game.cam.y;
   if (touch.aim.on) {
-    ctx.strokeStyle = 'rgba(220,200,150,.45)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(touch.aim.ox, touch.aim.oy, 56, 0, TAU); ctx.stroke();
-    ctx.fillStyle = 'rgba(220,200,150,.25)';
-    ctx.beginPath(); ctx.arc(touch.aim.ox + clamp(touch.aim.ax, -56, 56), touch.aim.oy + clamp(touch.aim.ay, -56, 56), 22, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,230,170,.85)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(rx, ry, 13, 0, TAU); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(rx - 20, ry); ctx.lineTo(rx - 6, ry); ctx.moveTo(rx + 6, ry); ctx.lineTo(rx + 20, ry);
+    ctx.moveTo(rx, ry - 20); ctx.lineTo(rx, ry - 6); ctx.moveTo(rx, ry + 6); ctx.lineTo(rx, ry + 20); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,210,130,.35)'; ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(player.x - game.cam.x, player.y - game.cam.y); ctx.lineTo(rx, ry); ctx.stroke(); ctx.setLineDash([]);
   } else {
-    ctx.strokeStyle = 'rgba(200,180,140,.18)'; ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.arc(VW - 300, VH - 110, 56, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(200,180,140,.30)'; ctx.font = '600 12px "Microsoft YaHei"'; ctx.textAlign = 'center';
+    ctx.fillText('右半边：点哪打哪', VW * .72, VH - 34);
+    ctx.textAlign = 'left';
   }
   // 按钮
   for (const k of ['fire', 'nade']) {
@@ -1435,7 +1460,12 @@ function touchStart(e) {
     if (p.x < VW * .45) {
       touch.move.on = true; touch.move.id = t.identifier; touch.move.ox = p.x; touch.move.oy = p.y; touch.move.dx = 0; touch.move.dy = 0;
     } else {
-      touch.aim.on = true; touch.aim.id = t.identifier; touch.aim.ox = p.x; touch.aim.oy = p.y; touch.aim.ax = 0; touch.aim.ay = 0;
+      // 右半边：点到哪就瞄哪、并且直接开一枪；弹匣空了再点一下就是换弹
+      const wx = p.x + game.cam.x, wy = p.y + game.cam.y;
+      touch.aim.on = true; touch.aim.id = t.identifier;
+      touch.aim.ox = p.x; touch.aim.oy = p.y; touch.aim.tx = wx; touch.aim.ty = wy;
+      player.a = Math.atan2(wy - player.y, wx - player.x);
+      input.shoot = true; input.fired = false; input.shootQueue = true;
     }
   }
 }
@@ -1444,7 +1474,7 @@ function touchMove(e) {
   for (const t of e.changedTouches) {
     const p = canvasPos(t);
     if (touch.move.on && t.identifier === touch.move.id) { touch.move.dx = p.x - touch.move.ox; touch.move.dy = p.y - touch.move.oy; }
-    if (touch.aim.on && t.identifier === touch.aim.id) { touch.aim.ax = p.x - touch.aim.ox; touch.aim.ay = p.y - touch.aim.oy; }
+    if (touch.aim.on && t.identifier === touch.aim.id) { touch.aim.tx = p.x + game.cam.x; touch.aim.ty = p.y + game.cam.y; }
   }
 }
 function touchEnd(e) {
