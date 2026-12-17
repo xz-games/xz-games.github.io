@@ -38,6 +38,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoi
 
 // ── 地图构建 ──────────────────────────────────────────────
 const T = 48;
+const WH = 22;   // 2.5D 墙体挤出高度（屏幕像素）
 function newGrid(w, h) {
   const g = [];
   for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push({ solid: (x === 0 || y === 0 || x === w - 1 || y === h - 1), door: false, open: false, lit: 0 }); g.push(row); }
@@ -334,6 +335,12 @@ function stampVisible() {
     const c = grid[y][x];
     memCtx.fillStyle = c.solid && !(c.door && c.open) ? '#191f2a' : '#101520';
     memCtx.fillRect(x * T, y * T, T, T);
+    // 记忆里的墙也带一点厚度（顶面略亮 + 立面略暗），跟实时画面统一
+    if (c.solid && !(c.door && c.open)) {
+      memCtx.fillStyle = '#232b3a'; memCtx.fillRect(x * T, y * T - WH, T, T);
+      memCtx.fillStyle = '#0d1220'; memCtx.fillRect(x * T, y * T + T - WH, T, WH);
+      memCtx.fillStyle = 'rgba(150,180,220,.10)'; memCtx.fillRect(x * T, y * T - WH + T - 2, T, 2);
+    }
     if (c.door) { memCtx.fillStyle = '#3b475c'; memCtx.fillRect(x * T + 4, y * T + 4, T - 8, T - 8); }
     memCtx.strokeStyle = '#20283a'; memCtx.lineWidth = 1;
     memCtx.strokeRect(x * T + .5, y * T + .5, T - 1, T - 1);
@@ -790,31 +797,71 @@ function drawWorld(c, camx, camy, live) {
     gl.addColorStop(0, 'rgba(128,168,218,.075)'); gl.addColorStop(1, 'rgba(0,0,0,.14)');
     c.fillStyle = gl; c.fillRect(sx, sy, T, T);
   }
-  // 墙（挤压块：底部暗面 + 顶面亮边 + 投影）
-  for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) {
+  // 墙（2.5D 挤压块）——分两遍：先铺投影 + 顶面，再单独补南侧立面（否则立面会被下一行的顶面盖掉）
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const cell = grid[y][x];
     const sx = x * T, sy = y * T;
-    if (cell.solid && !(cell.door && cell.open)) {
-      c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(sx + 6, sy + 13, T, T);
-      const g = c.createLinearGradient(sx, sy - 10, sx, sy + T);
-      g.addColorStop(0, '#3c4761'); g.addColorStop(.22, '#2a3346'); g.addColorStop(1, '#121824');
-      c.fillStyle = g; c.fillRect(sx, sy - 6, T, T + 6);
-      // 顶面高光 + 侧棱
-      c.fillStyle = 'rgba(180,212,255,.20)'; c.fillRect(sx, sy - 6, T, 3);
-      c.fillStyle = 'rgba(0,0,0,.34)'; c.fillRect(sx + T - 3, sy - 6, 3, T + 6);
-      c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(sx, sy - 6, 2, T + 6);
-      // 铆钉
-      c.fillStyle = 'rgba(200,224,255,.22)';
-      for (const rv of [[8, 6], [T - 8, 6], [8, T - 10], [T - 8, T - 10]]) { c.beginPath(); c.arc(sx + rv[0], sy + rv[1], 1.3, 0, TAU); c.fill(); }
-      if (cell.door) {
-        c.fillStyle = '#6d5330'; c.fillRect(sx + 3, sy - 2, T - 6, T + 2);
-        c.fillStyle = 'rgba(255,210,140,.22)'; c.fillRect(sx + 7, sy + 2, T - 14, 4);
-        c.fillStyle = '#c8a457'; c.beginPath(); c.arc(sx + T - 10, sy + T * .55, 2.4, 0, TAU); c.fill();
-      }
-    } else if (cell.door && cell.open) {
-      c.fillStyle = 'rgba(120,160,200,.10)'; c.fillRect(sx, sy, T, T);
-      c.strokeStyle = 'rgba(200,164,87,.35)'; c.strokeRect(sx + 2.5, sy + 2.5, T - 5, T - 5);
+    if (!(cell.solid && !(cell.door && cell.open))) continue;
+    // 地面上往右下甩的投影
+    const sh = c.createLinearGradient(sx + 6, sy + T - 6, sx + T + 10, sy + T + 12);
+    sh.addColorStop(0, 'rgba(0,0,0,.50)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = sh; c.fillRect(sx + 6, sy + T - 4, T + 10, 13);
+    // 顶面（整体上抬 WH）
+    const ty = sy - WH;
+    const gt = c.createLinearGradient(sx, ty, sx + T, ty + T);
+    gt.addColorStop(0, '#5f6b8b'); gt.addColorStop(.4, '#3d4862'); gt.addColorStop(1, '#232a3d');
+    c.fillStyle = gt; c.fillRect(sx, ty, T, T);
+    // 顶面内侧倒角：上缘亮、下缘暗
+    c.fillStyle = 'rgba(214,232,255,.30)'; c.fillRect(sx + 2, ty + 2, T - 4, 2);
+    c.fillStyle = 'rgba(6,10,18,.42)'; c.fillRect(sx + 2, ty + T - 4, T - 4, 2);
+    // 右侧棱暗、左侧棱亮
+    c.fillStyle = 'rgba(0,0,0,.34)'; c.fillRect(sx + T - 3, ty, 3, T);
+    c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(sx, ty, 2, T);
+    // 顶面板缝 + 铆钉
+    c.strokeStyle = 'rgba(10,16,26,.40)'; c.lineWidth = 1;
+    c.strokeRect(sx + .5, ty + .5, T - 1, T - 1);
+    c.fillStyle = 'rgba(205,228,255,.22)';
+    for (const rv of [[10, 11], [T - 10, 11], [10, T - 11], [T - 10, T - 11]]) { c.beginPath(); c.arc(sx + rv[0], ty + rv[1], 1.4, 0, TAU); c.fill(); }
+    if (cell.door) {
+      // 门楣：嵌在墙顶上的框
+      c.fillStyle = 'rgba(120,94,52,.9)'; c.fillRect(sx + 4, ty + T - 5, T - 8, 5);
     }
+  }
+  // 立面补画：只画“南边是空地/敞开门”的墙，拼成连续墙面
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const cell = grid[y][x];
+    if (!(cell.solid && !(cell.door && cell.open))) continue;
+    const below = (y + 1 < H) ? grid[y + 1][x] : null;
+    const faceOn = !below || !below.solid || (below.door && below.open);
+    if (!faceOn) continue;
+    const sx = x * T, sy = y * T, fy = sy + T - WH;
+    const gf = c.createLinearGradient(sx, fy, sx, sy + T);
+    gf.addColorStop(0, '#39445c'); gf.addColorStop(.35, '#202839'); gf.addColorStop(1, '#05070d');
+    c.fillStyle = gf; c.fillRect(sx, fy, T, WH);
+    // 立面上缘亮线（最能读出“高度”的一笔）
+    c.fillStyle = 'rgba(206,228,255,.42)'; c.fillRect(sx, fy, T, 2);
+    // 立面的钢板横缝 + 两侧暗棱
+    c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(sx + 3, fy + 9, T - 6, 1);
+    c.fillStyle = 'rgba(0,0,0,.30)'; c.fillRect(sx + T - 3, fy, 3, WH);
+    if (cell.door) {
+      // 门叶就在立面上：厚门 + 门缝光 + 把手
+      c.fillStyle = '#241c12'; c.fillRect(sx + 2, fy - 1, T - 4, WH + 1);
+      c.fillStyle = '#74592f'; c.fillRect(sx + 5, fy + 1, T - 10, WH - 1);
+      c.fillStyle = 'rgba(255,214,150,.20)'; c.fillRect(sx + 8, fy + 3, T - 16, 2);
+      c.fillStyle = 'rgba(0,0,0,.30)'; c.fillRect(sx + T * .5 - 1, fy + 2, 2, WH - 4);
+      c.fillStyle = '#d8b467'; c.beginPath(); c.arc(sx + T - 12, fy + WH * .6, 2.4, 0, TAU); c.fill();
+    }
+  }
+  // 敞开的门：地面 + 门框柱
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const cell = grid[y][x];
+    if (!(cell.door && cell.open)) continue;
+    const sx = x * T, sy = y * T;
+    c.fillStyle = 'rgba(130,170,210,.10)'; c.fillRect(sx, sy, T, T);
+    c.fillStyle = '#3a3020';
+    c.fillRect(sx, sy + T - WH, 5, WH); c.fillRect(sx + T - 5, sy + T - WH, 5, WH);
+    c.fillStyle = 'rgba(206,228,255,.20)'; c.fillRect(sx, sy + T - WH, 5, 2); c.fillRect(sx + T - 5, sy + T - WH, 5, 2);
+    c.fillStyle = 'rgba(200,164,87,.30)'; c.fillRect(sx + 5, sy + T - 3, T - 10, 3);
   }
   // 撤离点
   const ex = cfg.exit.x * T, ey = cfg.exit.y * T;
@@ -887,40 +934,56 @@ function drawWorld(c, camx, camy, live) {
   }
 }
 
+function rrect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+  c.closePath();
+}
+
+// 2.5D：人是“立起来”的，脚在地面格子的位置，身体往屏幕上方长
 function drawPlayer(c) {
   const x = player.x, y = player.y, a = player.a;
+  const footY = y + 12, hipY = y - 6, shY = y - 40, headY = y - 52;
   c.save();
-  // 影子
-  c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(x, y + 13, 16, 7, 0, 0, TAU); c.fill();
-  // 背包（在身后）
-  c.fillStyle = '#19212d';
-  c.beginPath(); c.arc(x - Math.cos(a) * 8, y - 2 - Math.sin(a) * 8, 8, 0, TAU); c.fill();
-  // 枪
-  c.save(); c.translate(x, y - 2); c.rotate(a);
-  c.fillStyle = '#161b22'; c.fillRect(7, -2.6, 21, 5.2);
-  c.fillStyle = '#3a4453'; c.fillRect(7, -2.6, 12, 2.2);
-  c.fillStyle = '#0d1116'; c.fillRect(10, 2.2, 5, 5);
-  c.fillStyle = '#59677c'; c.fillRect(26, -1.6, 3, 3.2);
+  // 落地影
+  c.fillStyle = 'rgba(0,0,0,.58)'; c.beginPath(); c.ellipse(x, footY + 1, 16, 7.5, 0, 0, TAU); c.fill();
+  // 腿
+  c.fillStyle = '#141b26';
+  c.fillRect(x - 8, hipY, 6, footY - hipY); c.fillRect(x + 2, hipY, 6, footY - hipY);
+  c.fillStyle = 'rgba(120,150,190,.16)'; c.fillRect(x - 8, hipY, 6, 2.5); c.fillRect(x + 2, hipY, 6, 2.5);
+  // 躯干（胶囊）
+  const g = c.createLinearGradient(x - 13, shY, x + 13, hipY);
+  g.addColorStop(0, '#c8ddf7'); g.addColorStop(.36, '#5487ba'); g.addColorStop(1, '#152135');
+  rrect(c, x - 12, shY, 24, hipY - shY + 4, 8); c.fillStyle = g; c.fill();
+  // 战术背心 + 弹匣袋
+  c.fillStyle = 'rgba(12,18,28,.66)'; rrect(c, x - 9.6, shY + 8, 19.2, 15, 5); c.fill();
+  c.fillStyle = 'rgba(190,222,255,.24)'; c.fillRect(x - 8.4, shY + 9, 16.8, 1.6);
+  c.fillStyle = 'rgba(8,12,18,.5)'; c.fillRect(x - 6, shY + 16, 5, 6); c.fillRect(x + 1, shY + 16, 5, 6);
+  // 枪（肩高，朝瞄准方向）
+  c.save(); c.translate(x, shY + 11); c.rotate(a);
+  c.fillStyle = '#161b22'; c.fillRect(6, -3, 28, 6);
+  c.fillStyle = '#3a4453'; c.fillRect(6, -3, 15, 2.6);
+  c.fillStyle = '#0d1116'; c.fillRect(9, 2.8, 6, 6);
+  c.fillStyle = '#59677c'; c.fillRect(32, -1.8, 3.6, 3.4);
   c.restore();
-  // 身体
-  const g = c.createLinearGradient(x - 13, y - 15, x + 13, y + 12);
-  g.addColorStop(0, '#a9c8ea'); g.addColorStop(.45, '#3f6f9e'); g.addColorStop(1, '#1b2c44');
-  c.fillStyle = g; c.beginPath(); c.arc(x, y - 2, 13.5, 0, TAU); c.fill();
-  c.save(); c.translate(x, y - 2); c.rotate(a);
-  // 战术背心肩带
-  c.fillStyle = 'rgba(15,22,32,.5)'; c.fillRect(-6, -9.5, 12, 4.6);
-  c.strokeStyle = 'rgba(190,222,255,.5)'; c.lineWidth = 1.6;
-  c.beginPath(); c.arc(0, 0, 13, -Math.PI * .85, Math.PI * .5); c.stroke();
-  c.restore();
-  // 头盔 + 面罩灯
-  c.fillStyle = '#233042'; c.beginPath(); c.arc(x, y - 4, 7.4, 0, TAU); c.fill();
-  c.fillStyle = 'rgba(150,220,255,.9)';
-  c.beginPath(); c.arc(x + Math.cos(a) * 6.2, y - 4 + Math.sin(a) * 6.2, 2.3, 0, TAU); c.fill();
+  // 左缘轮廓光
+  c.strokeStyle = 'rgba(190,222,255,.45)'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(x - 12, shY + 10); c.lineTo(x - 12, hipY - 5); c.stroke();
+  // 头 + 头盔 + 面罩灯
+  c.fillStyle = '#233042'; c.beginPath(); c.arc(x, headY, 8.6, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(200,230,255,.22)'; c.beginPath(); c.arc(x - 2.6, headY - 4.6, 3.8, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(150,220,255,.95)';
+  c.beginPath(); c.arc(x + Math.cos(a) * 6.4, headY + Math.sin(a) * 3.6, 2.6, 0, TAU); c.fill();
   c.restore();
 }
 function drawEnemy(c, e, live) {
   const x = e.x, y = e.y;
   const hunting = e.state === 'hunt', alert = e.state === 'alert';
+  const footY = y + 12, hipY = y - 5, shY = y - 37, headY = y - 48;
   c.save();
   // 视野锥（很淡，让你能看出它在往哪儿看）
   if (live) {
@@ -930,40 +993,42 @@ function drawEnemy(c, e, live) {
     c.fillStyle = cone;
     c.beginPath(); c.moveTo(x, y); c.arc(x, y, 250, e.a - 1.22, e.a + 1.22); c.closePath(); c.fill();
   }
-  // 影子
-  c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(x, y + 12, 14, 6, 0, 0, TAU); c.fill();
+  // 落地影
+  c.fillStyle = 'rgba(0,0,0,.58)'; c.beginPath(); c.ellipse(x, footY + 1, 15, 7, 0, 0, TAU); c.fill();
+  // 腿
+  c.fillStyle = '#12161c';
+  c.fillRect(x - 7, hipY, 5.5, footY - hipY); c.fillRect(x + 1.5, hipY, 5.5, footY - hipY);
+  // 躯干
+  const g = c.createLinearGradient(x - 11, shY, x + 11, hipY);
+  g.addColorStop(0, hunting ? '#cf7a68' : alert ? '#ad9770' : '#948a9e');
+  g.addColorStop(.55, hunting ? '#7a3b33' : '#4a4150');
+  g.addColorStop(1, '#1c1721');
+  rrect(c, x - 11, shY, 22, hipY - shY + 4, 7.5); c.fillStyle = g; c.fill();
+  // 防弹背心 + 肩带
+  c.fillStyle = 'rgba(12,16,22,.6)'; rrect(c, x - 8.8, shY + 7, 17.6, 14, 4.2); c.fill();
+  c.fillStyle = hunting ? 'rgba(255,140,110,.55)' : 'rgba(206,190,168,.30)';
+  c.fillRect(x - 8.8, shY + 8, 17.6, 1.6);
   // 枪
-  c.save(); c.translate(x, y - 2); c.rotate(e.a);
-  c.fillStyle = '#1a1d24'; c.fillRect(6, -2.4, 18, 4.8);
-  c.fillStyle = '#4a5464'; c.fillRect(6, -2.4, 10, 2);
-  c.fillStyle = '#0e1116'; c.fillRect(8, 2, 4, 4.5);
+  c.save(); c.translate(x, shY + 10); c.rotate(e.a);
+  c.fillStyle = '#1a1d24'; c.fillRect(5, -2.8, 22, 5.6);
+  c.fillStyle = '#4a5464'; c.fillRect(5, -2.8, 11, 2.3);
+  c.fillStyle = '#0e1116'; c.fillRect(8, 2.6, 5, 5.2);
   c.restore();
-  // 身体
-  const g = c.createLinearGradient(x - 12, y - 13, x + 12, y + 11);
-  g.addColorStop(0, hunting ? '#c17060' : alert ? '#a08a68' : '#8b8094');
-  g.addColorStop(1, '#241d28');
-  c.fillStyle = g; c.beginPath(); c.arc(x, y - 2, 12.5, 0, TAU); c.fill();
-  c.save(); c.translate(x, y - 2); c.rotate(e.a);
-  // 防弹背心 + 肩线
-  c.fillStyle = 'rgba(12,16,22,.55)'; c.fillRect(-7, -10, 14, 5);
-  c.strokeStyle = hunting ? 'rgba(255,130,105,.85)' : 'rgba(206,190,168,.42)'; c.lineWidth = 1.4;
-  c.beginPath(); c.arc(0, 0, 12, -Math.PI * .8, Math.PI * .5); c.stroke();
-  c.restore();
-  // 头盔 + 眼灯（越警觉越红）
-  c.fillStyle = '#1d222b'; c.beginPath(); c.arc(x, y - 4, 6.4, 0, TAU); c.fill();
-  c.fillStyle = hunting ? '#ff5c48' : alert ? '#ffc46a' : 'rgba(255,124,92,.6)';
-  c.beginPath(); c.arc(x + Math.cos(e.a) * 5.4, y - 4 + Math.sin(e.a) * 5.4, 2.1, 0, TAU); c.fill();
-  // 受伤了才显示小血条
+  // 头 + 眼灯
+  c.fillStyle = '#1d222b'; c.beginPath(); c.arc(x, headY, 8, 0, TAU); c.fill();
+  c.fillStyle = hunting ? '#ff5c48' : alert ? '#ffc46a' : 'rgba(255,124,92,.65)';
+  c.beginPath(); c.arc(x + Math.cos(e.a) * 6.2, headY + Math.sin(e.a) * 3.4, 2.5, 0, TAU); c.fill();
+  // 受伤了才显示小血条（浮在头顶）
   if (e.hp < 56) {
     const bw = 26, k = Math.max(0, e.hp / 60);
-    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - bw / 2, y - 22, bw, 3.4);
-    c.fillStyle = k > .5 ? '#e0b45a' : '#e2635a'; c.fillRect(x - bw / 2 + .6, y - 21.6, (bw - 1.2) * k, 2.6);
+    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(x - bw / 2, headY - 15, bw, 3.4);
+    c.fillStyle = k > .5 ? '#e0b45a' : '#e2635a'; c.fillRect(x - bw / 2 + .6, headY - 14.6, (bw - 1.2) * k, 2.6);
   }
   // 开火预警
   if (e.tele > 0) {
     c.strokeStyle = 'rgba(255,90,70,.55)'; c.lineWidth = 1.5;
     c.setLineDash([6, 6]);
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(e.aimA) * 360, y + Math.sin(e.aimA) * 360); c.stroke();
+    c.beginPath(); c.moveTo(x, shY + 10); c.lineTo(x + Math.cos(e.aimA) * 360, shY + 10 + Math.sin(e.aimA) * 360); c.stroke();
     c.setLineDash([]);
   }
   c.restore();
@@ -975,21 +1040,31 @@ function buildMask() {
   maskCtx.clearRect(0, 0, VW, VH);
   const px = player.x - game.cam.x, py = player.y - game.cam.y;
   maskCtx.save();
-  maskCtx.beginPath();
-  const n = rayPts.length;
-  for (let i = 0; i < n; i++) {
-    const p1 = rayPts[i], p2 = rayPts[(i + 1) % n];
-    maskCtx.moveTo(px, py);
-    maskCtx.lineTo(p1.x - game.cam.x, p1.y - game.cam.y);
-    maskCtx.lineTo(p2.x - game.cam.x, p2.y - game.cam.y);
-    maskCtx.closePath();
-  }
+  const poly = () => {
+    maskCtx.beginPath();
+    const n = rayPts.length;
+    for (let i = 0; i < n; i++) {
+      const p1 = rayPts[i], p2 = rayPts[(i + 1) % n];
+      maskCtx.moveTo(px, py);
+      maskCtx.lineTo(p1.x - game.cam.x, p1.y - game.cam.y);
+      maskCtx.lineTo(p2.x - game.cam.x, p2.y - game.cam.y);
+      maskCtx.closePath();
+    }
+  };
+  poly();
   const g = maskCtx.createRadialGradient(px, py, 30, px, py, VIEW_DIST);
   g.addColorStop(0, 'rgba(255,255,255,1)');
   g.addColorStop(.66, 'rgba(255,255,255,.96)');
   g.addColorStop(1, 'rgba(255,255,255,.62)');
   maskCtx.fillStyle = g;
   maskCtx.fill();
+  // 墙体往上挤出 WH，遮罩也往上补一条，否则墙顶会被裁掉
+  maskCtx.save();
+  maskCtx.translate(0, -WH - 2);
+  poly();
+  maskCtx.fillStyle = 'rgba(255,255,255,.9)';
+  maskCtx.fill();
+  maskCtx.restore();
   // 玩家身边小亮圈（即使 360° 遮挡也能看到脚下）
   maskCtx.fillStyle = 'rgba(255,255,255,.55)';
   maskCtx.beginPath(); maskCtx.arc(px, py, 46, 0, TAU); maskCtx.fill();
