@@ -1,5 +1,5 @@
 /* reviews.js —— 评分 + 评论（全网共享：数据存在 Google Apps Script 后端）
-   读：JSONP（GET ?callback=xxx）；写：POST text/plain（no-cors）。
+   读：优先 fetch(CORS) 拿 JSON 文本，失败退回 JSONP；写：POST text/plain（no-cors）。
    本地 localStorage 只做缓存 + 离线队列：
    只要本机缓存里有一条后端还没有的评论，下次打开这一页会自动补发（所以 iPad 上打过、
    当时没发出去的分，等这台设备再联网打开页面就会同步到服务器，电脑上也能看到）。 */
@@ -60,30 +60,55 @@
     load: function (cb) {
       var done = false;
       function finish() { if (done) return; done = true; if (cb) cb(); }
+      function adopt(data) {
+        if (!Array.isArray(data)) return;
+        serverIds = {};
+        data.forEach(function (r) {
+          serverIds[idOf(r)] = 1;
+          if (att[idOf(r)]) delete att[idOf(r)];
+        });
+        try { localStorage.setItem(ATT, JSON.stringify(att)); } catch (e) { }
+        // 服务器列表为准，但保留本地还没发出去的那几条（不覆盖，避免刚打的评论当场消失）
+        var local = cache.filter(sameGame);
+        var keep = local.filter(function (r) { return !serverIds[idOf(r)]; });
+        cache = data.concat(keep);
+        saveCache();
+        synced = true;
+      }
+      // 1) 优先用 fetch（CORS 读 JSON 文本）：脚本注入式 JSONP 在部分浏览器/网络下会被拦掉
       var name = 'xszcb' + (++Store.seq);
-      window[name] = function (data) {
-        if (Array.isArray(data)) {
-          serverIds = {};
-          data.forEach(function (r) {
-            serverIds[idOf(r)] = 1;
-            if (att[idOf(r)]) delete att[idOf(r)];
-          });
-          try { localStorage.setItem(ATT, JSON.stringify(att)); } catch (e) { }
-          // 服务器列表为准，但保留本地还没发出去的那几条（不覆盖，避免刚打的评论当场消失）
-          var local = cache.filter(sameGame);
-          var keep = local.filter(function (r) { return !serverIds[idOf(r)]; });
-          cache = data.concat(keep);
-          saveCache();
-          synced = true;
-        }
-        try { delete window[name]; } catch (e) { window[name] = undefined; }
-        finish();
-      };
-      var sc = document.createElement('script');
-      sc.src = API + '?callback=' + name + '&t=' + Date.now();
-      sc.onerror = function () { finish(); };
-      document.head.appendChild(sc);
-      setTimeout(finish, 9000);
+      var url = API + '?callback=' + name + '&t=' + Date.now();
+      var usedFetch = false;
+      try {
+        usedFetch = true;
+        var opt = { mode: 'cors', cache: 'no-store' };
+        try { if (AbortSignal && AbortSignal.timeout) opt.signal = AbortSignal.timeout(12000); } catch (e2) { }
+        fetch(url, opt)
+          .then(function (res) { return res.text(); })
+          .then(function (txt) {
+            var a = txt.indexOf('('), b = txt.lastIndexOf(')');
+            var json = (a >= 0 && b > a) ? txt.slice(a + 1, b) : txt;
+            var data = null;
+            try { data = JSON.parse(json); } catch (e) { data = null; }
+            if (Array.isArray(data)) { adopt(data); finish(); }
+            else jsonp();                     // 返回不是数组：退回 JSONP
+          })
+          .catch(function () { jsonp(); });
+      } catch (e) { usedFetch = false; }
+      function jsonp() {
+        if (done) return;
+        window[name] = function (data) {
+          adopt(data);
+          try { delete window[name]; } catch (e) { window[name] = undefined; }
+          finish();
+        };
+        var sc = document.createElement('script');
+        sc.src = url;
+        sc.onerror = function () { finish(); };
+        document.head.appendChild(sc);
+      }
+      if (!usedFetch) jsonp();
+      setTimeout(finish, 12000);
     },
     push: function (entry) {
       if (!serverIds[idOf(entry)]) cache.push(entry);
