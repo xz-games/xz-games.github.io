@@ -2545,6 +2545,8 @@
     };
     document.getElementById('btnQuit').onclick = function () {
       ui.showScreen(null);
+      /* 暂停中退出也要能结算：endRun 只在 play 状态接管，否则会卡死在没按钮的暂停态 */
+      if (G.state === 'pause') G.state = 'play';
       endRun('quit');
     };
     document.getElementById('btnAgain').onclick = function () {
