@@ -21,7 +21,7 @@
 
   function idOf(r) { return String(r && r.ts) + '|' + String((r && r.name) || ''); }
   function saveCache() { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { } }
-  function sameGame(r) { return !r.game || r.game === GAME; }
+  function sameGame(r) { return r.game ? r.game === GAME : GAME === 'knightfall'; }
 
   function post(entry) {
     try {
