@@ -157,8 +157,8 @@ window.CLIMB_DATA = (function () {
       zhDesc: '没有计时。慢慢找缝、慢慢喘气，把动作和等级练上来。',
       enDesc: 'No clock. Find the cracks, breathe, grind your grip level up.' },
     { id: 'endless', zh: '无尽深壁', en: 'THE ENDLESS WALL', zhSub: '无限模式',
-      zhDesc: '点越爬越远，墙会横着走、往下走，像迷宫。每 30 米一个落脚点。',
-      enDesc: 'Holds drift apart forever. The wall turns sideways and down. Checkpoint every 30 m.' }
+      zhDesc: '整面墙都能爬——往上、横着、往下，随便你怎么走，不再只有一条线。越往上缝越窄，每 30 米一个落脚点。',
+      enDesc: 'The whole wall is climbable — up, sideways or down, wherever you want, not just one line. The cracks get thinner the higher you go, checkpoint every 30 m.' }
   ];
 
   /* ---------- 文案 ---------- */
