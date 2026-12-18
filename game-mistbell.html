@@ -4,36 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mistbell Archipelago — XSZ</title>
-<link rel="stylesheet" href="detail.css?v=2">
+<link rel="stylesheet" href="detail.css?v=3">
+<script>
+window.PAGE_TXT = {
+  en: {
+    title: 'Mistbell Archipelago — XSZ',
+    h1: 'Mistbell Archipelago',
+    sub: '3D · EXPLORE · FIRST PERSON · ISLANDS — by Xiaoshan Zhong',
+    about: 'A first-person archipelago you can walk, climb and glide across. Forests, cliffs, ruined arches and wild animals; gather wood and stone, keep your lantern lit, and ring the fog bell hidden on the far island. Built with three.js — it runs in the browser, no download.<br><br>Playable on iPad too: an on-screen stick to walk, drag to look around, tap the screen to attack, and hold for a second then drag to slash. Buttons cover jump, shield, dodge, potion and menu.',
+    textPh: 'What did you like? What was too hard?',
+    footer: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>Built with three.js. Runs in the browser.'
+  },
+  zh: {
+    title: '雾钟群岛 — 小钟游戏',
+    h1: '雾钟群岛',
+    sub: '3D · 探索 · 第一人称 · 群岛 — 作者 · 钟晓珊',
+    about: '第一人称群岛：可以在森林、断崖、残破石拱之间走动、攀爬、滑翔，路上还有野兽。捡木头和石头，别让提灯灭掉，再去把藏远处岛上的雾钟敲响。用 three.js 做的——在浏览器里直接跑，不用下载。<br><br>iPad 也能玩：屏幕上有摇杆走路，拖动转视角，点屏幕攻击，按住一秒再拖是挥砍。按钮管跳、举盾、闪避、药水和菜单。',
+    textPh: '你最喜欢什么？哪里太难了？',
+    footer: '发现 bug 或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">在这里反馈 ▸</a><br>属于 <a href="./">小钟游戏</a> · 作者 钟晓珊<br>用 three.js 做的。在浏览器里跑。'
+  }
+};
+</script>
+<script src="detail-lang.js?v=1"></script>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <a class="back" href="./">← XSZ GAMES</a>
-    </div>
+    <a class="back" href="./" data-i18n="back">← XSZ GAMES</a>
+  </div>
 
-  <h1>Mistbell Archipelago</h1>
-  <div class="sub">3D · EXPLORE · FIRST PERSON · ISLANDS — by Xiaoshan Zhong</div>
+  <h1 data-i18n="h1">Mistbell Archipelago</h1>
+  <div class="sub" data-i18n="sub">3D · EXPLORE · FIRST PERSON · ISLANDS — by Xiaoshan Zhong</div>
 
   <div class="hero">
     <div class="video">
-    <video src="media/mistbell.mp4" poster="media/mistbell.jpg" autoplay muted loop playsinline controls></video>
-  </div>
+      <video src="media/mistbell.mp4" poster="media/mistbell.jpg" autoplay muted loop playsinline controls></video>
+    </div>
     <div class="heroSide">
-      <a class="playbtn playbtn-big" href="mistbell-2026/">▸ PLAY GAME</a>
-      <div class="hint">Tap to play · runs in the browser, nothing to install.</div>
-      <div class="aboutBox"><h2>About</h2><p style="font-size:14px;line-height:1.75;color:#bfd1e2">
-      A first-person archipelago you can walk, climb and glide across. Forests, cliffs, ruined arches and wild animals;
-      gather wood and stone, keep your lantern lit, and ring the fog bell hidden on the far island.
-      Built with three.js — it runs in the browser, no download.
-    <br><br>
-Playable on iPad too: an on-screen stick to walk, drag to look around, tap the screen to attack, and hold for a second then drag to slash. Buttons cover jump, shield, dodge, potion and menu.
-</p></div>
+      <a class="playbtn playbtn-big" href="mistbell-2026/" data-i18n="play">▸ PLAY GAME</a>
+      <div class="hint" data-i18n="hint">Tap to play · runs in the browser, nothing to install.</div>
+      <div class="aboutBox">
+        <h2 data-i18n="aboutH">About</h2>
+        <p data-i18n="about">A first-person archipelago you can walk, climb and glide across.</p>
+      </div>
     </div>
   </div>
 
   <div class="panel">
-    <h2>Ratings &amp; Reviews</h2>
+    <h2 data-i18n="rateH">Ratings &amp; Reviews</h2>
     <div class="scoretop">
       <div>
         <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
@@ -51,41 +69,33 @@ Playable on iPad too: an on-screen stick to walk, drag to look around, tap the s
     <form class="form">
       <div class="row2">
         <div>
-          <label for="rname">YOUR NAME</label>
-          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="off">
+          <label for="rname" data-i18n="nameL">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" data-i18n-ph="namePh" autocomplete="off">
         </div>
         <div>
-          <label>HOW TO ADD YOUR SCORE</label>
-          <div class="hint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+          <label data-i18n="scoreL">HOW TO ADD YOUR SCORE</label>
+          <div class="hint" data-i18n="scoreHint">Pick stars above (0.5 – 5). Name + score are both required.</div>
         </div>
       </div>
       <div>
-        <label for="rtext">YOUR COMMENT</label>
-        <textarea id="rtext" maxlength="400" placeholder="What did you like? What was too hard?"></textarea>
+        <label for="rtext" data-i18n="textL">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="What did you like? What was too hard?" data-i18n-ph="textPh"></textarea>
       </div>
-      <button class="send" type="submit">POST REVIEW</button>
-      <div class="hint">Reviews are shared with everyone who visits this page.</div>
+      <button class="send" type="submit" data-i18n="send">POST REVIEW</button>
+      <div class="hint" data-i18n="formHint">Reviews are shared with everyone who visits this page.</div>
     </form>
   </div>
 
   <div class="panel">
-    <h2>Player comments</h2>
+    <h2 data-i18n="commentsH">Player comments</h2>
     <div class="list" id="rlist"></div>
   </div>
 
-  <footer>
-    Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>
-    Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>
-    Built with three.js. Runs in the browser.
-  </footer>
+  <footer data-i18n="footer">Found a bug? Report it.</footer>
 </div>
 <script>window.GAME_ID = 'mistbell';</script>
-<script src="reviews.js?v=8"></script>
+<script src="reviews.js?v=9"></script>
 <script>window.STATS_PAGE="mistbell";</script>
 <script src="stats.js"></script>
 </body>
 </html>
-
-
-
-
