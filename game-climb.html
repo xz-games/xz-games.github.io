@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crackline · 裂隙线 — XSZ</title>
+<link rel="stylesheet" href="detail.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="./">← XSZ GAMES</a>
+    <a class="playbtn" href="g-climb/">▸ PLAY GAME</a>
+  </div>
+
+  <h1>Crackline · 裂隙线 <span style="font-size:12px;letter-spacing:.16em;vertical-align:middle;padding:4px 9px;border:1px solid rgba(232,201,135,.6);border-radius:999px;color:#f2dda8;background:rgba(232,201,135,.14)">NEW GAME · 新游戏</span></h1>
+  <div class="sub">2.5D · CRACK CLIMBING · 30 ROUTES · ENDLESS — by Xiaoshan Zhong</div>
+
+  <div class="video">
+    <img src="cover-climb.jpg" alt="Crackline gameplay" style="width:100%;display:block">
+  </div>
+
+  <div class="panel">
+    <h2>About</h2>
+    <p style="font-size:14px;line-height:1.75;color:#bfd1e2">
+      A 2.5D crack-climbing game. You drag your hands and feet from hold to hold up a rock wall — every crack has its own width,
+      and your grip strength (measured in millimetres) decides which ones you can actually hold. Chalk and stamina run out,
+      the clock keeps going, and the only way up is to read the seam and commit.
+      <br><br>
+      Three rock environments and thirty hand-built routes, plus an endless maze wall that keeps generating above you.
+      Clear a line and you earn XP and levelled grip strength; the tighter cracks open up as you level.
+      Built in vanilla Canvas — no download, runs in any modern browser, and it works on iPad with touch.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Ratings &amp; Reviews</h2>
+    <div class="scoretop">
+      <div>
+        <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
+        <div class="avgstars" id="ravgstars">☆☆☆☆☆</div>
+        <div class="avgmeta" id="ravgmeta">no ratings yet</div>
+      </div>
+      <div class="bars" id="rbars" style="flex:1;min-width:240px;margin-top:0"></div>
+    </div>
+
+    <div class="picker">
+      <div class="stars"></div>
+      <div class="pickval" id="rpick">Tap a star — left half = .5, right half = whole</div>
+    </div>
+
+    <form class="form">
+      <div class="row2">
+        <div>
+          <label for="rname">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="off">
+        </div>
+        <div>
+          <label>HOW TO ADD YOUR SCORE</label>
+          <div class="hint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+        </div>
+      </div>
+      <div>
+        <label for="rtext">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="What did you like? Which route beat you?"></textarea>
+      </div>
+      <button class="send" type="submit">POST REVIEW</button>
+      <div class="hint">Reviews are shared with everyone who visits this page.</div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Player comments</h2>
+    <div class="list" id="rlist"></div>
+  </div>
+
+  <footer>
+    Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>
+    Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>
+    Built with Canvas. Runs in the browser.
+  </footer>
+</div>
+<script>window.GAME_ID = 'climb';</script>
+<script src="reviews.js?v=7"></script>
+<script>window.STATS_PAGE="climb";</script>
+<script src="stats.js"></script>
+</body>
+</html>
