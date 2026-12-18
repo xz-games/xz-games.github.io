@@ -447,6 +447,7 @@
     };
     w.cur = { x: 11, y: 1.2, dir: 1, gap: 0 };
     w.genY = 0;
+    w.bandY = 0;
     w.checkpoints = [];
     /* 起步点 */
     var wide = 42;
@@ -498,6 +499,23 @@
         if (r() < 0.7) w.holds.push(makeHold(clamp(c.x + (r() - 0.5) * 0.8, 1, 21), c.y - 0.55 - r() * 0.3, Math.min(32, wd + 6), 'crack', r));
         /* 备用宽点 */
         if (r() < 0.25) w.holds.push(makeHold(clamp(c.x + (r() - 0.5) * 1.6, 1, 21), c.y + (r() - 0.5) * 0.7, 38, 'jug', r));
+      }
+      /* ── 整面墙都能攀：每约一米铺一条横带，左右随便走，不是只有一条线 ── */
+      if (w.bandY == null) w.bandY = 0;
+      while (hgt - w.bandY >= 1.05) {
+        w.bandY += 1.05;
+        var by = w.bandY;
+        var taper = clamp(1 - by / 300, 0.5, 1);        // 越往上越窄越难，但一整面都还有点
+        for (var bx = 3.3; bx <= 18.7; bx += 1.24 + r() * 0.52) {
+          if (r() < 0.14) continue;                      // 留少量空档，不要太满
+          var bhx = clamp(bx + (r() - 0.5) * 0.5, 3.1, 18.9);
+          var bhy = by + (r() - 0.5) * 0.78;
+          if (bhy < 1.25) bhy = 1.25 + r() * 0.5;
+          var bw = clamp(Math.round((44 - bhy / 17) * taper + 3), 15, 46);
+          w.holds.push(makeHold(bhx, bhy, bw, HOLD_TYPES[Math.floor(r() * HOLD_TYPES.length)], r));
+          /* 配套脚点，横移时脚也有地方踩 */
+          if (r() < 0.55) w.holds.push(makeHold(clamp(bhx + (r() - 0.5) * 0.7, 3, 19), bhy - 0.62 - r() * 0.3, Math.min(43, bw + 6), 'crack', r));
+        }
       }
       /* 苔藓 */
       if (r() < 0.30) {
@@ -2607,6 +2625,15 @@
       });
       var e = buildEndless();
       out.push('endless holds=' + e.holds.length + ' genY=' + e.genY.toFixed(1) + ' checkpoints=' + e.checkpoints.length);
+      var latMin = 99, latMax = -99;
+      e.holds.forEach(function (h) { if (h.x < latMin) latMin = h.x; if (h.x > latMax) latMax = h.x; });
+      var rb = ridgeBounds(e);
+      var ySet = [2, 10, 20, 30];
+      out.push('endless lateral x=' + latMin.toFixed(1) + '..' + latMax.toFixed(1) + ' silhouette=' +
+        ySet.map(function (y) {
+          var l = rb.left[Math.floor(y)], r = rb.right[Math.floor(y)];
+          return y + 'm:' + (l == null ? '?' : l.toFixed(1)) + '~' + (r == null ? '?' : r.toFixed(1));
+        }).join(' '));
       var pre = document.createElement('pre');
       pre.id = 'selftest-out';
       pre.textContent = 'SELFTEST\n' + out.join('\n');
