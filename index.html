@@ -97,9 +97,9 @@
     </a>
 
     <a class="card" href="game-climb.html">
-      <div class="thumb"><span class="badge" data-i18n="b4">2.5D · CLIMBING · NEW</span><img src="cover-climb.jpg" alt="Crackline cover"></div>
+      <div class="thumb"><span class="badge" data-i18n="b4">2.5D · CLIMBING · NEW</span><img src="cover-climb.jpg" alt="The Sliver cover"></div>
       <div class="body">
-        <h2>Crackline · 裂隙线 <span class="newchip" data-i18n="newtag">NEW</span></h2>
+        <h2>The Sliver · 一线天 <span class="newchip" data-i18n="newtag">NEW</span></h2>
         <p data-i18n="p4">Brand new: drag your hands and feet up a crack wall. Grip strength is measured in millimetres, chalk and stamina run out, thirty hand-built routes plus an endless maze wall. Works on iPad.</p>
         <span class="go" data-i18n="go4">REVIEWS &amp; PLAY ▸</span>
       </div>
@@ -196,7 +196,7 @@ applyLang();
 (function () {
   var KEY = 'xzNotify', SEEN = 'xzSeenGames';
   var GAMES = ['knightfall', 'mistbell', 'climb'];
-  var NEWONE = { id: 'climb', title: '新游戏：Crackline · 裂隙线', body: '我做好了新的 2.5D 攀岩游戏，点开首页就能玩。' };
+  var NEWONE = { id: 'climb', title: '新游戏：The Sliver · 一线天', body: '我做好了新的 2.5D 攀岩游戏，点开首页就能玩。' };
   function seen() { try { return JSON.parse(localStorage.getItem(SEEN) || '[]') || []; } catch (e) { return []; } }
   function markSeen() { try { localStorage.setItem(SEEN, JSON.stringify(GAMES)); } catch (e) { } }
   var pref = ''; try { pref = localStorage.getItem(KEY) || ''; } catch (e) { pref = ''; }
