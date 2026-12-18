@@ -103,6 +103,19 @@
  for(let i=0;i<3;i++){const a=i*2.094;W.part(camp.g,'cyl',0x735641,.43*Math.cos(a),1.17,.43*Math.sin(a),.056,2.31,.056,-.38*Math.sin(a),0,.38*Math.cos(a))}
  W.part(camp.g,'cyl',0x4d4c43,0,1.74,0,.032,.70,.032);
  const bells=[object(-55,-35,'长松古钟','bell'),object(48,-37,'赤砂古钟','bell')];
+ // 古钟原来只有交互点、没有可见模型（桌上只能看到提示却看不见钟）；这里补上钟架、钟体和浮字。
+ for(const b of bells){
+  const g=b.g;
+  W.part(g,'cyl',0x6b5a3f,-1.55,1.9,0,.17,3.8,.17);
+  W.part(g,'cyl',0x6b5a3f,1.55,1.9,0,.17,3.8,.17);
+  W.part(g,'cyl',0x7d6a49,0,3.78,0,.15,3.4,.15,0,0,Math.PI/2);
+  W.part(g,'taper',0x9c8547,0,2.6,0,1.9,2.3,1.9);
+  W.part(g,'cyl',0xa98f4d,0,1.46,0,2.06,.2,2.06);
+  W.part(g,'gem',0x40341d,0,1.3,0,.5,.5,.5);
+  W.part(g,'cyl',0x8a7648,0,3.6,0,.34,.46,.34);
+  W.part(g,'oval',0xf2c877,0,0.06,0,2.3,.1,2.3);
+  const tag=label(b.name);tag.position.y=5.0;g.add(tag);
+ }
  const gate=object(0,-71,'王城石印','gate');W.part(gate.g,'cyl',0x8a795e,0,.2,0,1.5,.4,1.5);const gateStone=W.part(gate.g,'gem',0xac715e,0,1.2,0,.62,1.45,.62);
  const chests=[[-48,38,'沉灯岬遗藏'],[-66,-27,'松林行囊'],[61,-27,'矿工宝箱'],[16,15,'旧货箱']].map(([x,z,n],i)=>{const o=object(x,z,n,'chest');o.index=i;W.part(o.g,'box',0x835a39,0,.48,0,1.6,.94,1.12);for(const x of [-.55,.55])W.part(o.g,'box',0xd6aa5f,x,.5,0,.14,1.01,1.18);return o});
  const arenaStone=object(23,56,'演武铜锣 · 开始试炼','arena');W.part(arenaStone.g,'cyl',0xa78a57,0,1.05,0,1.12,.22,1.12,Math.PI/2);W.part(arenaStone.g,'cyl',0x5c503c,0,.70,0,.18,1.4,.18);const gongTag=label('断潮试炼 · 铜锣');gongTag.position.y=2.95;arenaStone.g.add(gongTag);
