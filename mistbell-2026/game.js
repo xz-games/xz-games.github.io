@@ -688,10 +688,19 @@
    const nx=(x/innerWidth)*2-1,ny=-(y/innerHeight)*2+1;
    const rc=new T.Raycaster();rc.setFromCamera(new T.Vector2(nx,ny),cam);
    const list=interactives.filter(o=>o.g&&o.g.visible);
-   const hits=rc.intersectObjects(list.map(o=>o.g),true);if(location.search.includes("debug")&&hits.length===0)note("[dbg] no hits "+list.length);
+   const hits=rc.intersectObjects(list.map(o=>o.g),true);
    for(const h of hits){
     let g=h.object;
-    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2){if(location.search.includes("debug"))note("[dbg] hit "+o.name);return o}if(location.search.includes("debug"))note("[dbg] far "+o.name+" "+Math.round(dist(P,o)*10)/10);note(ipadTxt('走近一点再交互','Move closer to interact'));return false}g=g.parent}
+    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2)return o;note(ipadTxt('走近一点再交互','Move closer to interact'));return false}g=g.parent}
+   }
+   // 兜底：钟这类大件模型的碰撞不总在射线里，按屏幕上的投影位置判断「点到了它」
+   const lim=innerWidth*.09;
+   for(const o of list){
+    if(dist(P,o)>4.6)continue;
+    const v=new T.Vector3(o.x,(o.y||0)+1.6,o.z).project(cam);
+    if(v.z>1)continue;
+    const sx=(v.x+1)/2*innerWidth,sy=(1-v.y)/2*innerHeight;
+    if(Math.hypot(sx-x,sy-y)<lim)return o;
    }
   }catch(e){}
   return null;
