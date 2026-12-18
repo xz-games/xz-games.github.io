@@ -107,3 +107,14 @@ footer{ margin-top:clamp(20px,4vh,40px); font-size:12px; color:#6f8298; text-ali
   .heroSide{ order:1; } .hero .video{ order:2; }
   .playbtn-big{ font-size:clamp(17px,4.6vw,22px); }
 }
+/* ── 语言按钮 / 新游戏角标 ── */
+.langbtn{
+  padding:9px 15px; border-radius:9px; border:1px solid rgba(150,190,235,.32);
+  background:rgba(10,18,30,.72); color:#bcd0e4; font:inherit; font-size:13px; letter-spacing:.06em; cursor:pointer;
+}
+.langbtn:hover{ border-color:rgba(232,201,135,.6); color:#f2dda8; }
+.newtag{
+  display:inline-block; vertical-align:middle; margin-left:8px; font-size:12px; font-weight:700;
+  letter-spacing:.16em; padding:4px 9px; border-radius:999px;
+  border:1px solid rgba(232,201,135,.6); background:rgba(232,201,135,.14); color:#f2dda8;
+}
