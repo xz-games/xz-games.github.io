@@ -688,10 +688,10 @@
    const nx=(x/innerWidth)*2-1,ny=-(y/innerHeight)*2+1;
    const rc=new T.Raycaster();rc.setFromCamera(new T.Vector2(nx,ny),cam);
    const list=interactives.filter(o=>o.g&&o.g.visible);
-   const hits=rc.intersectObjects(list.map(o=>o.g),true);if(location.search.includes("debug"))console.log("[tap] hits",hits.length,list.length);
+   const hits=rc.intersectObjects(list.map(o=>o.g),true);if(location.search.includes("debug")&&hits.length===0)note("[dbg] no hits "+list.length);
    for(const h of hits){
     let g=h.object;
-    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2){if(location.search.includes("debug"))console.log("[tap] hit",o.name,dist(P,o));return o}if(location.search.includes("debug"))console.log("[tap] far",o.name,dist(P,o));note(ipadTxt('走近一点再交互','Move closer to interact'));return false}g=g.parent}
+    while(g&&g!==scene){const o=list.find(k=>k.g===g);if(o){if(dist(P,o)<7.2){if(location.search.includes("debug"))note("[dbg] hit "+o.name);return o}if(location.search.includes("debug"))note("[dbg] far "+o.name+" "+Math.round(dist(P,o)*10)/10);note(ipadTxt('走近一点再交互','Move closer to interact'));return false}g=g.parent}
    }
   }catch(e){}
   return null;
