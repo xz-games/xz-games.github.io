@@ -53,6 +53,16 @@
   .go{ margin-top:14px; display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#cfae74; }
   footer{ margin-top:clamp(26px,5vh,56px); font-size:12px; color:#6f8298; text-align:center; line-height:1.8; }
   footer a{ color:#8fb6dd; text-decoration:none; }
+  .newchip{ display:inline-block; margin-left:8px; font-size:10px; letter-spacing:.14em; padding:2px 7px; border-radius:999px; border:1px solid rgba(232,201,135,.6); background:rgba(232,201,135,.16); color:#f0d69b; vertical-align:middle; font-weight:700; }
+  #xzNotify{ display:none; position:fixed; inset:0; z-index:60; background:rgba(3,6,11,.74); align-items:center; justify-content:center; padding:18px; }
+  #xzNotify .nx{ width:min(430px,100%); border:1px solid rgba(232,201,135,.42); border-radius:16px; background:linear-gradient(180deg,#0e1726,#080d15); padding:22px; color:#dfe9f4; box-shadow:0 24px 60px rgba(0,0,0,.55); }
+  #xzNotify .nx-k{ font-size:11px; letter-spacing:.18em; color:#cfae74; }
+  #xzNotify .nx-h{ margin:10px 0 8px; font-size:19px; color:#f2dda8; font-weight:800; }
+  #xzNotify .nx-p{ font-size:13px; line-height:1.7; color:#a9c0d8; }
+  #xzNotify .nx-b{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  #xzNotify .nx-yes{ padding:10px 16px; border-radius:10px; border:1px solid rgba(232,201,135,.6); background:linear-gradient(180deg,rgba(232,201,135,.28),rgba(232,201,135,.10)); color:#f6e6bd; font-weight:700; cursor:pointer; }
+  #xzNotify .nx-no{ padding:10px 16px; border-radius:10px; border:1px solid rgba(150,190,235,.3); background:transparent; color:#9fb6cd; cursor:pointer; }
+  #xzNotify .nx-s{ font-size:12px; color:#7d8fa6; margin-top:10px; min-height:16px; }
 </style>
 </head>
 <body>
@@ -86,6 +96,15 @@
       </div>
     </a>
 
+    <a class="card" href="game-climb.html">
+      <div class="thumb"><span class="badge" data-i18n="b4">2.5D · CLIMBING · NEW</span><img src="cover-climb.jpg" alt="Crackline cover"></div>
+      <div class="body">
+        <h2>Crackline · 裂隙线 <span class="newchip" data-i18n="newtag">NEW</span></h2>
+        <p data-i18n="p4">Brand new: drag your hands and feet up a crack wall. Grip strength is measured in millimetres, chalk and stamina run out, thirty hand-built routes plus an endless maze wall. Works on iPad.</p>
+        <span class="go" data-i18n="go4">REVIEWS &amp; PLAY ▸</span>
+      </div>
+    </a>
+
     <a class="card" href="coming/">
       <div class="thumb" style="display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 42%,#13223a 0%,#080c14 68%,#05070b 100%)">
         <span class="badge" data-i18n="b3">COMING SOON</span>
@@ -105,6 +124,18 @@
     <span data-i18n="f2">Built with vanilla JS, Canvas and three.js. No ads, no installs.</span>
   </footer>
 </div>
+<div id="xzNotify">
+  <div class="nx">
+    <div class="nx-k">NEW GAME ALERT</div>
+    <div class="nx-h">要不要开启新游戏提醒？</div>
+    <div class="nx-p">我做好新游戏或做大更新的时候，想让这个网站给你发一条提醒。允许浏览器通知之后，你下次打开本站就会收到“有新游戏”的通知。<br><span style="color:#7d8fa6">浏览器限制：通知只能在打开本站时弹出，不能像 App 那样推送到桌面。</span></div>
+    <div class="nx-b">
+      <button class="nx-yes" id="xzNYes" type="button">开启提醒</button>
+      <button class="nx-no" id="xzNNo" type="button">先不用</button>
+    </div>
+    <div class="nx-s" id="xzNState"></div>
+  </div>
+</div>
 <script>window.STATS_PAGE="home";</script>
 <script src="stats.js"></script>
 <script>
@@ -112,10 +143,13 @@
 var TXT = {
   en: {
     who: 'made by Xiaoshan Zhong',
-    lead: 'Two small worlds I built: a <b>2D dark-fantasy pixel knight</b> who fights through eight prison halls, and a <b>3D island</b> you can walk around, climb and explore. Tap one to play — everything runs in the browser. There is a third one still in the workshop.',
+    lead: 'Three small worlds I built: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can explore, and a brand-new <b>2.5D crack-climbing game</b>. Tap one to play — everything runs in the browser. There is one more still in the workshop.',
     b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'COMING SOON',
     p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.',
     p2: 'A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.',
+    b4: '2.5D · CLIMBING · NEW',
+    p4: 'Brand new: drag your hands and feet up a crack wall. Grip strength is measured in millimetres, chalk and stamina run out, thirty hand-built routes plus an endless maze wall. Works on iPad.',
+    go4: 'REVIEWS &amp; PLAY ▸',
     h3: 'New project · unannounced',
     p3: 'Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.',
     go1: 'REVIEWS &amp; PLAY ▸', go2: 'REVIEWS &amp; PLAY ▸', go3: 'soon ▸',
@@ -124,10 +158,13 @@ var TXT = {
   },
   zh: {
     who: '作者 · 钟晓珊',
-    lead: '两个我自己做的小世界：一个是<b>2D 黑暗奇幻像素骑士</b>，要闯过八座牢厅；另一个是可以走动、攀爬、探索的<b>3D 海岛</b>。点一张就开玩——全部跑在浏览器里。第三个还在工坊里。',
+    lead: '三个我自己做的小世界：一个<b>2D 黑暗奇幻像素骑士</b>，一个可以探索的<b>3D 海岛</b>，还有一个刚做好的<b>2.5D 裂隙攀岩</b>。点一张就开玩——全部跑在浏览器里。工坊里还有一个。',
     b1: '2D · 动作', b2: '3D · 探索', b3: '即将上线',
     p1: '像素骑士对抗恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏可玩。',
     p2: '第一人称海岛：森林、断崖、遗迹和野兽。攀爬、采集、制作，穿过整片群岛找到自己的路。',
+    b4: '2.5D · 攀岩 · 新游戏',
+    p4: '新做的：手脚拖拽爬裂隙墙，缝宽决定指力（毫米），粉和体力会耗光，三十条手工线路加一面无尽迷宫墙。iPad 触屏可玩。',
+    go4: '评分 &amp; 试玩 ▸',
     h3: '新项目 · 尚未公布',
     p3: '工坊里正在做的东西。现在还没有名字、没有预告、没有截图——做好了就会出现在这里。',
     go1: '评分 &amp; 试玩 ▸', go2: '评分 &amp; 试玩 ▸', go3: '即将 ▸',
@@ -154,6 +191,52 @@ document.getElementById('langBtn').addEventListener('click', function () {
   applyLang();
 });
 applyLang();
+
+// ── 新游戏提醒（浏览器通知；只能在页面打开时弹） ──
+(function () {
+  var KEY = 'xzNotify', SEEN = 'xzSeenGames';
+  var GAMES = ['knightfall', 'mistbell', 'climb'];
+  var NEWONE = { id: 'climb', title: '新游戏：Crackline · 裂隙线', body: '我做好了新的 2.5D 攀岩游戏，点开首页就能玩。' };
+  function seen() { try { return JSON.parse(localStorage.getItem(SEEN) || '[]') || []; } catch (e) { return []; } }
+  function markSeen() { try { localStorage.setItem(SEEN, JSON.stringify(GAMES)); } catch (e) { } }
+  var pref = ''; try { pref = localStorage.getItem(KEY) || ''; } catch (e) { pref = ''; }
+  var supported = (typeof Notification !== 'undefined');
+
+  if (supported && pref === 'granted' && Notification.permission === 'granted') {
+    var s = seen();
+    if (s.indexOf(NEWONE.id) < 0) {
+      try { new Notification(NEWONE.title, { body: NEWONE.body, icon: 'cover-climb.jpg' }); } catch (e) { }
+    }
+    markSeen();
+  } else if (supported) { markSeen(); }
+
+  var box = document.getElementById('xzNotify');
+  if (!box) return;
+  function close() { box.style.display = 'none'; }
+  if (!supported || pref) return;   // 不支持通知，或已经选过（开启/先不用）就不再打扰
+
+  setTimeout(function () { box.style.display = 'flex'; }, 1300);
+  var st = document.getElementById('xzNState');
+  document.getElementById('xzNYes').onclick = function () {
+    if (!supported) { st.textContent = '这个浏览器不支持通知。'; return; }
+    Notification.requestPermission().then(function (p) {
+      try { localStorage.setItem(KEY, p === 'granted' ? 'granted' : 'denied'); } catch (e) { }
+      if (p === 'granted') {
+        st.textContent = '已开启 ✓ 有新游戏我会提醒你。';
+        markSeen();
+        setTimeout(close, 900);
+      } else {
+        st.textContent = '浏览器没给权限。可以在地址栏左边的锁里把通知改成“允许”。';
+        setTimeout(close, 2200);
+      }
+    }).catch(function () { st.textContent = '没能开启，稍后再试。'; });
+  };
+  document.getElementById('xzNNo').onclick = function () {
+    try { localStorage.setItem(KEY, 'later'); } catch (e) { }
+    close();
+  };
+})();
 </script>
 </body>
 </html>
+
