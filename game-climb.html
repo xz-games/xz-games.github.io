@@ -4,38 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Sliver · 一线天 — XSZ</title>
-<link rel="stylesheet" href="detail.css?v=2">
+<link rel="stylesheet" href="detail.css?v=3">
+<script>
+window.PAGE_TXT = {
+  en: {
+    title: 'The Sliver · 一线天 — XSZ',
+    h1: 'The Sliver · 一线天',
+    badge: 'NEW GAME',
+    sub: '2.5D · CRACK CLIMBING · 30 ROUTES · ENDLESS — by Xiaoshan Zhong',
+    about: 'A 2.5D crack-climbing game. You drag your hands and feet from hold to hold up a rock wall — every crack has its own width, and your grip strength (measured in millimetres) decides which ones you can actually hold. Chalk and stamina run out, the clock keeps going, and the only way up is to read the seam and commit.<br><br>Three rock environments and thirty hand-built routes, plus an endless maze wall that keeps generating above you. Clear a line and you earn XP and levelled grip strength; the tighter cracks open up as you level. Built in vanilla Canvas — no download, runs in any modern browser, and it works on iPad with touch.',
+    textPh: 'What did you like? Which route beat you?',
+    footer: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>Built with Canvas. Runs in the browser.'
+  },
+  zh: {
+    title: '一线天 — 小钟游戏',
+    h1: '一线天',
+    badge: '新游戏',
+    sub: '2.5D · 裂隙攀岩 · 30 条线路 · 无尽 — 作者 · 钟晓珊',
+    about: '一个 2.5D 裂隙攀岩游戏。你的手和脚要一格一格拖进岩壁的缝里往上爬——每条缝宽度都不一样，你的指力（用毫米算）决定哪些缝你抓得住。粉和体力会用光，计时一直在走，唯一上去的办法就是读懂这条缝然后咬牙上。<br><br>三种岩壁环境、三十条手工线路，外加一面永远往上长、看不到头的无尽墙。清掉一条线就拿到经验、提升指力等级，越爬越窄的缝也能抓住。原生 Canvas 做的——不用下载，任何现代浏览器都能跑，iPad 触屏也能玩。',
+    textPh: '你最喜欢什么？哪条线把你干翻了？',
+    footer: '发现 bug 或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">在这里反馈 ▸</a><br>属于 <a href="./">小钟游戏</a> · 作者 钟晓珊<br>用 Canvas 做的。在浏览器里跑。'
+  }
+};
+</script>
+<script src="detail-lang.js?v=1"></script>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <a class="back" href="./">← XSZ GAMES</a>
-    </div>
+    <a class="back" href="./" data-i18n="back">← XSZ GAMES</a>
+  </div>
 
-  <h1>The Sliver · 一线天 <span style="font-size:12px;letter-spacing:.16em;vertical-align:middle;padding:4px 9px;border:1px solid rgba(232,201,135,.6);border-radius:999px;color:#f2dda8;background:rgba(232,201,135,.14)">NEW GAME · 新游戏</span></h1>
-  <div class="sub">2.5D · CRACK CLIMBING · 30 ROUTES · ENDLESS — by Xiaoshan Zhong</div>
+  <h1><span data-i18n="h1">The Sliver · 一线天</span> <span class="newtag" data-i18n="badge">NEW GAME</span></h1>
+  <div class="sub" data-i18n="sub">2.5D · CRACK CLIMBING · 30 ROUTES · ENDLESS — by Xiaoshan Zhong</div>
 
   <div class="hero">
     <div class="video">
-    <img src="cover-climb.jpg" alt="The Sliver gameplay" style="width:100%;display:block">
-  </div>
+      <img src="cover-climb.jpg" alt="The Sliver" style="width:100%;display:block">
+    </div>
     <div class="heroSide">
-      <a class="playbtn playbtn-big" href="g-climb/">▸ PLAY GAME</a>
-      <div class="hint">Tap to play · runs in the browser, nothing to install.</div>
-      <div class="aboutBox"><h2>About</h2><p style="font-size:14px;line-height:1.75;color:#bfd1e2">
-      A 2.5D crack-climbing game. You drag your hands and feet from hold to hold up a rock wall — every crack has its own width,
-      and your grip strength (measured in millimetres) decides which ones you can actually hold. Chalk and stamina run out,
-      the clock keeps going, and the only way up is to read the seam and commit.
-      <br><br>
-      Three rock environments and thirty hand-built routes, plus an endless maze wall that keeps generating above you.
-      Clear a line and you earn XP and levelled grip strength; the tighter cracks open up as you level.
-      Built in vanilla Canvas — no download, runs in any modern browser, and it works on iPad with touch.
-    </p></div>
+      <a class="playbtn playbtn-big" href="g-climb/" data-i18n="play">▸ PLAY GAME</a>
+      <div class="hint" data-i18n="hint">Tap to play · runs in the browser, nothing to install.</div>
+      <div class="aboutBox">
+        <h2 data-i18n="aboutH">About</h2>
+        <p data-i18n="about">A 2.5D crack-climbing game.</p>
+      </div>
     </div>
   </div>
 
   <div class="panel">
-    <h2>Ratings &amp; Reviews</h2>
+    <h2 data-i18n="rateH">Ratings &amp; Reviews</h2>
     <div class="scoretop">
       <div>
         <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
@@ -53,36 +71,32 @@
     <form class="form">
       <div class="row2">
         <div>
-          <label for="rname">YOUR NAME</label>
-          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="off">
+          <label for="rname" data-i18n="nameL">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" data-i18n-ph="namePh" autocomplete="off">
         </div>
         <div>
-          <label>HOW TO ADD YOUR SCORE</label>
-          <div class="hint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+          <label data-i18n="scoreL">HOW TO ADD YOUR SCORE</label>
+          <div class="hint" data-i18n="scoreHint">Pick stars above (0.5 – 5). Name + score are both required.</div>
         </div>
       </div>
       <div>
-        <label for="rtext">YOUR COMMENT</label>
-        <textarea id="rtext" maxlength="400" placeholder="What did you like? Which route beat you?"></textarea>
+        <label for="rtext" data-i18n="textL">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="What did you like? Which route beat you?" data-i18n-ph="textPh"></textarea>
       </div>
-      <button class="send" type="submit">POST REVIEW</button>
-      <div class="hint">Reviews are shared with everyone who visits this page.</div>
+      <button class="send" type="submit" data-i18n="send">POST REVIEW</button>
+      <div class="hint" data-i18n="formHint">Reviews are shared with everyone who visits this page.</div>
     </form>
   </div>
 
   <div class="panel">
-    <h2>Player comments</h2>
+    <h2 data-i18n="commentsH">Player comments</h2>
     <div class="list" id="rlist"></div>
   </div>
 
-  <footer>
-    Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>
-    Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>
-    Built with Canvas. Runs in the browser.
-  </footer>
+  <footer data-i18n="footer">Found a bug? Report it.</footer>
 </div>
 <script>window.GAME_ID = 'climb';</script>
-<script src="reviews.js?v=8"></script>
+<script src="reviews.js?v=9"></script>
 <script>window.STATS_PAGE="climb";</script>
 <script src="stats.js"></script>
 </body>
