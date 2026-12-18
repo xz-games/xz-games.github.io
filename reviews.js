@@ -7,6 +7,8 @@
   'use strict';
   var MAX = 5, STEP = 0.5;
   var GAME = window.GAME_ID || 'game';
+  // 文案跟随 <html lang>：英文页只有英文，中文页只有中文
+  function L(en, zh) { return (document.documentElement.lang || '').indexOf('zh') === 0 ? zh : en; }
   var KEY = 'xsz.reviews.' + GAME;
   var API = 'https://script.google.com/macros/s/AKfycbzqEXX_0oX1HO9LMY_PTI1VRN-vfr87hBzG0paqotOs7DPGcAo88Flrwf7m8fX3lHOO/exec';
 
@@ -134,9 +136,9 @@
   }
   function when(ts) {
     var d = new Date(ts), now = Date.now(), diff = (now - ts) / 1000;
-    if (diff < 60) return 'just now';
-    if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
-    if (diff < 86400) return Math.floor(diff / 3600) + ' h ago';
+    if (diff < 60) return L('just now', '刚刚');
+    if (diff < 3600) return L(Math.floor(diff / 60) + ' min ago', Math.floor(diff / 60) + ' 分钟前');
+    if (diff < 86400) return L(Math.floor(diff / 3600) + ' h ago', Math.floor(diff / 3600) + ' 小时前');
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
@@ -193,8 +195,8 @@
       zeroEl.style.color = on ? '#5fd2c0' : '#c9d6e5';
     }
     if (pickEl) {
-      if (picked < 0) pickEl.innerHTML = 'Tap a star — left half = .5, right half = whole. Or press <b>0 / 5</b> to give zero.';
-      else pickEl.innerHTML = 'Your rating: <b>' + fmtScore(picked) + '</b> / 5';
+      if (picked < 0) pickEl.innerHTML = L('Tap a star — left half = .5, right half = whole. Or press <b>0 / 5</b> to give zero.', '点星星：左半边算 0.5 分，右半边算整分。也可以点 <b>0 / 5</b> 给零分。');
+      else pickEl.innerHTML = L('Your rating: <b>' + fmtScore(picked) + '</b> / 5', '你的评分：<b>' + fmtScore(picked) + '</b> / 5');
     }
   }
 
@@ -207,8 +209,8 @@
     avgStarsEl.textContent = total ? starStr(Math.round(avg * 2) / 2) : '☆☆☆☆☆';
     var pend = Store.pending().length;
     avgMetaEl.textContent = total
-      ? total + (total > 1 ? ' ratings' : ' rating') + (!synced ? ' · offline copy' : (pend ? ' · ' + pend + ' syncing' : ''))
-      : 'no ratings yet';
+      ? L(total + (total > 1 ? ' ratings' : ' rating'), total + ' 人评分') + (!synced ? L(' · offline copy', ' · 离线副本') : (pend ? L(' · ' + pend + ' syncing', ' · ' + pend + ' 条同步中') : ''))
+      : L('no ratings yet', '还没有评分');
 
     var buckets = [];
     for (var s = MAX; s >= 0; s -= STEP) buckets.push({ s: s, n: 0 });
@@ -220,11 +222,11 @@
     var maxN = buckets.reduce(function (a, b) { return Math.max(a, b.n); }, 1);
     barsEl.innerHTML = buckets.map(function (b) {
       var w = b.n ? Math.max(4, (b.n / maxN) * 100) : 0;
-      return '<div class="barrow"><span>' + fmtScore(b.s) + ' ★</span><span class="bar"><i style="width:' + w + '%"></i></span><span>' + b.n + ' p</span></div>';
+      return '<div class="barrow"><span>' + fmtScore(b.s) + ' ★</span><span class="bar"><i style="width:' + w + '%"></i></span><span>' + L(b.n + ' p', b.n + ' 人') + '</span></div>';
     }).join('');
 
     if (!list.length) {
-      listEl.innerHTML = '<p class="empty">No comments yet — write the first one below.</p>';
+      listEl.innerHTML = '<p class="empty">' + L('No comments yet — write the first one below.', '还没有评论 — 你可以写第一条。') + '</p>';
       return;
     }
     listEl.innerHTML = list.slice().sort(function (a, b) { return b.ts - a.ts; }).map(function (r) {
@@ -245,9 +247,9 @@
     e.preventDefault();
     var name = (nameEl.value || '').trim();
     var text = (textEl.value || '').trim();
-    if (!name) { alert('Please write your name first.'); nameEl.focus(); return; }
-    if (picked < 0) { alert('Please pick a score (0 – 5).'); return; }
-    if (!text) { alert('Please write a short comment.'); textEl.focus(); return; }
+    if (!name) { alert(L('Please write your name first.', '先写个名字。')); nameEl.focus(); return; }
+    if (picked < 0) { alert(L('Please pick a score (0 – 5).', '先给个分（0 – 5）。')); return; }
+    if (!text) { alert(L('Please write a short comment.', '写一句评论吧。')); textEl.focus(); return; }
     var entry = { name: name.slice(0, 24), score: picked, text: text.slice(0, 400), ts: Date.now(), game: GAME };
     Store.push(entry);
     textEl.value = '';
