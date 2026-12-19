@@ -71,10 +71,49 @@
   rim.intensity=fast?1.0:2.2;
   scene.traverse(o=>{const ms=o.material;if(!ms)return;for(const m of (Array.isArray(ms)?ms:[ms]))m.needsUpdate=true});
  }
- function setQuality(q){state.quality=q==='fast'?'fast':'high';applyQuality();
-  note(state.quality==='fast'?'画质：流畅 · 贴地光影，关掉后处理':'画质：精细 · 实时阴影 + 光晕',2.6);
- }
- window.setQuality=setQuality;
+ function setQuality(q){state.quality=q==='fast'?'fast':'high';applyQuality();try{persist()}catch{}
+  note(state.quality==='fast'?ipadTxt('画质：流畅 · 贴地光影，关掉后处理（想改按 Esc → 画质）','Graphics: Fast — no shadows, no post-processing (change: Esc → Graphics)'):ipadTxt('画质：精细 · 实时阴影 + 光晕（想改按 Esc → 画质）','Graphics: High — real-time shadows + bloom (change: Esc → Graphics)'),3.2);
+  }
+/* ── 画质：首次开局先问一次，之后随时在 Esc 菜单里改 ───────────── */
+function qualityAsked(){try{return localStorage.getItem('fogbell-quality-asked')==='1'}catch{return true}}
+function markQualityAsked(){try{localStorage.setItem('fogbell-quality-asked','1')}catch{}}
+function gpuName(raw){
+ const s=(raw||'').replace(/^ANGLE\s*\(/i,'').replace(/\)\s*$/,'');
+ if(/Basic Render|SwiftShader|Software|llvmpipe/i.test(s))return ipadTxt('Microsoft 基础渲染器（可能没装显卡驱动）','Microsoft basic renderer (GPU driver missing?)');
+ const parts=s.split(',').map(x=>x.trim()).filter(Boolean);
+ let core=(parts[1]||parts[0]||s).replace(/\s*(Direct3D\d*.*|OpenGL.*|vs_\d.*|ps_\d.*)$/i,'').replace(/\s*\(0x[0-9a-f]+\)$/i,'').trim();
+ if(!core)core=s;
+ return core.length>40?core.slice(0,40)+'…':core;
+}
+function gpuHint(){
+ try{
+  const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
+  const raw=((ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'')+'').replace(/\s+/g,' ').trim();
+  const weak=/SwiftShader|Software|Basic Render|llvmpipe|Mali|Adreno|PowerVR/i.test(raw)||/Intel\(R\)[^,]*(UHD|HD Graphics|Graphics)/i.test(raw)||/Radeon\(TM\) Graphics|Radeon Graphics/i.test(raw);
+  const mem=+navigator.deviceMemory||8;
+  return{name:gpuName(raw),weak:weak||mem<4};
+ }catch(e){return{name:'',weak:false}}
+}let qualityNext=null;
+function qualityPanel(){
+ const g=gpuHint(),rec=g.weak?'fast':'high';
+ const tip=g.weak
+  ?ipadTxt('检测到 '+(g.name||'集成显卡')+'，建议先选「流畅」，卡的话再往上试。','Detected '+(g.name||'integrated graphics')+' — start with Fast; you can always go higher later.')
+  :ipadTxt('检测到 '+(g.name||'独立显卡')+'，可以直接用「精细」。','Detected '+(g.name||'a dedicated GPU')+' — you can run High.');
+ panel(ipadTxt('画质','Graphics'),ipadTxt('选一个画质','Choose a graphics preset'),
+  ipadTxt('精细 = 实时阴影 + 光晕 + 2 倍像素，最好看，但很吃显卡。\n流畅 = 关掉阴影和后处理，帧率高一截，老电脑和集成显卡用这个。\n\n'+tip+'\n\n选过之后随时能改：按 Esc（或屏幕上的「菜单」键）→ 画质。',
+         'High = real-time shadows + bloom + 2x pixels: the best look, the heaviest load.\nFast = shadows and post-processing off: much higher frame rate — pick this on older PCs and integrated graphics.\n\n'+tip+'\n\nYou can change it any time: press Esc (or the on-screen Menu button) to Graphics.'),
+  [[ipadTxt('精细 · 高画质','High · best look')+(rec==='high'?ipadTxt('　（推荐）',' (recommended)'):''),()=>pickQuality('high')],
+   [ipadTxt('流畅 · 高帧率','Fast · high FPS')+(rec==='fast'?ipadTxt('　（推荐）',' (recommended)'):''),()=>pickQuality('fast')]]);
+}
+function pickQuality(q){
+ setQuality(q);markQualityAsked();
+ paused=false;modal='';$('panel').hidden=true;document.body.style.cursor='none';
+ const next=qualityNext;qualityNext=null;
+ if(next){next();
+  note(state.quality==='fast'?ipadTxt('画质：流畅 · 以后想改就按 Esc → 画质','Graphics: Fast — to change it later press Esc to Graphics'):ipadTxt('画质：精细 · 以后想改就按 Esc → 画质','Graphics: High — to change it later press Esc to Graphics'),3.8);
+ } else pauseMenu();
+}
+window.setQuality=setQuality;
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),angle=(x,z)=>Math.atan2(x,z);
  function face(a,b){return angle(b.x-a.x,b.z-a.z)}
  function diff(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b))}
@@ -740,7 +779,7 @@
 持弓按住右键瞄准，左键放箭，空中时间照常。面向陡坡或岩壁按空格抓住，W/S 升降，A/D 横移。挥动武器敲开青纹晶脉，岩叔可用晶石强化当前衣装。
  
 演武场四阵连续挑战，战败可以立刻重试；从铜帆港沿南路也能走到铜锣。`;
- function pauseMenu(){panel('行囊','休息一下','佩剑 '+state.blade+' 级　护甲 '+state.armor+' 级　铜铢 '+state.coins+'\n'+(saveFault?'浏览器无法写入存档。':'进度自动保存在当前浏览器。'),[['继续冒险',resume],['背包与装备',()=>field.pack()],['怪物图鉴',()=>field.bestiary()],...(trialActive?[['退出本次试炼',()=>{endTrial(false);resume();persist()}]]:[]),['战斗手册',()=>panel('剑谱','战斗手册',manual,[['返回',pauseMenu],['继续冒险',resume]] )],['iPad 触屏模式',ipadHintPanel],['地图',mapPanel],[audioOn?'关闭音效':'开启音效',()=>{audioOn=!audioOn;pauseMenu()}],['重新开始',()=>panel('存档','重新开始本地冒险？','将覆盖这一份冒险进度。',[['保留进度',pauseMenu],['确认重新开始',restartAdventure]])]])}
+ function pauseMenu(){panel('行囊','休息一下','佩剑 '+state.blade+' 级　护甲 '+state.armor+' 级　铜铢 '+state.coins+'\n'+(saveFault?'浏览器无法写入存档。':'进度自动保存在当前浏览器。'),[['继续冒险',resume],[ipadTxt('画质（'+(state.quality==='fast'?'流畅':'精细')+'）','Graphics ('+(state.quality==='fast'?'Fast':'High')+')'),qualityPanel],['背包与装备',()=>field.pack()],['怪物图鉴',()=>field.bestiary()],...(trialActive?[['退出本次试炼',()=>{endTrial(false);resume();persist()}]]:[]),['战斗手册',()=>panel('剑谱','战斗手册',manual,[['返回',pauseMenu],['继续冒险',resume]] )],['iPad 触屏模式',ipadHintPanel],['地图',mapPanel],[audioOn?'关闭音效':'开启音效',()=>{audioOn=!audioOn;pauseMenu()}],['重新开始',()=>panel('存档','重新开始本地冒险？','将覆盖这一份冒险进度。',[['保留进度',pauseMenu],['确认重新开始',restartAdventure]])]])}
  function mapPanel(){
   const px=x=>200+x*.45,pz=z=>208+z*.61;const coast=[];
   for(let i=0;i<120;i++){const a=i*2*Math.PI/120,r=W.coast(a)*.996;coast.push(px(372*r*Math.cos(a)).toFixed(1)+','+pz(287*r*Math.sin(a)).toFixed(1))}
@@ -940,7 +979,9 @@ lookLayer.addEventListener('lostpointercapture',e=>{if(e.pointerId===lid){clearT
  };
  window.__fogbellTouchSync=sync;sync();setInterval(sync,250);
 }
-function begin(trial=false){if(mode!=='title')return;mode='play';$('cover').hidden=true;$('hud').hidden=false;document.body.style.cursor='none';
+function begin(trial=false){if(mode!=='title')return;
+  if(!trial&&!qualityAsked()){qualityNext=()=>begin(false);return qualityPanel()}
+  mode='play';$('cover').hidden=true;$('hud').hidden=false;document.body.style.cursor='none';
   try{audioCtx=new(window.AudioContext||window.webkitAudioContext)();audioCtx.resume().catch(()=>{})}catch{}
   cameraTick(1);hud();askPointer();if(trial){trialReturn={x:P.x,z:P.z,hp:P.hp,st:P.st,dir:P.dir,flasks:state.flasks,yaw:camYaw,pitch:camPitch};startTrial()}else note(previous?'已读取上次冒险':'向前找守钟人，或沿南路去演武场',3.3)
   if(touchDevice()){touchUI();if(!trial&&!ipadNoticeShown()){ipadNoticeMark();note(ipadTxt('触屏操作已开启：左摇杆走动，点屏幕挥刀；点钟/门/宝箱会直接交互，按住 1 秒再滑是拖刀，直接滑是转视角','Touch controls on — stick to move, tap to attack, hold 1s then drag to slash, drag to look'),4.8)}}}
