@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   var MAX = 5, STEP = 0.5;
+  var ONLY_RATING = '（只打分）';   // 只打分不写评论时用它当占位，保证发给后端的文字非空
   var GAME = window.GAME_ID || 'game';
   // 文案跟随 <html lang>：英文页只有英文，中文页只有中文
   function L(en, zh) { return (document.documentElement.lang || '').indexOf('zh') === 0 ? zh : en; }
@@ -233,7 +234,7 @@
       return '<div class="item"><div class="head"><div><span class="name">' + esc(r.name) + '</span>' +
         '<span class="rate">' + starStr(r.score) + '</span><span class="score">' + fmtScore(r.score) + ' / 5</span></div>' +
         '<span class="when">' + when(r.ts) + '</span></div>' +
-        '<p>' + esc(r.text || '') + '</p></div>';
+        (r.text && r.text !== ONLY_RATING ? '<p>' + esc(r.text) + '</p>' : '<p class="rateonly">' + L('rating only', '只打了分') + '</p>') + '</div>';
     }).join('');
   }
 
@@ -249,8 +250,7 @@
     var text = (textEl.value || '').trim();
     if (!name) { alert(L('Please write your name first.', '先写个名字。')); nameEl.focus(); return; }
     if (picked < 0) { alert(L('Please pick a score (0 – 5).', '先给个分（0 – 5）。')); return; }
-    if (!text) { alert(L('Please write a short comment.', '写一句评论吧。')); textEl.focus(); return; }
-    var entry = { name: name.slice(0, 24), score: picked, text: text.slice(0, 400), ts: Date.now(), game: GAME };
+    var entry = { name: name.slice(0, 24), score: picked, text: text ? text.slice(0, 400) : ONLY_RATING, ts: Date.now(), game: GAME };
     Store.push(entry);
     textEl.value = '';
     picked = -1;
