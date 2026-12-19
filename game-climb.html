@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Sliver · 一线天 — XSZ</title>
-<link rel="stylesheet" href="detail.css?v=3">
+<link rel="stylesheet" href="detail.css?v=4">
 <script>
 window.PAGE_TXT = {
   en: {
@@ -13,7 +13,7 @@ window.PAGE_TXT = {
     badge: 'NEW GAME',
     sub: '2.5D · CRACK CLIMBING · 30 ROUTES · ENDLESS — by Xiaoshan Zhong',
     about: 'A 2.5D crack-climbing game. You drag your hands and feet from hold to hold up a rock wall — every crack has its own width, and your grip strength (measured in millimetres) decides which ones you can actually hold. Chalk and stamina run out, the clock keeps going, and the only way up is to read the seam and commit.<br><br>Three rock environments and thirty hand-built routes, plus an endless maze wall that keeps generating above you. Clear a line and you earn XP and levelled grip strength; the tighter cracks open up as you level. Built in vanilla Canvas — no download, runs in any modern browser, and it works on iPad with touch.',
-    textPh: 'What did you like? Which route beat you?',
+    textPh: 'Optional — what did you like? Which route beat you?',
     footer: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>Built with Canvas. Runs in the browser.'
   },
   zh: {
@@ -22,12 +22,12 @@ window.PAGE_TXT = {
     badge: '新游戏',
     sub: '2.5D · 裂隙攀岩 · 30 条线路 · 无尽 — 作者 · 钟晓珊',
     about: '一个 2.5D 裂隙攀岩游戏。你的手和脚要一格一格拖进岩壁的缝里往上爬——每条缝宽度都不一样，你的指力（用毫米算）决定哪些缝你抓得住。粉和体力会用光，计时一直在走，唯一上去的办法就是读懂这条缝然后咬牙上。<br><br>三种岩壁环境、三十条手工线路，外加一面永远往上长、看不到头的无尽墙。清掉一条线就拿到经验、提升指力等级，越爬越窄的缝也能抓住。原生 Canvas 做的——不用下载，任何现代浏览器都能跑，iPad 触屏也能玩。',
-    textPh: '你最喜欢什么？哪条线把你干翻了？',
+    textPh: '选填 — 喜欢哪点？哪条线把你干掉了？',
     footer: '发现 bug 或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">在这里反馈 ▸</a><br>属于 <a href="./">小钟游戏</a> · 作者 钟晓珊<br>用 Canvas 做的。在浏览器里跑。'
   }
 };
 </script>
-<script src="detail-lang.js?v=1"></script>
+<script src="detail-lang.js?v=2"></script>
 </head>
 <body>
 <div class="wrap">
@@ -76,12 +76,12 @@ window.PAGE_TXT = {
         </div>
         <div>
           <label data-i18n="scoreL">HOW TO ADD YOUR SCORE</label>
-          <div class="hint" data-i18n="scoreHint">Pick stars above (0.5 – 5). Name + score are both required.</div>
+          <div class="hint" data-i18n="scoreHint">Pick stars above (0.5 – 5). Name + score are required; the comment is optional.</div>
         </div>
       </div>
       <div>
         <label for="rtext" data-i18n="textL">YOUR COMMENT</label>
-        <textarea id="rtext" maxlength="400" placeholder="What did you like? Which route beat you?" data-i18n-ph="textPh"></textarea>
+        <textarea id="rtext" maxlength="400" placeholder="Optional — what did you like? Which route beat you?" data-i18n-ph="textPh"></textarea>
       </div>
       <button class="send" type="submit" data-i18n="send">POST REVIEW</button>
       <div class="hint" data-i18n="formHint">Reviews are shared with everyone who visits this page.</div>
@@ -96,7 +96,7 @@ window.PAGE_TXT = {
   <footer data-i18n="footer">Found a bug? Report it.</footer>
 </div>
 <script>window.GAME_ID = 'climb';</script>
-<script src="reviews.js?v=9"></script>
+<script src="reviews.js?v=10"></script>
 <script>window.STATS_PAGE="climb";</script>
 <script src="stats.js"></script>
 </body>
