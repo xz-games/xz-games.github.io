@@ -12,8 +12,8 @@
       aboutH: 'About', rateH: 'Ratings &amp; Reviews', commentsH: 'Player comments',
       nameL: 'YOUR NAME', namePh: 'e.g. Leo',
       scoreL: 'HOW TO ADD YOUR SCORE',
-      scoreHint: 'Pick stars above (0.5 – 5). Name + score are both required.',
-      textL: 'YOUR COMMENT', send: 'POST REVIEW',
+      scoreHint: 'Pick stars above (0.5 – 5). Name + score are required; the comment is optional.',
+      textL: 'YOUR COMMENT (optional)', send: 'POST REVIEW',
       formHint: 'Reviews are shared with everyone who visits this page.'
     },
     zh: {
@@ -22,8 +22,8 @@
       aboutH: '简介', rateH: '评分 &amp; 评论', commentsH: '玩家评论',
       nameL: '你的名字', namePh: '例如：小明',
       scoreL: '怎么给分',
-      scoreHint: '点上面的星星（0.5 – 5 分）。名字和评分都要填。',
-      textL: '你的评论', send: '发布评论',
+      scoreHint: '点上面的星星（0.5 – 5 分）。名字和评分都要填，评论可以不写。',
+      textL: '你的评论（选填）', send: '发布评论',
       formHint: '评论会发给所有打开这一页的人。'
     }
   };
