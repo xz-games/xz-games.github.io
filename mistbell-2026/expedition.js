@@ -121,9 +121,7 @@ function createExpedition(ctx){
    rebind:()=>{binding=selectedSlot;panel('改键','按下一个新键','可用字母键、数字键、符号键或鼠标侧键。移动、战斗和菜单键已保留。',[['取消',()=>{binding=-1;pack('技能')}]])}
   };
   if(tab==='技能')actions.push(['清空此槽',pick.clear,bag.slots[selectedSlot]==null],['改此槽按键',pick.rebind]);
-  if(tab==='材料')lines.push('在铜帆港找岩叔出售，或留作锻造与料理。');
-  actions.push(['画质：'+(state.quality==='fast'?'流畅':'精细'),()=>{window.setQuality(state.quality==='fast'?'high':'fast');persist();pack(tab)}]);
-  actions.push(['回到游戏',resume]);
+  if(tab==='材料')lines.push('在铜帆港找岩叔出售，或留作锻造与料理。');  actions.push(['回到游戏',resume]);
   const filled=bag.slots.filter(Boolean).length,total=Object.keys(D.skills).length;
   const summary='铜铢 '+state.coins+'　｜　'+D.weapons[bag.weapon].name+'　｜　'+(shield()?D.shields[shield().id].name+' '+shield().left:'未持盾')+(tab==='技能'?'　｜　已装配 '+filled+' / '+total:'');
   // 技能页的五元素分页：火是唯一已醒的元素，其余四条只做骨架、置灰不可点
