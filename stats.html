@@ -38,6 +38,7 @@
   .drow span:last-child{width:54px;text-align:right;font-variant-numeric:tabular-nums}
   .note{margin-top:30px;padding:14px 16px;border-left:2px solid var(--line);color:var(--dim);font-size:13px}
   a{color:var(--acc)}
+  .status{color:var(--mut);font-size:13px;margin:0 0 10px}
 </style>
 </head>
 <body>
@@ -51,6 +52,8 @@
     <button class="tab" data-p="mistbell">Mistbell 页</button>
     <button class="tab" data-p="climb">一线天 页</button>
   </div>
+
+  <p class="status" id="status">读取中…（这个免费计数接口比较慢，要等几秒到十几秒）</p>
 
   <div class="cards">
     <div class="card"><b id="all">—</b><span>累计访问</span></div>
@@ -104,14 +107,14 @@
         var ctrl=window.AbortController?new AbortController():null;
         var timer=null, settled=false;
         function finish(v){ if(settled)return; settled=true; if(timer)clearTimeout(timer); resolve(v); }
-        if(ctrl){ timer=setTimeout(function(){ try{ctrl.abort();}catch(e){} }, 8000); }
+        if(ctrl){ timer=setTimeout(function(){ try{ctrl.abort();}catch(e){} }, 15000); }
         fetch(API+'/get/'+NS+'/'+key, {mode:'cors', signal:ctrl?ctrl.signal:undefined})
           .then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.json(); })
           .then(function(j){ finish((j&&j.value)||0); })
           ['catch'](function(){
             if(timer)clearTimeout(timer);
             tries++;
-            if(tries<=2){ setTimeout(once, 500*tries); } else { finish(null); }
+            if(tries<=1){ setTimeout(once, 600*tries); } else { finish(null); }
           });
       }
       once();
@@ -190,6 +193,8 @@
           fetchKey(item.k).then(function(v){
             if(my!==loadSeq) return;
             inflight--; doneCount++;
+            var st=document.getElementById('status');
+            if(st){ st.textContent='读取中 '+doneCount+'/'+total+'…'; if(doneCount>=total){ st.textContent=''; st.style.display='none'; } }
             if(v!==null){ vals[item.i]=v; cachePut(item.k, v); }
             try{ render(); }catch(e){}
             pump();
