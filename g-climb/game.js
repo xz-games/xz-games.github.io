@@ -1810,74 +1810,106 @@
   }
 
   const mossTiles=new Map();
-  /* 苔藓：不再是一块圆绿饼，而是「石头上一片被水浸过的苔」——
-     1) 边界按角度缓慢起伏，没有正圆轮廓；
-     2) 密度是多尺度斑块叠出来的，深一片浅一片，还带细颗粒；
-     3) 颜色压在暗绿/墨绿上，只比岩石深一档，边缘用一层极淡的晕化开；
-     所以不眯眼盯着看不出哪块是苔藓，但只要留意就不会踩上去。 */
-  function mossDensity(seed){
+  /* 苔藓：石头上一小团真正的苔 ——
+     不是贴一块绿，而是「一层略暗的底色 + 几十团毛茸茸的小绒簇 + 边缘散落的碎点」，
+     所以远看只是墙上一块发绿的地方，凑近才看清是一簇一簇的苔；颜色比岩石深一档、偏橄榄绿。 */
+  function mossShape(seed){
     const key=Math.floor(seed*21)%12;
     if(mossTiles.has('f'+key))return mossTiles.get('f'+key);
     const N=192, f=new Float32Array(N*N);
-    const ph1=key*1.37, ph2=key*2.11, ph3=key*0.63, ph4=key*3.07;
+    const ph1=key*1.37, ph2=key*2.11, ph3=key*0.63, CORE=0.62;
     for(let y=0;y<N;y++){
       for(let x=0;x<N;x++){
         const dx=x-96, dy=y-96, d=Math.sqrt(dx*dx+dy*dy)/76;
-        if(d>1.3) continue;
+        if(d>1.4) continue;
         const th=Math.atan2(dy,dx);
-        const wob=1+0.15*Math.sin(th*3+ph1)+0.10*Math.sin(th*5-ph2)+0.06*Math.sin(th*8+ph3);
+        const wob=1+0.15*Math.sin(th*3+ph1)+0.10*Math.sin(th*5-ph2)+0.06*Math.sin(th*9+ph3);
         const rr=d/wob; if(rr>=1) continue;
-        let n=0.5
-          +0.22*Math.sin(x*0.055+ph1)*Math.cos(y*0.049-ph2)
-          +0.15*Math.sin((x+y)*0.115+ph3)
-          +0.10*Math.sin((x*0.9-y*0.7)*0.19+ph4)
-          +0.08*Math.sin((x*0.7+y)*0.52+ph1*3);
-        n=n<0?0:(n>1?1:n);
-        const edge = rr<0.62 ? 1 : Math.pow(1-(rr-0.62)/0.38, 1.6);
-        f[y*N+x]=edge*(0.30+0.70*n);
+        f[y*N+x]= rr<CORE ? 1 : Math.pow(1-(rr-CORE)/(1-CORE), 1.7);
       }
     }
-    mossTiles.set('f'+key,f);return f;
+    mossTiles.set('f'+key,{f:f,n:N,core:CORE});return mossTiles.get('f'+key);
   }
   function lichen(seed){
     const key=Math.floor(seed*21)%12;
     if(mossTiles.has(key))return mossTiles.get(key);
-    const N=192, c=document.createElement('canvas');c.width=c.height=N;
-    const p=c.getContext('2d'), img=p.createImageData(N,N), data=img.data;
-    const f=mossDensity(seed), ph=key*0.7;
-    const base=[56,72,48];
+    const sh=mossShape(seed), f=sh.f, N=sh.n, CORE=sh.core, key2=key;
+    const c=document.createElement('canvas');c.width=c.height=N;
+    const p=c.getContext('2d');
+    const rnd=mulberry32(key2+913);
+    const hh=(x,y)=>{const s=Math.sin(x*127.1+y*311.7+key2*7.3)*43758.5453;return s-Math.floor(s);};
+    const lo=[46,62,34], hi=[104,128,64];
+    const pal=['62,82,42','80,102,52','102,126,62','122,148,76'];
+    /* 1) 底色：一层不透明的苔色，带低频明暗和细颗粒 */
+    const img=p.createImageData(N,N), data=img.data;
     for(let y=0;y<N;y++){
       for(let x=0;x<N;x++){
-        const v=f[y*N+x]; if(v<=0) continue;
-        const tint=0.86+0.30*(0.5+0.5*Math.sin(x*0.037+y*0.026+ph));
-        const grain=0.88+0.24*(0.5+0.5*Math.sin(x*0.83+y*0.61+ph*2));
-        const a=Math.min(0.96, 0.80*Math.pow(v,1.15)*tint*grain);
-        if(a<=0.012) continue;
-        const i4=(y*N+x)*4;
-        data[i4]  =Math.min(255,base[0]*tint*grain);
-        data[i4+1]=Math.min(255,base[1]*tint*grain);
-        data[i4+2]=Math.min(255,base[2]*tint*grain);
-        data[i4+3]=Math.round(a*255);
+        const i=y*N+x, e=f[i];
+        if(e<=0.02) continue;
+        const n1=0.55*Math.sin(x*0.06+key2)+0.45*Math.cos(y*0.052+key2*1.7);
+        const grain=hh(x,y);
+        let tv=0.5+0.22*n1+0.2*(grain-0.5)*2;
+        tv=tv<0?0:(tv>1?1:tv);
+        data[i*4]  =lo[0]+(hi[0]-lo[0])*tv;
+        data[i*4+1]=lo[1]+(hi[1]-lo[1])*tv;
+        data[i*4+2]=lo[2]+(hi[2]-lo[2])*tv;
+        data[i*4+3]=Math.round(Math.min(0.92, 0.82*e*(0.8+0.4*grain))*255);
       }
     }
     p.putImageData(img,0,0);
+    p.globalCompositeOperation='source-atop';
+    /* 2) 内部团块：让表面起伏成一小坨一小坨 */
+    for(let s=0;s<34;s++){
+      const a=rnd()*6.283, dd=Math.sqrt(rnd())*CORE*74;
+      const x=96+Math.cos(a)*dd, y=96+Math.sin(a)*dd;
+      if(f[(y|0)*N+(x|0)]<0.25) continue;
+      const r=6+rnd()*10, col=pal[(rnd()*pal.length)|0], al=0.10+rnd()*0.22;
+      const g=p.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,'rgba('+col+','+al.toFixed(3)+')');
+      g.addColorStop(1,'rgba('+col+',0)');
+      p.fillStyle=g;p.beginPath();p.arc(x,y,r,0,6.283);p.fill();
+    }
+    /* 3) 绒簇颗粒 */
+    for(let s=0;s<380;s++){
+      const a=rnd()*6.283, dd=Math.sqrt(rnd())*74;
+      const x=96+Math.cos(a)*dd, y=96+Math.sin(a)*dd;
+      if(f[(y|0)*N+(x|0)]<0.18) continue;
+      const r=1.6+rnd()*1.9, col=pal[(rnd()*pal.length)|0];
+      p.fillStyle='rgba('+col+','+(0.16+rnd()*0.24).toFixed(3)+')';
+      p.beginPath();p.arc(x,y,r,0,6.283);p.fill();
+    }
+    /* 4) 碎边：轮廓内侧边缘散落的小点，边界才毛毛的 */
+    for(let s=0;s<200;s++){
+      const a=rnd()*6.283, dd=(CORE+rnd()*0.30)*74;
+      const x=96+Math.cos(a)*dd, y=96+Math.sin(a)*dd;
+      const xi=x|0, yi=y|0;
+      if(xi<1||yi<1||xi>N-2||yi>N-2) continue;
+      if(f[yi*N+xi]<=0.02) continue;
+      const r=1.4+rnd()*1.7, col=pal[(rnd()*pal.length)|0];
+      p.fillStyle='rgba('+col+','+(0.18+rnd()*0.30).toFixed(3)+')';
+      p.beginPath();p.arc(x,y,r,0,6.283);p.fill();
+    }
+    /* 5) 几处暗坑，避免看成一整块平色 */
+    for(let s=0;s<60;s++){
+      const a=rnd()*6.283, dd=Math.sqrt(rnd())*CORE*70;
+      const x=96+Math.cos(a)*dd, y=96+Math.sin(a)*dd;
+      if(f[(y|0)*N+(x|0)]<0.6) continue;
+      p.fillStyle='rgba(30,42,22,'+(0.08+rnd()*0.14).toFixed(3)+')';
+      p.beginPath();p.arc(x,y,1.8+rnd()*4,0,6.283);p.fill();
+    }
+    p.globalCompositeOperation='source-over';
     mossTiles.set(key,c);return c;
   }
   function drawMoss(w) {
     if(!w.moss||!w.moss.length) return;
     for(let i=0;i<w.moss.length;i++){
-      const m=w.moss[i], p=proj(m.x,m.y,0), r=m.r*p.k, hr=r*1.16;
-      if(p.x<-hr||p.x>W+hr||p.y<-hr||p.y>H+hr)continue;
+      const m=w.moss[i], p=proj(m.x,m.y,0), r=m.r*p.k;
+      if(p.x<-r||p.x>W+r||p.y<-r||p.y>H+r)continue;
       const sd=m.seed*0.618, rot=Math.sin(sd*2.3)*0.55;
       const sx=1+Math.sin(sd)*0.14, sy=1-Math.cos(sd*1.3)*0.12;
-      const sp=lichen(m.seed);
       ctx.save();
       ctx.translate(p.x,p.y);ctx.rotate(rot);ctx.scale(sx,sy);
-      /* 先铺一层极淡的晕，把边界化开 */
-      ctx.globalAlpha=0.09;
-      ctx.drawImage(sp,-hr,-hr,2*hr,2*hr);
-      ctx.globalAlpha=1;
-      ctx.drawImage(sp,-r,-r,2*r,2*r);
+      ctx.drawImage(lichen(m.seed),-r,-r,2*r,2*r);
       ctx.restore();
     }
   }
