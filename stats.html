@@ -85,6 +85,13 @@
   var MID=[5,35,120,240,450,2100,7200,14400];
   function pad(n){return n<10?'0'+n:''+n;}
   function ymd(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());}
+  function fmtDur(sec){
+    if(!sec) return '—';
+    if(sec<60) return Math.round(sec)+' 秒';
+    if(sec<3600){ var m=Math.floor(sec/60), s=Math.round(sec%60); return m+' 分'+(s?s+' 秒':''); }
+    var h=Math.floor(sec/3600), m2=Math.floor((sec%3600)/60);
+    return h+' 小时'+(m2?m2+' 分':'');
+  }
   var CACHE_KEY='stats-cache-v1';
   var CACHE=(function(){ try{ return JSON.parse(localStorage.getItem(CACHE_KEY))||{}; }catch(e){ return {}; } })();
   function cachePut(k,v){ CACHE[k]=v; try{ localStorage.setItem(CACHE_KEY, JSON.stringify(CACHE)); }catch(e){} }
@@ -165,7 +172,7 @@
 
     // 先用上次缓存立即铺满，不让用户盯着「—」
     keys.forEach(function(k,i){ if(CACHE[k]!==undefined) vals[i]=CACHE[k]; });
-    render();
+    try{ render(); }catch(e){}
 
     var queue=keys.map(function(k,i){ return {k:k,i:i}; });
     var inflight=0, lastStart=0, doneCount=0, total=queue.length;
@@ -180,7 +187,7 @@
             if(my!==loadSeq) return;
             inflight--; doneCount++;
             if(v!==null){ vals[item.i]=v; cachePut(item.k, v); }
-            render();
+            try{ render(); }catch(e){}
             pump();
           });
         })(item);
