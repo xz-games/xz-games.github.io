@@ -174,7 +174,11 @@
     keys.forEach(function(k,i){ if(CACHE[k]!==undefined) vals[i]=CACHE[k]; });
     try{ render(); }catch(e){}
 
-    var queue=keys.map(function(k,i){ return {k:k,i:i}; });
+    // 先取最关键的 5 个（总访问、今天、昨天、触摸、去重设备），图表数据随后补
+    var prio=[0,1,2,3,iUdev], order=[];
+    prio.forEach(function(i){ order.push(i); });
+    for(var q=0;q<keys.length;q++){ if(order.indexOf(q)<0) order.push(q); }
+    var queue=order.map(function(i){ return {k:keys[i], i:i}; });
     var inflight=0, lastStart=0, doneCount=0, total=queue.length;
     function pump(){
       if(my!==loadSeq) return;
