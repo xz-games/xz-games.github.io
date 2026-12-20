@@ -39,6 +39,7 @@
   .note{margin-top:30px;padding:14px 16px;border-left:2px solid var(--line);color:var(--dim);font-size:13px}
   a{color:var(--acc)}
   .status{color:var(--mut);font-size:13px;margin:0 0 10px}
+  .ph{color:var(--mut);font-size:13px;padding:16px 6px}
   .more{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer}
   .more:hover{border-color:var(--acc);color:var(--acc)}
 </style>
@@ -160,21 +161,22 @@
       setTxt('durN', anyDur?durN:'—');
 
       var dmax=Math.max(1,Math.max.apply(null,durRaw.concat([1])));
-      document.getElementById('durs').innerHTML=DUR.map(function(lab,i){
+      document.getElementById('durs').innerHTML=(anyDur?DUR.map(function(lab,i){
         var n=durRaw[i]||0, w=Math.round(n/dmax*100);
         return '<div class="drow"><span>'+lab+'</span><span class="bar"><i style="width:'+w+'%"></i></span><span>'+n+' 次</span></div>';
-      }).join('');
+      }).join(''):'<div class="ph">点「'+"载入趋势 / 时长图表"+'」后显示</div>');
 
-      var dayVals=[]; for(var j=0;j<7;j++){ var dv=vals[4+j]; dayVals.push(dv===null?0:dv); }
+      var dayVals=[], anyDay=false; for(var j=0;j<7;j++){ var dv=vals[4+j]; if(dv!==null) anyDay=true; dayVals.push(dv===null?0:dv); }
       var max=Math.max(1,Math.max.apply(null,dayVals.concat([t2||0])));
-      document.getElementById('bars').innerHTML=days.map(function(d,i){
+      document.getElementById('bars').innerHTML=anyDay?days.map(function(d,i){
         var n=dayVals[i]||0, h=Math.max(2,Math.round(n/max*88));
         return '<div class="b"><em>'+n+'</em><i style="height:'+h+'px"></i><em>'+d.label+'</em></div>';
-      }).join('');
+      }).join(''):'<div class="ph">点「'+"载入趋势 / 时长图表"+'」后显示</div>';
 
-      document.getElementById('hours').innerHTML=hours.map(function(h,i){
+      var anyHour=false; for(var k2=0;k2<4;k2++){ if(vals[11+k2]!==null) anyHour=true; }
+      document.getElementById('hours').innerHTML=anyHour?hours.map(function(h,i){
         var hv=vals[11+i]; return '<div class="h"><b>'+(hv===null?'—':hv)+'</b><span>'+h+' 点</span></div>';
-      }).join('');
+      }).join(''):'<div class="ph">点「'+"载入趋势 / 时长图表"+'」后显示</div>';
     }
 
     // 先用上次缓存立即铺满，不让用户盯着「—」
