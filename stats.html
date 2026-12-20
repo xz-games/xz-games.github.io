@@ -39,6 +39,8 @@
   .note{margin-top:30px;padding:14px 16px;border-left:2px solid var(--line);color:var(--dim);font-size:13px}
   a{color:var(--acc)}
   .status{color:var(--mut);font-size:13px;margin:0 0 10px}
+  .more{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer}
+  .more:hover{border-color:var(--acc);color:var(--acc)}
 </style>
 </head>
 <body>
@@ -65,6 +67,8 @@
     <div class="card"><b id="durPeople">—</b><span>有停留记录的人次</span></div>
     <div class="card"><b id="touchPct">—</b><span>触屏设备占比</span></div>
   </div>
+
+  <p><button class="more" id="more" style="display:none">载入趋势 / 时长图表</button></p>
 
   <h2>最近 7 天</h2>
   <div class="bars" id="bars"></div>
@@ -181,8 +185,22 @@
     var prio=[0,1,2,3,iUdev], order=[];
     prio.forEach(function(i){ order.push(i); });
     for(var q=0;q<keys.length;q++){ if(order.indexOf(q)<0) order.push(q); }
-    var queue=order.map(function(i){ return {k:keys[i], i:i}; });
-    var inflight=0, lastStart=0, doneCount=0, total=queue.length;
+    var first=order.slice(0,5), rest=order.slice(5);
+    var queue=first.map(function(i){ return {k:keys[i], i:i}; });
+    var restQ=rest.map(function(i){ return {k:keys[i], i:i}; });
+    var inflight=0, lastStart=0, doneCount=0, total=keys.length, restStarted=false;
+    var moreBtn=document.getElementById('more');
+    function showMore(){
+      if(!moreBtn||!restQ.length) return;
+      moreBtn.style.display='';
+      moreBtn.onclick=function(){
+        restStarted=true; moreBtn.style.display='none';
+        queue=queue.concat(restQ); restQ=[];
+        var st=document.getElementById('status');
+        if(st){ st.style.display=''; st.textContent='读取中 '+doneCount+'/'+total+'…'; }
+        pump();
+      };
+    }
     function pump(){
       if(my!==loadSeq) return;
       while(queue.length && inflight<2){
@@ -194,7 +212,11 @@
             if(my!==loadSeq) return;
             inflight--; doneCount++;
             var st=document.getElementById('status');
-            if(st){ st.textContent='读取中 '+doneCount+'/'+total+'…'; if(doneCount>=total){ st.textContent=''; st.style.display='none'; } }
+            if(st){
+              if(!restStarted && doneCount>=first.length && restQ.length){ st.textContent='上面的数字已经是最新；趋势和时长图表要多等一会儿，点下面的按钮再取。'; showMore(); }
+              else { st.textContent='读取中 '+doneCount+'/'+total+'…'; }
+              if(doneCount>=total && !restQ.length){ st.textContent=''; st.style.display='none'; }
+            }
             if(v!==null){ vals[item.i]=v; cachePut(item.k, v); }
             try{ render(); }catch(e){}
             pump();
