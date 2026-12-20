@@ -9,6 +9,7 @@
     var p = location.pathname;
     if (/knightfall/i.test(p)) return 'knightfall';
     if (/mistbell/i.test(p)) return 'mistbell';
+    if (/climb|sliver/i.test(p)) return 'climb';
     return 'home';
   })();
 
