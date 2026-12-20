@@ -85,11 +85,17 @@
   var MID=[5,35,120,240,450,2100,7200,14400];
   function pad(n){return n<10?'0'+n:''+n;}
   function ymd(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());}
-  function get(key){
+  function get(key, tries){
+    tries = tries || 0;
+    function retry(wait){
+      return new Promise(function(res){ setTimeout(res, wait); }).then(function(){ return get(key, tries + 1); });
+    }
     return fetch(API+'/get/'+NS+'/'+key,{mode:'cors'})
-      .then(function(r){ return r.ok?r.json():{value:0}; })
-      .then(function(j){ return (j&&j.value)||0; })
-      ['catch'](function(){ return 0; });
+      .then(function(r){
+        if(!r.ok){ return tries<3 ? retry(700 + tries*900) : 0; }
+        return r.json().then(function(j){ return (j&&j.value)||0; });
+      })
+      ['catch'](function(){ return tries<3 ? retry(700 + tries*900) : 0; });
   }
   function fmtDur(sec){
     if(!sec) return '—';
@@ -123,7 +129,7 @@
         if(i>=list.length){ done(out); return; }
         get(list[i]).then(function(v){
           if(my!==loadSeq)return;
-          out.push(v); i++; setTimeout(next, 60);
+          out.push(v); i++; setTimeout(next, 130);
         });
       })();
     }
