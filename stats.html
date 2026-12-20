@@ -85,26 +85,33 @@
   var MID=[5,35,120,240,450,2100,7200,14400];
   function pad(n){return n<10?'0'+n:''+n;}
   function ymd(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());}
-  function get(key, tries){
-    tries = tries || 0;
-    function retry(wait){
-      return new Promise(function(res){ setTimeout(res, wait); }).then(function(){ return get(key, tries + 1); });
-    }
-    return fetch(API+'/get/'+NS+'/'+key,{mode:'cors'})
-      .then(function(r){
-        if(!r.ok){ return tries<3 ? retry(700 + tries*900) : 0; }
-        return r.json().then(function(j){ return (j&&j.value)||0; });
-      })
-      ['catch'](function(){ return tries<3 ? retry(700 + tries*900) : 0; });
-  }
-  function fmtDur(sec){
-    if(!sec) return '—';
-    if(sec<60) return Math.round(sec)+' 秒';
-    if(sec<3600){ var m=Math.floor(sec/60), s=Math.round(sec%60); return m+' 分'+(s?s+' 秒':''); }
-    var h=Math.floor(sec/3600), m2=Math.floor((sec%3600)/60);
-    return h+' 小时'+(m2?m2+' 分':'');
+  var CACHE_KEY='stats-cache-v1';
+  var CACHE=(function(){ try{ return JSON.parse(localStorage.getItem(CACHE_KEY))||{}; }catch(e){ return {}; } })();
+  function cachePut(k,v){ CACHE[k]=v; try{ localStorage.setItem(CACHE_KEY, JSON.stringify(CACHE)); }catch(e){} }
+
+  // 单个 key：8 秒超时 + 最多 2 次重试；彻底失败返回 null（界面保留缓存值，不显示假的 0）
+  function fetchKey(key){
+    return new Promise(function(resolve){
+      var tries=0;
+      function once(){
+        var ctrl=window.AbortController?new AbortController():null;
+        var timer=null, settled=false;
+        function finish(v){ if(settled)return; settled=true; if(timer)clearTimeout(timer); resolve(v); }
+        if(ctrl){ timer=setTimeout(function(){ try{ctrl.abort();}catch(e){} }, 8000); }
+        fetch(API+'/get/'+NS+'/'+key, {mode:'cors', signal:ctrl?ctrl.signal:undefined})
+          .then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.json(); })
+          .then(function(j){ finish((j&&j.value)||0); })
+          ['catch'](function(){
+            if(timer)clearTimeout(timer);
+            tries++;
+            if(tries<=2){ setTimeout(once, 500*tries); } else { finish(null); }
+          });
+      }
+      once();
+    });
   }
 
+  // 限速：最多 2 个并发，且两次发起间隔 >= 350ms（接口约 30 请求/10 秒）
   var loadSeq=0;
   function load(){
     var my=++loadSeq;
@@ -118,55 +125,68 @@
     days.forEach(function(d){ keys.push(d.k); });
     hours.forEach(function(h,i){ keys.push(page+'-d'+today+'-h'+i); });
     var iDurStart=keys.length;
-    for(var b=0;b<8;b++){ keys.push(page+'-dur'+b); }
+    for(var b2=0;b2<8;b2++){ keys.push(page+'-dur'+b2); }
     keys.push(page+'-udev'); var iUdev=keys.length-1;
 
-    // 逐条串行取，避免 20+ 个并发撞上接口「30 请求 / 10 秒」限制（撞了会返回 0，看着像没人来过）
-    function runSeq(list, done){
-      var out=[], i=0;
-      (function next(){
-        if(my!==loadSeq)return;
-        if(i>=list.length){ done(out); return; }
-        get(list[i]).then(function(v){
-          if(my!==loadSeq)return;
-          out.push(v); i++; setTimeout(next, 130);
-        });
-      })();
-    }
+    var vals=new Array(keys.length); for(var z=0;z<keys.length;z++){ vals[z]=null; }
 
-    runSeq(keys, function(v){
-      var all=v[0], t=v[1], yd=v[2], touch=v[3];
-      var dayVals=v.slice(4,11), hourVals=v.slice(11,15), durVals=v.slice(iDurStart,iDurStart+8), udev=v[iUdev];
+    function render(){
+      function num(i){ return vals[i]===null?null:vals[i]; }
+      var all=num(0), t2=num(1), yd=num(2), touch=num(3), udev=num(iUdev);
+      var setTxt=function(id,v,fallback){ var el=document.getElementById(id); if(el) el.textContent=(v===null||v===undefined)?(fallback||'—'):v; };
+      setTxt('all', all); setTxt('udev', udev); setTxt('today', t2); setTxt('yday', yd);
+      setTxt('touchPct', (all&&touch!==null)?Math.round(touch/all*100)+'%':'—');
 
-      document.getElementById('all').textContent=all||0;
-      document.getElementById('udev').textContent=udev||0;
-      document.getElementById('today').textContent=t||0;
-      document.getElementById('yday').textContent=yd||0;
-      document.getElementById('touchPct').textContent=all?Math.round(touch/all*100)+'%':'—';
+      var durRaw=[], durN=0, durSum=0, anyDur=false;
+      for(var i=0;i<8;i++){ var v=vals[iDurStart+i]; durRaw.push(v===null?0:v); if(v!==null) anyDur=true; }
+      if(anyDur){ durRaw.forEach(function(n,i){ durN+=n; durSum+=MID[i]*n; }); }
+      setTxt('avg', durN?fmtDur(durSum/durN):'—');
+      setTxt('durTotal', durN?fmtDur(durSum):'—');
+      setTxt('durPeople', anyDur?durN:'—');
+      setTxt('durN', anyDur?durN:'—');
 
-      var durN=durVals.reduce(function(a,b){return a+b;},0);
-      var durSum=durVals.reduce(function(a,n,i){return a+MID[i]*n;},0);
-      document.getElementById('avg').textContent=durN?fmtDur(durSum/durN):'—';
-      document.getElementById('durTotal').textContent=durN?fmtDur(durSum):'—';
-      document.getElementById('durPeople').textContent=durN;
-      document.getElementById('durN').textContent=durN;
-
-      var dmax=Math.max(1,Math.max.apply(null,durVals));
+      var dmax=Math.max(1,Math.max.apply(null,durRaw.concat([1])));
       document.getElementById('durs').innerHTML=DUR.map(function(lab,i){
-        var n=durVals[i]||0, w=Math.round(n/dmax*100);
+        var n=durRaw[i]||0, w=Math.round(n/dmax*100);
         return '<div class="drow"><span>'+lab+'</span><span class="bar"><i style="width:'+w+'%"></i></span><span>'+n+' 次</span></div>';
       }).join('');
 
-      var max=Math.max(1,Math.max.apply(null,dayVals.concat([t||0])));
+      var dayVals=[]; for(var j=0;j<7;j++){ var dv=vals[4+j]; dayVals.push(dv===null?0:dv); }
+      var max=Math.max(1,Math.max.apply(null,dayVals.concat([t2||0])));
       document.getElementById('bars').innerHTML=days.map(function(d,i){
         var n=dayVals[i]||0, h=Math.max(2,Math.round(n/max*88));
         return '<div class="b"><em>'+n+'</em><i style="height:'+h+'px"></i><em>'+d.label+'</em></div>';
       }).join('');
 
       document.getElementById('hours').innerHTML=hours.map(function(h,i){
-        return '<div class="h"><b>'+(hourVals[i]||0)+'</b><span>'+h+' 点</span></div>';
+        var hv=vals[11+i]; return '<div class="h"><b>'+(hv===null?'—':hv)+'</b><span>'+h+' 点</span></div>';
       }).join('');
-    });
+    }
+
+    // 先用上次缓存立即铺满，不让用户盯着「—」
+    keys.forEach(function(k,i){ if(CACHE[k]!==undefined) vals[i]=CACHE[k]; });
+    render();
+
+    var queue=keys.map(function(k,i){ return {k:k,i:i}; });
+    var inflight=0, lastStart=0, doneCount=0, total=queue.length;
+    function pump(){
+      if(my!==loadSeq) return;
+      while(queue.length && inflight<2){
+        var wait=Math.max(0, 350-(Date.now()-lastStart));
+        if(wait>0){ setTimeout(pump, wait); return; }
+        var item=queue.shift(); inflight++; lastStart=Date.now();
+        (function(item){
+          fetchKey(item.k).then(function(v){
+            if(my!==loadSeq) return;
+            inflight--; doneCount++;
+            if(v!==null){ vals[item.i]=v; cachePut(item.k, v); }
+            render();
+            pump();
+          });
+        })(item);
+      }
+    }
+    pump();
   }
 
   document.querySelectorAll('.tab').forEach(function(b){
