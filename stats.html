@@ -49,10 +49,12 @@
     <button class="tab on" data-p="home">首页</button>
     <button class="tab" data-p="knightfall">Knightfall 页</button>
     <button class="tab" data-p="mistbell">Mistbell 页</button>
+    <button class="tab" data-p="climb">一线天 页</button>
   </div>
 
   <div class="cards">
     <div class="card"><b id="all">—</b><span>累计访问</span></div>
+    <div class="card"><b id="udev">—</b><span>去重设备数</span></div>
     <div class="card"><b id="today">—</b><span>今天</span></div>
     <div class="card"><b id="yday">—</b><span>昨天</span></div>
     <div class="card"><b id="avg">—</b><span>平均停留时长</span></div>
@@ -109,6 +111,7 @@
     hours.forEach(function(h,i){ keys.push(page+'-d'+today+'-h'+i); });
     var iDurStart=keys.length;
     for(var b=0;b<8;b++){ keys.push(page+'-dur'+b); }
+    keys.push(page+'-udev'); var iUdev=keys.length-1;
 
     // 逐条串行取，避免 20+ 个并发撞上接口「30 请求 / 10 秒」限制（撞了会返回 0，看着像没人来过）
     function runSeq(list, done){
@@ -121,9 +124,10 @@
 
     runSeq(keys, function(v){
       var all=v[0], t=v[1], yd=v[2], touch=v[3];
-      var dayVals=v.slice(4,11), hourVals=v.slice(11,15), durVals=v.slice(iDurStart,iDurStart+8);
+      var dayVals=v.slice(4,11), hourVals=v.slice(11,15), durVals=v.slice(iDurStart,iDurStart+8), udev=v[iUdev];
 
       document.getElementById('all').textContent=all||0;
+      document.getElementById('udev').textContent=udev||0;
       document.getElementById('today').textContent=t||0;
       document.getElementById('yday').textContent=yd||0;
       document.getElementById('touchPct').textContent=all?Math.round(touch/all*100)+'%':'—';
