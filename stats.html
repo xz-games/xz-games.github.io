@@ -99,7 +99,9 @@
     return h+' 小时'+(m2?m2+' 分':'');
   }
 
+  var loadSeq=0;
   function load(){
+    var my=++loadSeq;
     var now=new Date(), today=ymd(now);
     var y=new Date(now.getTime()-86400000), yday=ymd(y);
     var days=[];
@@ -117,8 +119,12 @@
     function runSeq(list, done){
       var out=[], i=0;
       (function next(){
+        if(my!==loadSeq)return;
         if(i>=list.length){ done(out); return; }
-        get(list[i]).then(function(v){ out.push(v); i++; setTimeout(next, 60); });
+        get(list[i]).then(function(v){
+          if(my!==loadSeq)return;
+          out.push(v); i++; setTimeout(next, 60);
+        });
       })();
     }
 
