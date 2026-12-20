@@ -114,7 +114,7 @@
         function finish(v){ if(settled)return; settled=true; if(timer)clearTimeout(timer); resolve(v); }
         if(ctrl){ timer=setTimeout(function(){ try{ctrl.abort();}catch(e){} }, 15000); }
         fetch(API+'/get/'+NS+'/'+key, {mode:'cors', signal:ctrl?ctrl.signal:undefined})
-          .then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.json(); })
+          .then(function(r){ if(r.status===404) return {value:0}; if(!r.ok) throw new Error('http '+r.status); return r.json(); })
           .then(function(j){ finish((j&&j.value)||0); })
           ['catch'](function(){
             if(timer)clearTimeout(timer);
