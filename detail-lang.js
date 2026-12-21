@@ -1,6 +1,6 @@
 /* detail-lang.js —— 详情页中英切换
    规则：英文模式只有英文，中文模式只有中文。
-   语言跟首页共用同一个 localStorage 键 'xzLang'，所以首页选中文 → 进详情页也是中文。
+   语言跟首页共用同一个 localStorage 键 'xzLang2'，所以首页选中文 → 进详情页也是中文。
    页内文案：元素加 data-i18n="key"（innerHTML）/ data-i18n-ph="key"（placeholder），
    页面自己用 window.PAGE_TXT = {en:{...}, zh:{...}} 提供本页专属文案，通用按钮文案在这里。 */
 (function () {
@@ -28,8 +28,8 @@
     }
   };
   var PAGE = window.PAGE_TXT || {};
-  var lang = 'en';
-  try { if (localStorage.getItem('xzLang') === 'zh') lang = 'zh'; } catch (e) { }
+  var lang = 'zh';
+  try { if (localStorage.getItem('xzLang2') === 'en') lang = 'en'; } catch (e) { }
   function put(k) {
     var p = PAGE[lang] || {}, c = COMMON[lang];
     return p[k] != null ? p[k] : c[k];
@@ -56,7 +56,7 @@
       b.id = 'langBtn'; b.type = 'button'; b.className = 'langbtn';
       b.addEventListener('click', function () {
         lang = lang === 'en' ? 'zh' : 'en';
-        try { localStorage.setItem('xzLang', lang); } catch (e) { }
+        try { localStorage.setItem('xzLang2', lang); } catch (e) { }
         location.reload();
       });
       top.appendChild(b);
