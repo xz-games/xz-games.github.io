@@ -181,14 +181,14 @@ cvs.addEventListener('wheel', e => {
 }, { passive: false });
 
 // ── 设置（存 localStorage）──────────────────────────────────────
-const settings = { aimLine: true, shakeLv: 'std', panelBg: true, assist: true, duo: false, fx: 'max', hud: 'top', lang: 'zh', diff: 'std', ctrl: 'auto' };
+const settings = { aimLine: true, shakeLv: 'std', panelBg: true, assist: true, duo: false, fx: 'max', hud: 'top', lang: 'en', diff: 'std', ctrl: 'auto' };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('knight2d.settings') || '{}'));
 } catch (e) { }
 if (settings.fx !== 'max' && settings.fx !== 'std' && settings.fx !== 'lite') settings.fx = 'max';
 if (settings.shakeLv !== 'strong' && settings.shakeLv !== 'std' && settings.shakeLv !== 'lite' && settings.shakeLv !== 'off') settings.shakeLv = 'std';
 if (!['top', 'topR', 'bot', 'botR'].includes(settings.hud)) settings.hud = 'top';
-if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'zh';   // 默认中文，玩家切英文后会被 localStorage 记住
+if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'en';   // 默认英文；玩家切成中文后会被 localStorage 记住
 // 站点语言优先：首页右上角那个开关切过语言的话，游戏开局就按那个语言来
 try { const xzL = localStorage.getItem('xzLang2'); if (xzL === 'en' || xzL === 'zh') settings.lang = xzL; } catch (e) { }
 if (!['easy', 'std', 'hard'].includes(settings.diff)) settings.diff = 'std';
