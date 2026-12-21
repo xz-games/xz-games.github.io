@@ -179,7 +179,7 @@ window.CLIMB_DATA = (function () {
       xpGain: '经验', levelUp: '升级！', maxGrip: '现在能抓', newBest: '新纪录',
       tutorial: '第一次爬？记住四件事',
       t1: '按住一只手或脚，往岩缝上拖，松手就是抓住。', t2: '先踩高，再伸手。脚下有支撑时，蹬腿能让你够得更高。',
-      t3: '两只脚都站住、手也抓住，停一秒就能回体力。', t4: '岩壁上发暗、发湿的那一小片别碰：一碰直接滑回起点，还掉一级。',
+      t3: '两只脚都站住、手也抓住，停一秒就能回体力。', t4: '绿色的苔藓别碰：一碰直接滑回起点，还掉一级。',
       gotIt: '知道了', skipTut: '不用再提示',
       resetAsk: '确定清空全部等级与记录？', resetDone: '已清空',
       settings: '设置', sfx: '音效', depth: '2.5D 景深', hints: '缝隙宽度提示',
@@ -187,7 +187,7 @@ window.CLIMB_DATA = (function () {
       tip1: '绿圈能抓，红圈太窄。先踩高，再蹬腿伸手。',
       tip2: '拖动空白处可以左右看岩壁，换个角度看，石头形状不一样',
       wind: '风', wet: '湿滑', icy: '冻手', slab: '光板', loose: '松石',
-      hp: '体力耗尽', giveUp: '结束',
+      gripHud: '指力', chalkHud: '粉', hp: '体力耗尽', giveUp: '结束',
       falls: '坠落次数', reset: '清空进度'
     },
     en: {
@@ -206,7 +206,7 @@ window.CLIMB_DATA = (function () {
       xpGain: 'XP', levelUp: 'LEVEL UP!', maxGrip: 'you can grip', newBest: 'NEW BEST',
       tutorial: 'First climb? Four things.',
       t1: 'Press a hand or foot, drag it onto a crack, release to grab.', t2: 'Step higher first. Push through your feet to reach higher with your hands.',
-      t3: 'Both feet plus a hand on the wall: stop for a second to recover.', t4: 'Steer clear of the dark, damp patches on the rock — touch one and you drop to the start and lose a level.',
+      t3: 'Both feet plus a hand on the wall: stop for a second to recover.', t4: 'Avoid green lichen — touch it and you drop to the start and lose a level.',
       gotIt: 'GOT IT', skipTut: 'do not show again',
       resetAsk: 'Erase all levels and records?', resetDone: 'cleared',
       settings: 'SETTINGS', sfx: 'sound', depth: '2.5D depth', hints: 'crack width hints',
@@ -214,7 +214,7 @@ window.CLIMB_DATA = (function () {
       tip1: 'Green holds are in reach. Red cracks are too thin. Step up to reach higher.',
       tip2: 'drag empty space to look around — the rock changes shape with the angle',
       wind: 'wind', wet: 'wet', icy: 'cold', slab: 'slab', loose: 'loose',
-      hp: 'out of gas', giveUp: 'end run',
+      gripHud: 'GRIP', chalkHud: 'CHALK', hp: 'out of gas', giveUp: 'end run',
       falls: 'falls', reset: 'reset progress'
     }
   };
