@@ -30,7 +30,7 @@
 
     <div class="hud-bottom">
       <div class="grip-chip">
-        <span class="gc-k">指力</span>
+        <span class="gc-k" data-k="gripHud">指力</span>
         <span class="gc-v" id="gripVal">34</span><span class="gc-u">mm</span>
         <span class="gc-lv" id="lvVal">Lv.1</span>
       </div>
@@ -38,7 +38,7 @@
         <div class="stam-bar"><i id="stamFill"></i></div>
         <div class="stam-lbl"><span id="stamTxt">100</span></div>
       </div>
-      <button id="btnChalk" class="chalk-btn"><b>粉</b><span id="chalkNum">3</span></button>
+      <button id="btnChalk" class="chalk-btn"><b data-k="chalkHud">粉</b><span id="chalkNum">3</span></button>
     </div>
 
     <div id="toast" class="toast"></div>
@@ -49,7 +49,7 @@
   <section id="screen-menu" class="screen">
     <div class="menu-wrap">
       <header class="menu-head">
-        <div class="logo">裂隙<span>线</span></div>
+        <div class="logo" id="logoMain">裂隙<span>线</span></div>
         <div class="logo-sub">CRACKLINE · 2.5D CRACK CLIMBING</div>
         <p class="tagline" id="tagline"></p>
       </header>
@@ -144,7 +144,7 @@
   <div id="i18nBtn" class="lang-fab">EN</div>
 </div>
 
-<script src="data.js?v=6"></script>
-<script src="game.js?v=8"></script>
+<script src="data.js?v=5"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>
