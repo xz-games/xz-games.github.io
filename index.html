@@ -1,181 +1,318 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XSZ · Games</title>
+<title>XSZ · 小游戏</title>
 <style>
-  :root{ --gold:#e8c987; --ink:#04060a; --line:rgba(150,190,235,.22); }
-  *{ box-sizing:border-box; margin:0; padding:0; }
+  :root{
+    --ink:#2b3340; --ink2:#4a5568; --red:#b3372c; --redSoft:#c4665a;
+    --paper:#f2e9d5; --paper2:#f7f0e0; --rule:rgba(90,120,160,.10);
+    --pencil:#6d6252;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ min-height:100%; }
   body{
-    min-height:100vh; background:
-      radial-gradient(900px 500px at 78% -10%, rgba(70,105,160,.30), transparent 65%),
-      radial-gradient(700px 420px at 6% 108%, rgba(120,32,32,.28), transparent 65%),
-      var(--ink);
-    color:#dfeaf6; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
-    display:flex; flex-direction:column; align-items:center;
-    padding:clamp(18px,4vh,48px) clamp(16px,4vw,56px);
+    background-color:var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, var(--rule) 0 1px, transparent 1px 27px),
+      repeating-linear-gradient(90deg, rgba(90,120,160,.075) 0 1px, transparent 1px 27px),
+      radial-gradient(520px 340px at 12% 10%, rgba(122,92,48,.07), transparent 62%),
+      radial-gradient(620px 420px at 88% 92%, rgba(122,92,48,.08), transparent 66%);
+    color:var(--ink);
+    font-family:"Songti SC","STSong","SimSun","Times New Roman",serif;
+    padding:clamp(16px,3.4vh,40px) clamp(14px,3.6vw,46px) clamp(30px,6vh,64px);
+    -webkit-text-size-adjust:100%;
   }
-  .wrap{ width:min(1080px,100%); }
-  header{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  body::before{ /* 纸张四周的老化 */
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(120% 100% at 50% 50%, transparent 58%, rgba(120,90,50,.13) 100%);
+  }
+  .sheet{ position:relative; z-index:1; width:min(1080px,100%); margin:0 auto; }
+
+  /* ---------- 头部 ---------- */
+  header.top{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; }
   .brand{
-    font-weight:800; font-size:clamp(30px,5vw,46px); letter-spacing:.22em;
-    color:#f2dda8; text-shadow:0 0 26px rgba(232,201,135,.28);
+    font-family:"Kaiti SC","KaiTi","STKaiti","Songti SC",serif;
+    font-size:clamp(34px,6vw,54px); font-weight:700; letter-spacing:.06em; line-height:.95;
+    color:var(--ink); position:relative;
   }
-  .brand small{ display:block; font-size:12px; letter-spacing:.34em; color:#8fb0d4; font-weight:600; margin-top:6px; }
-  .who{ font-size:13px; color:#93a9c2; letter-spacing:.04em; }
-  .hd-right{ display:flex; align-items:center; gap:14px; padding-bottom:4px; }
-  /* 语言开关：默认英文，点一下切中文，游戏会跟着变 */
+  .brand small{
+    display:block; margin-top:8px; font-family:"Kaiti SC","KaiTi",serif;
+    font-size:clamp(12px,1.5vw,15px); letter-spacing:.18em; color:var(--pencil); font-weight:400;
+  }
+  .brand::after{ /* 铅笔下划线，手抖一点 */
+    content:""; position:absolute; left:-2px; right:8%; bottom:38px; height:3px;
+    background:var(--red); opacity:.55; border-radius:3px; transform:rotate(-.5deg);
+  }
+  .by{ display:block; margin-top:6px; font-style:normal; font-family:"Kaiti SC","KaiTi",serif; font-size:clamp(12px,1.5vw,14px); letter-spacing:.08em; color:#8a7c63; }
+  .top-r{ display:flex; align-items:center; gap:12px; padding-bottom:6px; }
+  .who{ font-size:13px; color:var(--pencil); letter-spacing:.04em; }
   #langBtn{
-    font:700 12px/1 "Segoe UI","Microsoft YaHei",sans-serif; letter-spacing:.06em;
-    color:#f2dda8; background:rgba(14,22,34,.72); border:1px solid rgba(232,201,135,.45);
-    border-radius:999px; padding:8px 14px; cursor:pointer; transition:background .16s,border-color .16s,color .16s;
+    font-family:"Kaiti SC","KaiTi",serif; font-size:14px; letter-spacing:.08em;
+    color:var(--ink); background:var(--paper2); border:1.6px solid var(--ink);
+    border-radius:6px 10px 7px 11px; padding:7px 13px; cursor:pointer;
+    box-shadow:2px 2px 0 rgba(43,51,64,.16); transition:transform .12s, box-shadow .12s;
   }
-  #langBtn:hover{ background:rgba(232,201,135,.14); border-color:rgba(232,201,135,.8); }
-  .lead{ margin:clamp(22px,4vh,44px) 0 clamp(18px,3vh,30px); font-size:clamp(15px,1.6vw,19px); color:#a9c0d8; max-width:56ch; line-height:1.6; }
-  .lead b{ color:#e9f3ff; font-weight:600; }
-  .cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:clamp(16px,2.4vw,26px); }
+  #langBtn:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 rgba(43,51,64,.16); }
+
+  .lead{
+    margin:clamp(18px,3vh,32px) 0 0; max-width:60ch;
+    font-size:clamp(15px,1.7vw,18px); line-height:1.85; color:var(--ink2);
+  }
+  .lead b{ color:var(--ink); font-weight:700; border-bottom:2px solid rgba(179,55,44,.35); }
+
+  /* ---------- AI 说明便条 ---------- */
+  .ainote{
+    position:relative; margin:clamp(18px,3vh,30px) 0 clamp(22px,4vh,40px);
+    max-width:64ch; padding:20px 22px 20px 22px;
+    background:#f7efd9; border:1.6px solid rgba(179,55,44,.55);
+    border-radius:4px 8px 5px 9px; transform:rotate(-.35deg);
+    box-shadow:4px 5px 0 rgba(43,51,64,.12);
+  }
+  .ainote::before{ /* 一条胶带 */
+    content:""; position:absolute; top:-11px; left:26px; width:78px; height:22px;
+    background:rgba(206,186,142,.62); border:1px solid rgba(160,140,100,.35);
+    transform:rotate(-3.5deg);
+  }
+  .ainote-k{
+    font-family:"Kaiti SC","KaiTi",serif; font-size:14px; letter-spacing:.1em;
+    color:var(--red); margin-bottom:8px;
+  }
+  .ainote-t{ font-size:14.5px; line-height:1.85; color:#4c4436; }
+  .ainote-t b{ color:var(--red); font-weight:700; }
+  .roles p{ margin:0 0 7px; }
+  .roles p:last-child{ margin-bottom:0; }
+  .ainote-x{ margin-top:11px; padding-top:9px; border-top:1px dashed rgba(90,70,45,.35); font-size:13px; color:#7a6c58; }
+
+  /* ---------- 卡片 ---------- */
+  .cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:clamp(18px,2.6vw,28px); }
   a.card{
-    display:block; text-decoration:none; color:inherit; border:1px solid var(--line);
-    border-radius:14px; overflow:hidden; background:rgba(12,20,32,.55);
-    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    display:flex; flex-direction:column; text-decoration:none; color:inherit; position:relative;
+    background:var(--paper2); border:1.7px solid var(--ink);
+    border-radius:3px 9px 4px 10px; overflow:visible;
+    box-shadow:4px 5px 0 rgba(43,51,64,.14);
+    transition:transform .16s ease, box-shadow .16s ease;
   }
-  a.card:hover{ transform:translateY(-4px); border-color:rgba(232,201,135,.55); box-shadow:0 18px 40px rgba(0,0,0,.45); }
-  .thumb{ position:relative; aspect-ratio:16/9; overflow:hidden; background:#060a12; }
-  .thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
-  .badge{
-    position:absolute; top:10px; left:10px; font-size:11px; font-weight:700; letter-spacing:.16em;
-    padding:4px 8px; border-radius:6px; background:rgba(6,10,18,.72); color:#bfe0ff; border:1px solid rgba(150,200,255,.3);
+  a.card:nth-child(odd){ transform:rotate(-.45deg); }
+  a.card:nth-child(even){ transform:rotate(.4deg); }
+  a.card:hover{ transform:rotate(0) translateY(-4px); box-shadow:6px 9px 0 rgba(43,51,64,.18); }
+  a.card::before{ /* 卡片上沿的一小段胶带 */
+    content:""; position:absolute; top:-9px; left:50%; margin-left:-34px;
+    width:68px; height:18px; background:rgba(206,186,142,.6);
+    border:1px solid rgba(160,140,100,.32); transform:rotate(-1.6deg); z-index:2;
   }
-  .body{ padding:16px 18px 20px; }
-  .body h2{ font-size:19px; letter-spacing:.02em; color:#f0e2bd; }
-  .body p{ margin-top:8px; font-size:13px; line-height:1.55; color:#9fb6cd; }
-  .go{ margin-top:14px; display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#cfae74; }
-  footer{ margin-top:clamp(26px,5vh,56px); font-size:12px; color:#6f8298; text-align:center; line-height:1.8; }
-  footer a{ color:#8fb6dd; text-decoration:none; }
-  .newchip{ display:inline-block; margin-left:8px; font-size:10px; letter-spacing:.14em; padding:2px 7px; border-radius:999px; border:1px solid rgba(232,201,135,.6); background:rgba(232,201,135,.16); color:#f0d69b; vertical-align:middle; font-weight:700; }
-  #xzNotify{ display:none; position:fixed; inset:0; z-index:60; background:rgba(3,6,11,.74); align-items:center; justify-content:center; padding:18px; }
-  #xzNotify .nx{ width:min(430px,100%); border:1px solid rgba(232,201,135,.42); border-radius:16px; background:linear-gradient(180deg,#0e1726,#080d15); padding:22px; color:#dfe9f4; box-shadow:0 24px 60px rgba(0,0,0,.55); }
-  #xzNotify .nx-k{ font-size:11px; letter-spacing:.18em; color:#cfae74; }
-  #xzNotify .nx-h{ margin:10px 0 8px; font-size:19px; color:#f2dda8; font-weight:800; }
-  #xzNotify .nx-p{ font-size:13px; line-height:1.7; color:#a9c0d8; }
-  #xzNotify .nx-b{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
-  #xzNotify .nx-yes{ padding:10px 16px; border-radius:10px; border:1px solid rgba(232,201,135,.6); background:linear-gradient(180deg,rgba(232,201,135,.28),rgba(232,201,135,.10)); color:#f6e6bd; font-weight:700; cursor:pointer; }
-  #xzNotify .nx-no{ padding:10px 16px; border-radius:10px; border:1px solid rgba(150,190,235,.3); background:transparent; color:#9fb6cd; cursor:pointer; }
-  #xzNotify .nx-s{ font-size:12px; color:#7d8fa6; margin-top:10px; min-height:16px; }
+  .shot{ position:relative; aspect-ratio:16/9; overflow:hidden; border-bottom:1.4px solid rgba(43,51,64,.55); background:#e7dcc4; }
+  .shot img{ width:100%; height:100%; object-fit:cover; display:block; filter:saturate(.95) contrast(.98); }
+  .stamp{
+    position:absolute; top:10px; left:10px; font-family:"Kaiti SC","KaiTi",serif;
+    font-size:11.5px; letter-spacing:.12em; padding:3px 8px; background:rgba(247,240,224,.9);
+    color:var(--red); border:1.3px solid var(--redSoft); border-radius:3px 6px 4px 5px;
+    transform:rotate(-1.4deg);
+  }
+  .txt{ padding:15px 17px 18px; flex:1; display:flex; flex-direction:column; }
+  .txt h2{
+    font-family:"Kaiti SC","KaiTi","STKaiti",serif; font-size:20px; line-height:1.35;
+    letter-spacing:.01em; color:var(--ink);
+  }
+  .txt p{ margin:9px 0 16px; font-size:13.5px; line-height:1.75; color:#5b5344; }
+  .go{
+    display:inline-block; margin-top:auto; padding:11px 15px; align-self:flex-start;
+    font-family:"Kaiti SC","KaiTi",serif; font-size:14px; letter-spacing:.06em;
+    color:var(--red); border:1.5px solid var(--redSoft); border-radius:5px 9px 6px 10px;
+    background:rgba(255,255,255,.35);
+  }
+  a.card:hover .go{ background:rgba(179,55,44,.09); }
+  .newchip{
+    display:inline-block; margin-left:8px; padding:1px 7px; font-size:10.5px; font-weight:400;
+    letter-spacing:.1em; color:#fff; background:var(--red); border-radius:2px 5px 3px 4px;
+    vertical-align:middle; transform:rotate(-2deg);
+  }
+  .ph{ /* 未公布那张卡 */
+    display:grid; place-items:center; background:
+      repeating-linear-gradient(45deg, rgba(43,51,64,.055) 0 6px, transparent 6px 12px), #ece0c6;
+  }
+  .ph .q{ font-family:"Kaiti SC","KaiTi",serif; font-size:44px; color:rgba(43,51,64,.24); letter-spacing:.1em; }
+
+  /* ---------- 页脚 ---------- */
+  footer{
+    margin-top:clamp(30px,6vh,60px); padding-top:16px;
+    border-top:1.4px dashed rgba(43,51,64,.35);
+    font-size:12.5px; line-height:1.95; color:var(--pencil); text-align:left;
+  }
+  footer a{ color:var(--red); text-decoration:none; border-bottom:1px solid rgba(179,55,44,.35); }
+  footer .sig{ font-family:"Kaiti SC","KaiTi",serif; color:#8a7c63; }
+
+  /* ---------- 通知弹窗 ---------- */
+  #xzNotify{
+    display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center;
+    padding:18px; background:rgba(40,34,24,.42);
+  }
+  #xzNotify .nx{
+    width:min(440px,100%); position:relative; background:var(--paper2);
+    border:1.8px solid var(--ink); border-radius:4px 10px 5px 9px;
+    padding:24px 22px 20px; box-shadow:7px 9px 0 rgba(43,51,64,.2);
+    transform:rotate(-.3deg);
+  }
+  #xzNotify .nx::before{
+    content:""; position:absolute; top:-11px; left:50%; margin-left:-40px; width:80px; height:20px;
+    background:rgba(206,186,142,.62); border:1px solid rgba(160,140,100,.32); transform:rotate(1.5deg);
+  }
+  #xzNotify .nx-k{ font-family:"Kaiti SC","KaiTi",serif; font-size:12px; letter-spacing:.16em; color:var(--red); }
+  #xzNotify .nx-h{ margin:10px 0 9px; font-family:"Kaiti SC","KaiTi",serif; font-size:22px; color:var(--ink); }
+  #xzNotify .nx-p{ font-size:13.5px; line-height:1.85; color:#5b5344; }
+  #xzNotify .nx-b{ display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  #xzNotify button{
+    font-family:"Kaiti SC","KaiTi",serif; font-size:14.5px; letter-spacing:.05em;
+    padding:9px 16px; border-radius:5px 9px 6px 10px; cursor:pointer;
+    box-shadow:2px 2px 0 rgba(43,51,64,.14); transition:transform .1s, box-shadow .1s;
+  }
+  #xzNotify button:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 rgba(43,51,64,.14); }
+  #xzNotify .nx-yes{ border:1.6px solid var(--red); color:#fff; background:var(--red); }
+  #xzNotify .nx-no{ border:1.6px solid var(--ink); color:var(--ink); background:transparent; }
+  #xzNotify .nx-s{ font-size:12.5px; color:var(--pencil); margin-top:12px; min-height:16px; }
+
+  @media (max-width:520px){
+    .brand::after{ bottom:34px; }
+    .ainote{ padding:18px 16px; }
+    .txt p{ font-size:13px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">XSZ<small>GAMES</small></div>
-    <div class="hd-right">
-      <div class="who" data-i18n="who">made by Xiaoshan Zhong</div>
-      <button id="langBtn" type="button" title="Switch language / 切换语言">中文</button>
+<div class="sheet">
+  <header class="top">
+    <div class="brand">XSZ<small data-i18n="sub">小游戏 / GAMES</small><em class="by" data-i18n="by"></em></div>
+    <div class="top-r">
+      <span class="who" data-i18n="who">钟晓珊 做的</span>
+      <button id="langBtn" type="button">EN</button>
     </div>
   </header>
 
-  <p class="lead" data-i18n="lead">Two small worlds I built: a <b>2D dark-fantasy pixel knight</b> who fights through eight prison halls, and a <b>3D island</b> you can walk around, climb and explore. Tap one to play — everything runs in the browser. There is a third one still in the workshop.</p>
+  <p class="lead" data-i18n="lead"></p>
+
+  <div class="ainote">
+    <div class="ainote-k" data-i18n="aiK"></div>
+    <div class="ainote-t" data-i18n="aiT"></div>
+  </div>
 
   <div class="cards">
     <a class="card" href="game-knightfall.html">
-      <div class="thumb"><span class="badge" data-i18n="b1">2D · ACTION</span><img src="cover-knightfall.jpg" alt="Knightfall cover"></div>
-      <div class="body">
-        <h2>Knightfall · Hall of Conviction</h2>
-        <p data-i18n="p1">Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.</p>
-        <span class="go" data-i18n="go1">REVIEWS &amp; PLAY ▸</span>
+      <div class="shot"><span class="stamp" data-i18n="b1">2D · 动作</span><img src="cover-knightfall.jpg" alt="Knightfall"></div>
+      <div class="txt">
+        <h2 data-i18n="h1">Knightfall · 定罪之厅</h2>
+        <p data-i18n="p1"></p>
+        <span class="go" data-i18n="go">评分 &amp; 试玩 ▸</span>
       </div>
     </a>
 
     <a class="card" href="game-mistbell.html">
-      <div class="thumb"><span class="badge" data-i18n="b2">3D · EXPLORE</span><img src="cover-mistbell.png" alt="Mistbell Archipelago"></div>
-      <div class="body">
-        <h2>Mistbell Archipelago</h2>
-        <p data-i18n="p2">A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.</p>
-        <span class="go" data-i18n="go2">REVIEWS &amp; PLAY ▸</span>
+      <div class="shot"><span class="stamp" data-i18n="b2">3D · 探索</span><img src="cover-mistbell.png" alt="Mistbell"></div>
+      <div class="txt">
+        <h2 data-i18n="h2">雾钟群岛 · Mistbell</h2>
+        <p data-i18n="p2"></p>
+        <span class="go" data-i18n="go">评分 &amp; 试玩 ▸</span>
       </div>
     </a>
 
     <a class="card" href="game-climb.html">
-      <div class="thumb"><span class="badge" data-i18n="b4">2.5D · CLIMBING · NEW</span><img src="cover-climb.jpg" alt="The Sliver cover"></div>
-      <div class="body">
-        <h2>The Sliver · 一线天 <span class="newchip" data-i18n="newtag">NEW</span></h2>
-        <p data-i18n="p4">Brand new: drag your hands and feet up a crack wall. Grip strength is measured in millimetres, chalk and stamina run out, thirty hand-built routes plus an endless maze wall. Works on iPad.</p>
-        <span class="go" data-i18n="go4">REVIEWS &amp; PLAY ▸</span>
+      <div class="shot"><span class="stamp" data-i18n="b4">2.5D · 攀岩</span><img src="cover-climb.jpg" alt="Crackline"></div>
+      <div class="txt">
+        <h2><span data-i18n="h4">裂隙线 · 一线天</span> <span class="newchip" data-i18n="newtag">新</span></h2>
+        <p data-i18n="p4"></p>
+        <span class="go" data-i18n="go">评分 &amp; 试玩 ▸</span>
       </div>
     </a>
 
     <a class="card" href="coming/">
-      <div class="thumb" style="display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 42%,#13223a 0%,#080c14 68%,#05070b 100%)">
-        <span class="badge" data-i18n="b3">COMING SOON</span>
-        <span style="font-size:46px;color:#3d5878;font-weight:800;letter-spacing:.18em">?</span>
-      </div>
-      <div class="body">
-        <h2 data-i18n="h3">New project · unannounced</h2>
-        <p data-i18n="p3">Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.</p>
-        <span class="go" data-i18n="go3">soon ▸</span>
+      <div class="shot ph"><span class="stamp" data-i18n="b3">工坊里</span><span class="q">?</span></div>
+      <div class="txt">
+        <h2 data-i18n="h3"></h2>
+        <p data-i18n="p3"></p>
+        <span class="go" data-i18n="go3"></span>
       </div>
     </a>
   </div>
 
   <footer>
-    <span data-i18n="f1">Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a></span><br>
-    itch.io: <a href="https://xiaoshanzhong.itch.io/knightfall">xiaoshanzhong.itch.io/knightfall</a><br>
-    <span data-i18n="f2">Built with vanilla JS, Canvas and three.js. No ads, no installs.</span>
+    <div data-i18n="f1"></div>
+    <div data-i18n="f2"></div>
+    <div class="sig" data-i18n="sig"></div>
   </footer>
 </div>
+
 <div id="xzNotify">
   <div class="nx">
-    <div class="nx-k">NEW GAME ALERT</div>
-    <div class="nx-h">要不要开启新游戏提醒？</div>
-    <div class="nx-p">我做好新游戏或做大更新的时候，想让这个网站给你发一条提醒。允许浏览器通知之后，你下次打开本站就会收到“有新游戏”的通知。<br><span style="color:#7d8fa6">浏览器限制：通知只能在打开本站时弹出，不能像 App 那样推送到桌面。</span></div>
+    <div class="nx-k" data-i18n="nxk"></div>
+    <div class="nx-h" data-i18n="nxh"></div>
+    <div class="nx-p" data-i18n="nxp"></div>
     <div class="nx-b">
-      <button class="nx-yes" id="xzNYes" type="button">开启提醒</button>
-      <button class="nx-no" id="xzNNo" type="button">先不用</button>
+      <button class="nx-yes" id="xzNYes" type="button" data-i18n="nxYes"></button>
+      <button class="nx-no" id="xzNNo" type="button" data-i18n="nxNo"></button>
     </div>
     <div class="nx-s" id="xzNState"></div>
   </div>
 </div>
+
 <script>window.STATS_PAGE="home";</script>
 <script src="stats.js"></script>
 <script>
-// ── 站点语言：默认英文，切到中文后游戏也会按这个语言开 ──
+// ── 站点语言：默认中文；切到英文后，点进游戏也会按这个语言开 ──
 var TXT = {
-  en: {
-    who: 'made by Xiaoshan Zhong',
-    lead: 'Three small worlds I built: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can explore, and a brand-new <b>2.5D crack-climbing game</b>. Tap one to play — everything runs in the browser. There is one more still in the workshop.',
-    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'COMING SOON',
-    p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad with touch.',
-    p2: 'A first-person island: forests, cliffs, ruins and wild animals. Climb, gather, craft and find your way across the archipelago.',
-    b4: '2.5D · CLIMBING · NEW',
-    p4: 'Brand new: drag your hands and feet up a crack wall. Grip strength is measured in millimetres, chalk and stamina run out, thirty hand-built routes plus an endless maze wall. Works on iPad.',
-    go4: 'REVIEWS &amp; PLAY ▸',
-    h3: 'New project · unannounced',
-    p3: 'Something is being built in the workshop. No name, no trailer, no screenshots yet — it will appear here when it is ready.',
-    go1: 'REVIEWS &amp; PLAY ▸', go2: 'REVIEWS &amp; PLAY ▸', go3: 'soon ▸',
-    f1: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a>',
-    f2: 'Built with vanilla JS, Canvas and three.js. No ads, no installs.'
-  },
   zh: {
-    who: '作者 · 钟晓珊',
-    lead: '三个我自己做的小世界：一个<b>2D 黑暗奇幻像素骑士</b>，一个可以探索的<b>3D 海岛</b>，还有一个刚做好的<b>2.5D 裂隙攀岩</b>。点一张就开玩——全部跑在浏览器里。工坊里还有一个。',
-    b1: '2D · 动作', b2: '3D · 探索', b3: '即将上线',
-    p1: '像素骑士对抗恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏可玩。',
-    p2: '第一人称海岛：森林、断崖、遗迹和野兽。攀爬、采集、制作，穿过整片群岛找到自己的路。',
-    b4: '2.5D · 攀岩 · 新游戏',
-    p4: '新做的：手脚拖拽爬裂隙墙，缝宽决定指力（毫米），粉和体力会耗光，三十条手工线路加一面无尽迷宫墙。iPad 触屏可玩。',
-    go4: '评分 &amp; 试玩 ▸',
-    h3: '新项目 · 尚未公布',
-    p3: '工坊里正在做的东西。现在还没有名字、没有预告、没有截图——做好了就会出现在这里。',
-    go1: '评分 &amp; 试玩 ▸', go2: '评分 &amp; 试玩 ▸', go3: '即将 ▸',
-    f1: '发现 bug 或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">在这里反馈 ▸</a>',
-    f2: '用原生 JS、Canvas 和 three.js 做的。没有广告，不用安装。'
+    sub: '小游戏 / GAMES',
+    by: '钟晓珊 × ChatGPT × 豆包',
+    who: '钟晓珊 做的',
+    lead: '三个我自己做的小世界，还有一个在工坊里：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条刚做好的<b>2.5D 攀岩裂缝</b>。点一张就进去，全跑在浏览器里，不用装。',
+    aiK: '先说清楚：这游戏是「我 + 两个 AI」一起做的',
+    aiT: '<div class="roles"><p><b>我（钟晓珊）</b> —— 出想法、提建议、试玩，决定哪里不好玩、要不要推翻重做。</p><p><b>ChatGPT</b> —— 主要负责制作：写代码、搭场景、出美术素材。</p><p><b>豆包 Doubao</b> —— 主要负责打磨：修 bug、调节奏和手感、改界面和文字。</p></div><p class="ainote-x">写在最前面，是因为我不想让人以为这是一个人纯手搓出来的。</p>',
+    h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天',
+    b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩',
+    p1: '像素骑士对恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏能玩。',
+    p2: '第一人称海岛：森林、断崖、遗迹和野兽。爬、采、做东西，自己找路穿过整片群岛。',
+    p4: '手脚拖着往上爬一条裂缝，缝宽决定指力（毫米），粉和体力会用光，三十条手工线路加一面无尽墙。iPad 能玩。',
+    p3: '工坊里正在做的东西。现在没名字、没预告、没截图——做好了就出现在这儿。',
+    h3: '新项目 · 还没公布',
+    go: '评分 & 试玩 ▸', go3: '还在做 ▸',
+    newtag: '新的',
+    f1: '发现 bug，或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">写在这儿 ▸</a>',
+    f2: '原生 JS + Canvas + three.js 做的；美术、代码、文案都有 AI 一起动手，设计、测试和取舍是我。没有广告，不用安装。',
+    sig: '— 钟晓珊 · XSZ',
+    nxk: '新游戏提醒',
+    nxh: '要不要开启新游戏提醒？',
+    nxp: '我做好新游戏、或者大更新的时候，想让这个网站给你发一条提醒。允许浏览器通知以后，下次打开本站就会收到。浏览器限制：只能在打开本站时弹，不能像 App 那样推到桌面。',
+    nxYes: '开启提醒', nxNo: '先不用'
+  },
+  en: {
+    sub: 'GAMES',
+    by: 'Xiaoshan Zhong × ChatGPT × Doubao',
+    who: 'made by Xiaoshan Zhong',
+    lead: 'Three small worlds I built, plus one still in the workshop: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can wander, and a brand-new <b>2.5D crack-climbing</b> game. Tap a card — it all runs in the browser, nothing to install.',
+    aiK: 'Full disclosure: this is me + two AIs',
+    aiT: '<div class="roles"><p><b>Me (Xiaoshan Zhong)</b> — the ideas, the suggestions, the playtesting; I decide what is not fun and what gets thrown out and rebuilt.</p><p><b>ChatGPT</b> — mostly the building: code, scenes, art assets.</p><p><b>Doubao</b> — mostly the polishing: bug fixes, pacing and feel, interface and copy.</p></div><p class="ainote-x">Said up front, because I would rather not let anyone think one pair of hands drew every pixel here.</p>',
+    h1: 'Knightfall · Hall of Conviction', h2: 'Mistbell Archipelago', h4: 'The Sliver',
+    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'IN THE SHOP', b4: '2.5D · CLIMB',
+    p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad.',
+    p2: 'A first-person island: forests, cliffs, ruins, wild animals. Climb, gather, craft, find your way across the archipelago.',
+    p4: 'Drag hands and feet up a crack; the width of the seam sets your grip in millimetres, chalk and stamina run out. Thirty hand-built routes plus an endless wall. Works on iPad.',
+    p3: 'Something is being built in the workshop. No name, no trailer, no screenshots — it shows up here when it is ready.',
+    h3: 'New project · unannounced',
+    go: 'REVIEWS &amp; PLAY ▸', go3: 'still building ▸',
+    newtag: 'NEW',
+    f1: 'Found a bug, or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a>',
+    f2: 'Vanilla JS, Canvas and three.js — with AI doing a share of the code, art and writing; design, testing and the calls are mine. No ads, no installs.',
+    sig: '— Xiaoshan Zhong · XSZ',
+    nxk: 'NEW GAME ALERT',
+    nxh: 'Want a heads-up when a new game lands?',
+    nxp: 'When I finish something new or ship a big update, I want this site to send you a note. Allow notifications and the next time you open the site you will see it. Browser limit: it can only fire while the site is open — no desktop push like an app.',
+    nxYes: 'Turn it on', nxNo: 'Not now'
   }
 };
-var LANG = 'en';
+var LANG = 'zh';
 try { var saved = localStorage.getItem('xzLang'); if (saved === 'en' || saved === 'zh') LANG = saved; } catch (e) {}
+
 function applyLang() {
-  var d = TXT[LANG] || TXT.en;
+  var d = TXT[LANG] || TXT.zh;
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
   document.title = LANG === 'zh' ? 'XSZ · 小游戏' : 'XSZ · Games';
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
@@ -183,20 +320,32 @@ function applyLang() {
     if (d[k] != null) el.innerHTML = d[k];
   });
   var b = document.getElementById('langBtn');
-  b.textContent = LANG === 'en' ? '中文' : 'EN';   // 按钮上写的是「点它能切到哪种语言」
+  if (b) b.textContent = LANG === 'zh' ? 'EN' : '中文';  // 按钮上写的是「点它能切到哪种语言」
   try { localStorage.setItem('xzLang', LANG); } catch (e) {}
 }
 document.getElementById('langBtn').addEventListener('click', function () {
-  LANG = LANG === 'en' ? 'zh' : 'en';
+  LANG = LANG === 'zh' ? 'en' : 'zh';
   applyLang();
+  tone();
 });
+function tone(){
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    var c = new AC(), o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = 420;
+    g.gain.setValueAtTime(.0001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(.05, c.currentTime + .01);
+    g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + .12);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .13);
+  } catch (e) {}
+}
 applyLang();
 
 // ── 新游戏提醒（浏览器通知；只能在页面打开时弹） ──
 (function () {
   var KEY = 'xzNotify', SEEN = 'xzSeenGames';
   var GAMES = ['knightfall', 'mistbell', 'climb'];
-  var NEWONE = { id: 'climb', title: '新游戏：The Sliver · 一线天', body: '我做好了新的 2.5D 攀岩游戏，点开首页就能玩。' };
+  var NEWONE = { id: 'climb', title: '新游戏：裂隙线 · 一线天', body: '新做的 2.5D 攀岩，点开首页就能玩。' };
   function seen() { try { return JSON.parse(localStorage.getItem(SEEN) || '[]') || []; } catch (e) { return []; } }
   function markSeen() { try { localStorage.setItem(SEEN, JSON.stringify(GAMES)); } catch (e) { } }
   var pref = ''; try { pref = localStorage.getItem(KEY) || ''; } catch (e) { pref = ''; }
@@ -213,23 +362,24 @@ applyLang();
   var box = document.getElementById('xzNotify');
   if (!box) return;
   function close() { box.style.display = 'none'; }
-  if (!supported || pref) return;   // 不支持通知，或已经选过（开启/先不用）就不再打扰
+  if (!supported || pref) return;
 
-  setTimeout(function () { box.style.display = 'flex'; }, 1300);
+  setTimeout(function () { box.style.display = 'flex'; }, 1400);
   var st = document.getElementById('xzNState');
   document.getElementById('xzNYes').onclick = function () {
-    if (!supported) { st.textContent = '这个浏览器不支持通知。'; return; }
+    if (!supported) { st.textContent = LANG === 'zh' ? '这个浏览器不支持通知。' : 'This browser does not support notifications.'; return; }
     Notification.requestPermission().then(function (p) {
       try { localStorage.setItem(KEY, p === 'granted' ? 'granted' : 'denied'); } catch (e) { }
       if (p === 'granted') {
-        st.textContent = '已开启 ✓ 有新游戏我会提醒你。';
+        st.textContent = LANG === 'zh' ? '开了 ✓ 有新游戏我叫你。' : 'On ✓ I will ping you.';
         markSeen();
         setTimeout(close, 900);
       } else {
-        st.textContent = '浏览器没给权限。可以在地址栏左边的锁里把通知改成“允许”。';
-        setTimeout(close, 2200);
+        st.textContent = LANG === 'zh' ? '浏览器没给权限。可以在地址栏左边的锁里把通知改成“允许”。'
+                                      : 'Blocked. Set notifications to "allow" in the lock icon left of the address bar.';
+        setTimeout(close, 2400);
       }
-    }).catch(function () { st.textContent = '没能开启，稍后再试。'; });
+    }).catch(function () { st.textContent = LANG === 'zh' ? '没开成，稍后再试。' : 'Could not enable, try later.'; });
   };
   document.getElementById('xzNNo').onclick = function () {
     try { localStorage.setItem(KEY, 'later'); } catch (e) { }
@@ -239,4 +389,3 @@ applyLang();
 </script>
 </body>
 </html>
-
