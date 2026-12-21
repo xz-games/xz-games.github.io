@@ -71,6 +71,10 @@
 
   <p><button class="more" id="more" style="display:none">载入趋势 / 时长图表</button></p>
 
+  <h2>投票 · 你最喜欢哪个（三个都玩够 1 分钟才会被问）</h2>
+  <div class="durs" id="votes"><div class="ph">读取中…</div></div>
+  <p class="sub" id="voteSum" style="margin:8px 0 0"></p>
+
   <h2>最近 7 天</h2>
   <div class="bars" id="bars"></div>
 
@@ -236,6 +240,29 @@
     });
   });
   load();
+
+  /* ---------- 投票 ---------- */
+  (function(){
+    var VOTE=[{k:'vote-knightfall',n:'Knightfall · 定罪之厅'},{k:'vote-mistbell',n:'雾钟群岛'},{k:'vote-climb',n:'裂隙线 · 一线天'}];
+    var out=document.getElementById('votes'), sum=document.getElementById('voteSum');
+    if(!out) return;
+    var got={}, need=VOTE.length, done=0;
+    function render(){
+      var total=0; VOTE.forEach(function(v){ total += (got[v.k]||0); });
+      if(!total){ out.innerHTML='<div class="ph">还没有人投过票。等有人把三个游戏各玩够 1 分钟，这里就会有数。</div>'; if(sum) sum.textContent=''; return; }
+      var max=Math.max(1, Math.max.apply(null, VOTE.map(function(v){ return got[v.k]||0; })));
+      out.innerHTML=VOTE.map(function(v){
+        var n=got[v.k]||0, w=Math.round(n/max*100), pct=Math.round(n/total*100);
+        return '<div class="drow"><span style="width:150px">'+v.n+'</span><span class="bar"><i style="width:'+w+'%"></i></span><span style="width:86px">'+n+' 票 · '+pct+'%</span></div>';
+      }).join('');
+      if(sum) sum.textContent='合计 '+total+' 票。想看谁最受欢迎就看这一行。';
+    }
+    function step(i){
+      if(i>=VOTE.length){ render(); return; }
+      fetchKey(VOTE[i].k).then(function(v){ got[VOTE[i].k]=(v===null?0:v); step(i+1); });
+    }
+    setTimeout(function(){ step(0); }, 900);
+  })();
 })();
 </script>
 </body>
