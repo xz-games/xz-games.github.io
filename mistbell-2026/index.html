@@ -34,7 +34,7 @@
 body.touch #controls,body.touch .fpsTag{display:none}
 body.touch #hint{bottom:auto;top:max(10px,env(safe-area-inset-top))}
 @media (max-height:520px){#tstick{width:104px;height:104px}#tbtns{left:calc(max(16px,env(safe-area-inset-left)) + 120px);grid-template-columns:repeat(2,50px);grid-auto-rows:50px;gap:9px}#tbtns button{width:50px;height:50px;font-size:11px}}
-</style></head><body>
+</style><script src="../playtime.js"></script></head><body>
 <div id="boot" role="status" aria-live="polite"><div class="card"><svg class="mapfig" viewBox="0 0 240 150" aria-label="continent outline"><path d="M18 84L34 60L62 50L88 34L118 28L142 36L168 30L196 52L216 76L222 100L198 116L170 122L146 138L114 140L86 130L58 116L30 100Z" fill="#2f5145" stroke="#c9a45c" stroke-width="1.2"/><path d="M92 70q20-12 38 6q14 14-8 24q-26 8-30-30" fill="#0f2429" stroke="#4f9b86" stroke-width=".8"/><circle cx="118" cy="96" r="2.4" fill="#ffd394"/></svg><h2 id="bootTitle">Fogbell Realms</h2><p class="tagline">THE FOG BELL CONTINENT</p><div id="bootTrack" aria-label="loading progress"><i id="bootBar"></i></div><p id="bootMsg">Waking the continent…</p><p id="bootSub">script 0 / 17</p><button id="bootRetry" hidden>Reload</button></div></div>
 <script>
 // 加载页自己带中英两套文案：语言文件要等所有脚本到齐才生效，这里先用同一个开关
