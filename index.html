@@ -184,7 +184,7 @@
   <header class="top">
     <div class="brand">XSZ<small data-i18n="sub">小游戏 / GAMES</small><em class="by" data-i18n="by"></em></div>
     <div class="top-r">
-      <span class="who" data-i18n="who">钟晓珊 做的</span>
+      <span class="who" data-i18n="who">钟晓山 做的</span>
       <button id="langBtn" type="button">EN</button>
     </div>
   </header>
@@ -261,11 +261,11 @@
 var TXT = {
   zh: {
     sub: '小游戏 / GAMES',
-    by: '钟晓珊 × ChatGPT × 豆包',
-    who: '钟晓珊 做的',
+    by: '钟晓山 × ChatGPT × 豆包',
+    who: '钟晓山 做的',
     lead: '三个我自己做的小世界，还有一个在工坊里：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条刚做好的<b>2.5D 攀岩裂缝</b>。点一张就进去，全跑在浏览器里，不用装。',
     aiK: '先说清楚：这游戏是「我 + 两个 AI」一起做的',
-    aiT: '<div class="roles"><p><b>我（钟晓珊）</b> —— 出想法、提建议、试玩，决定哪里不好玩、要不要推翻重做。</p><p><b>ChatGPT</b> —— 主要负责制作：写代码、搭场景、出美术素材。</p><p><b>豆包 Doubao</b> —— 主要负责打磨：修 bug、调节奏和手感、改界面和文字。</p></div><p class="ainote-x">写在最前面，是因为我不想让人以为这是一个人纯手搓出来的。</p>',
+    aiT: '<div class="roles"><p><b>我（钟晓山）</b> —— 出想法、提建议、试玩，决定哪里不好玩、要不要推翻重做。</p><p><b>ChatGPT</b> —— 主要负责制作：写代码、搭场景、出美术素材。</p><p><b>豆包 Doubao</b> —— 主要负责打磨：修 bug、调节奏和手感、改界面和文字。</p></div><p class="ainote-x">写在最前面，是因为我不想让人以为这是一个人纯手搓出来的。</p>',
     h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天',
     b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩',
     p1: '像素骑士对恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏能玩。',
@@ -277,7 +277,7 @@ var TXT = {
     newtag: '新的',
     f1: '发现 bug，或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">写在这儿 ▸</a>',
     f2: '原生 JS + Canvas + three.js 做的；美术、代码、文案都有 AI 一起动手，设计、测试和取舍是我。没有广告，不用安装。',
-    sig: '— 钟晓珊 · XSZ',
+    sig: '— 钟晓山 · XSZ',
     nxk: '新游戏提醒',
     nxh: '要不要开启新游戏提醒？',
     nxp: '我做好新游戏、或者大更新的时候，想让这个网站给你发一条提醒。允许浏览器通知以后，下次打开本站就会收到。浏览器限制：只能在打开本站时弹，不能像 App 那样推到桌面。',
@@ -309,7 +309,7 @@ var TXT = {
   }
 };
 var LANG = 'zh';
-try { var saved = localStorage.getItem('xzLang'); if (saved === 'en' || saved === 'zh') LANG = saved; } catch (e) {}
+try { var saved = localStorage.getItem('xzLang2'); if (saved === 'en' || saved === 'zh') LANG = saved; } catch (e) {}
 
 function applyLang() {
   var d = TXT[LANG] || TXT.zh;
@@ -321,7 +321,7 @@ function applyLang() {
   });
   var b = document.getElementById('langBtn');
   if (b) b.textContent = LANG === 'zh' ? 'EN' : '中文';  // 按钮上写的是「点它能切到哪种语言」
-  try { localStorage.setItem('xzLang', LANG); } catch (e) {}
+  try { localStorage.setItem('xzLang2', LANG); } catch (e) {}
 }
 document.getElementById('langBtn').addEventListener('click', function () {
   LANG = LANG === 'zh' ? 'en' : 'zh';
