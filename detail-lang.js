@@ -28,8 +28,8 @@
     }
   };
   var PAGE = window.PAGE_TXT || {};
-  var lang = 'zh';
-  try { if (localStorage.getItem('xzLang2') === 'en') lang = 'en'; } catch (e) { }
+  var lang = 'en';
+  try { if (localStorage.getItem('xzLang2') === 'zh') lang = 'zh'; } catch (e) { }
   function put(k) {
     var p = PAGE[lang] || {}, c = COMMON[lang];
     return p[k] != null ? p[k] : c[k];
