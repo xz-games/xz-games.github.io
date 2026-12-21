@@ -27,9 +27,9 @@
   /* ---------------- 语言 ---------------- */
   var LANG = 'zh';
   try {
-    var sv = localStorage.getItem('xzLang');
+    var sv = localStorage.getItem('xzLang2');
     if (sv === 'zh' || sv === 'en') LANG = sv;
-    else if ((navigator.language || '').toLowerCase().indexOf('zh') < 0) LANG = 'en';
+  
   } catch (e) { }
   function t(k) { var d = D.TXT[LANG] || D.TXT.zh; return d[k] != null ? d[k] : (D.TXT.en[k] || k); }
 
@@ -2702,7 +2702,7 @@
     };
     document.getElementById('i18nBtn').onclick = function () {
       LANG = LANG === 'zh' ? 'en' : 'zh';
-      try { localStorage.setItem('xzLang', LANG); } catch (e) { }
+      try { localStorage.setItem('xzLang2', LANG); } catch (e) { }
       location.reload();
     };
     window.addEventListener('keydown', function (e) {
