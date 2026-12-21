@@ -25,7 +25,7 @@
   function hashStr(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 
   /* ---------------- 语言 ---------------- */
-  var LANG = 'zh';
+  var LANG = 'en';
   try {
     var sv = localStorage.getItem('xzLang2');
     if (sv === 'zh' || sv === 'en') LANG = sv;
