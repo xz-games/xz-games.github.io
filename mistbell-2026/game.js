@@ -814,6 +814,17 @@ window.setQuality=setQuality;
  }
  // 人形 NPC 站位（相机贴脸保护用）：初始化末尾填入
  const HUMAN_NPCS=[];
+// 把人形 NPC 的镜头推离逻辑抽成函数，方便单测（?debug 下可用 __mb.clampCam 直接验证）
+function pushCamOutOfHumans(pos,yaw){
+ for(const n of HUMAN_NPCS){
+  let dx=pos.x-n.x,dz=pos.z-n.z,d=Math.hypot(dx,dz);
+  if(d<.95){
+   if(d<1e-3){dx=-Math.sin(yaw);dz=-Math.cos(yaw);d=1}
+   const k=.95/d;pos.x=n.x+dx*k;pos.z=n.z+dz*k;
+  }
+ }
+ return pos;
+}
  function clipView(origin){
   const v=cam.position.clone().sub(origin),length=v.length(),steps=Math.ceil(length/.15);
   for(let i=1;i<=steps;i++){
@@ -846,13 +857,7 @@ window.setQuality=setQuality;
     cam.position.set(x,eyeY,z);
    }
    // 贴脸保护：镜头落进人形 NPC 头部半径内就沿水平方向推到 0.95 米外，避免整屏一张脸
-   for(const n of HUMAN_NPCS){
-    let dx=cam.position.x-n.x,dz=cam.position.z-n.z,d=Math.hypot(dx,dz);
-    if(d<.95){
-     if(d<1e-3){dx=-Math.sin(camYaw);dz=-Math.cos(camYaw);d=1}
-     const k=.95/d;cam.position.x=n.x+dx*k;cam.position.z=n.z+dz*k;
-    }
-   }
+   pushCamOutOfHumans(cam.position,camYaw);
    cam.rotation.set(pitch,camYaw,0,'YXZ');return;
   }
   a.head.visible=true;a.cape.visible=true;
@@ -1233,7 +1238,7 @@ function begin(trial=false){if(mode!=='title')return;
  for(const o of interactives)if(o.type==='temple'||o.type==='summit')keepFar.add(o.g);
  budget.track(scene,noCull,keepFar);
  applyQuality();
- if(location.search.includes('debug')){window.__look={renderer,scene,light,cam,T,budget,sun:light,hemi:scene.children.find(o=>o.isHemisphereLight)};window.__mb={P,interactives,cam:()=>cam,tap:tapTarget,io:interactObject,state,mode:()=>mode};}
+ if(location.search.includes('debug')){window.__look={renderer,scene,light,cam,T,budget,sun:light,hemi:scene.children.find(o=>o.isHemisphereLight)};window.__mb={P,interactives,cam:()=>cam,tap:tapTarget,io:interactObject,state,mode:()=>mode,humans:HUMAN_NPCS,clampCam:pushCamOutOfHumans};}
  requestAnimationFrame(frame);
 })();
 
