@@ -812,6 +812,8 @@ window.setQuality=setQuality;
   for(let d=1;d<nearest;d+=.5){ray.at(d,pt);if(pt.y<=W.ground(pt.x,pt.z)){nearest=d;break}}
   return ray.at(nearest,new T.Vector3());
  }
+ // 人形 NPC 站位（相机贴脸保护用）：初始化末尾填入
+ const HUMAN_NPCS=[];
  function clipView(origin){
   const v=cam.position.clone().sub(origin),length=v.length(),steps=Math.ceil(length/.15);
   for(let i=1;i<=steps;i++){
@@ -842,6 +844,14 @@ window.setQuality=setQuality;
     const z=P.z-Math.cos(front.climbing()?P.dir+Math.PI:camYaw)*offset*j/6;
     if(W.ground(x,z)>eyeY-.18||solidAt(x,z,eyeY-.16,.18,.32)||front.ores.some(o=>!o.tree&&o.g.visible&&eyeY>o.y-.2&&eyeY<o.y+o.height+.2&&Math.hypot(x-o.x,z-o.z)<o.radius+.18))break;
     cam.position.set(x,eyeY,z);
+   }
+   // 贴脸保护：镜头落进人形 NPC 头部半径内就沿水平方向推到 0.95 米外，避免整屏一张脸
+   for(const n of HUMAN_NPCS){
+    let dx=cam.position.x-n.x,dz=cam.position.z-n.z,d=Math.hypot(dx,dz);
+    if(d<.95){
+     if(d<1e-3){dx=-Math.sin(camYaw);dz=-Math.cos(camYaw);d=1}
+     const k=.95/d;cam.position.x=n.x+dx*k;cam.position.z=n.z+dz*k;
+    }
    }
    cam.rotation.set(pitch,camYaw,0,'YXZ');return;
   }
@@ -1210,8 +1220,11 @@ function begin(trial=false){if(mode!=='title')return;
  air=Wilds.wind(scene,W);
  // 人形 NPC 一律带碰撞箱：港口三人 + 野外五名向导 + 三位委托人，全部不能穿过去
  // 人形 NPC 一律带碰撞箱：港口两人 + 野外五名向导 + 三位委托人，全部不能穿过去（半径 0.50/0.52，08:08 管理批准上调）
- for(const n of [elder,smith])W.solid(n.x,n.z,n.y-.35,n.y+2.5,.52,.52,0,true);
- for(const o of interactives)if(o.type==='guide'||o.type==='errand')W.solid(o.x,o.z,o.y-.35,o.y+2.5,.50,.50,0,true);
+ for(const n of [elder,smith])W.solid(n.x,n.z,n.y-.35,n.y+2.5,.78,.78,0,true);
+ for(const o of interactives)if(o.type==='guide'||o.type==='errand')W.solid(o.x,o.z,o.y-.35,o.y+2.5,.74,.74,0,true);
+ // 人形 NPC 站位表：相机贴到脸上时按这个推回去（0.52/0.50 半径时镜头会卡进 NPC 头里）
+ for(const n of [elder,smith])HUMAN_NPCS.push({x:n.x,z:n.z});
+ for(const o of interactives)if(o.type==='guide'||o.type==='errand')HUMAN_NPCS.push({x:o.x,z:o.z});
  const budget=FrameBudget.start({cam,P,foes,W,renderer,state,active,foeTick,locked:()=>locked});
  // 渲染剔除登记：玩家、影子、天空、兽（含警示圈）由各自逻辑管可见性，其余静态件整组交给帧预算剔除
  const noCull=new Set([player,pShadow,sky,rail.cart.g,...peak.carts.map(c=>c.car)]);
