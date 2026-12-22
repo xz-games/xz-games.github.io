@@ -3,9 +3,10 @@
  const select=document.getElementById('gameLanguage'),key='fogbell-language';
  // 默认英文：玩家主要在美国
  let lang='en';
- try{const saved=localStorage.getItem(key);if(saved==='zh'||saved==='en')lang=saved}catch{}
+ // 站点用 xzLang2，雾钟自己用 fogbell-language：两个都读，切了哪边都跟着变
+ try{const saved=localStorage.getItem(key)||localStorage.getItem('xzLang2');if(saved==='zh'||saved==='en')lang=saved}catch{}
  select.value=lang;
- select.onchange=()=>{try{localStorage.setItem(key,select.value)}catch{}location.reload()};
+ select.onchange=()=>{try{localStorage.setItem(key,select.value);localStorage.setItem('xzLang2',select.value)}catch{}location.reload()};
  if(lang!=='en'){document.title='雾钟大陆';return}
  document.documentElement.lang='en';document.title='Fogbell Realms';
  const phrases={
