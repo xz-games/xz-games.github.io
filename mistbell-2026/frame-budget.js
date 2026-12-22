@@ -268,7 +268,7 @@ const FrameBudget=(()=>{
   const label=document.createElement('div');label.className='fpsTag';
   label.style.cssText='position:fixed;right:14px;bottom:48px;background:#081920cb;color:#c9ffe6;padding:5px 9px;border-radius:5px;font:600 13px monospace;pointer-events:none;z-index:9';
   label.textContent='FPS —';document.body.appendChild(label);
-  try{label.hidden=localStorage.getItem('fogbell-fps')==='off'}catch{}
+  try{label.hidden=localStorage.getItem('fogbell-fps')!=='on'&&!location.search.includes('debug')}catch{label.hidden=true}
   addEventListener('keydown',e=>{if(e.code==='F8'&&!e.repeat){label.hidden=!label.hidden;try{localStorage.setItem('fogbell-fps',label.hidden?'off':'on')}catch{}}});
   let start=0,count=0,low=0,high=0,serial=0;
   const worldPass={calls:0,triangles:0};
