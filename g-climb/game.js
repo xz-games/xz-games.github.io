@@ -2496,8 +2496,14 @@
   var hudCache = {};
   function refreshHud(force) {
     var hEl = document.getElementById('hVal');
-    var hv = G.maxY.toFixed(1);
+    var curY = G.body ? Math.max(0, G.body.y) : G.maxY;
+    var hv = curY.toFixed(1);
     if (force || hudCache.h !== hv) { hEl.textContent = hv; hudCache.h = hv; }
+    var mxEl = document.getElementById('hMax');
+    if (mxEl) {
+      var mv = G.maxY.toFixed(1);
+      if (force || hudCache.mx !== mv) { mxEl.textContent = mv; hudCache.mx = mv; }
+    }
     var goalEl = document.getElementById('hGoal');
     if (G.world) {
       var gv = G.world.endless ? '∞' : G.world.height.toFixed(0);
