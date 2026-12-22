@@ -13,12 +13,27 @@ const pctx = pv.getContext('2d');
 const FLOOR = 470;              // 基准地面线
 const ARENA = { w: 1700 };
 
+function viewSize() {
+  // iOS/安卓浏览器工具栏会让 innerHeight 抖动，优先用 visualViewport
+  const vv = window.visualViewport;
+  const w = vv ? vv.width : innerWidth;
+  const h = vv ? vv.height : innerHeight;
+  return { w: Math.round(w), h: Math.round(h) };
+}
 function fit() {
-  const s = Math.min(innerWidth / VW, innerHeight / VH);
+  const { w, h } = viewSize();
+  const portrait = h > w;
+  document.body.classList.toggle('portrait', portrait);
+  // 竖屏时底部要留出 HUD 两行的位置，别让操作说明压在画布上
+  const reserve = portrait ? 74 : 0;
+  const s = Math.min(w / VW, (h - reserve) / VH);
   cvs.style.width = (VW * s) + 'px';
   cvs.style.height = (VH * s) + 'px';
 }
-addEventListener('resize', fit); fit();
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 120));
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+fit();
 
 // ── 输入 ────────────────────────────────────────────────────────
 // ── 启动动画（游戏名 + 作者，随时可跳过）────────────────────────
@@ -95,7 +110,7 @@ function drawSplash() {
   if (aa > 0) {
     ctx.globalAlpha = aa; ctx.textAlign = 'center';
     ctx.fillStyle = '#cfe0f5'; ctx.font = '500 20px "Microsoft YaHei"';
-    ctx.fillText(en ? 'A game by Xiaoshan Zhong' : '制作：Xiaoshan Zhong', VW / 2, VH * .44 + 88);
+    ctx.fillText(en ? 'A game by Xiaoshan Zhong' : '制作：钟晓山', VW / 2, VH * .44 + 88);
     ctx.fillStyle = 'rgba(150,185,225,.7)'; ctx.font = '500 13px "Microsoft YaHei"';
     ctx.fillText(en ? '2D dark-fantasy pixel action' : '2D 暗黑像素动作', VW / 2, VH * .44 + 114);
   }
@@ -190,7 +205,7 @@ if (settings.shakeLv !== 'strong' && settings.shakeLv !== 'std' && settings.shak
 if (!['top', 'topR', 'bot', 'botR'].includes(settings.hud)) settings.hud = 'top';
 if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'en';   // 默认英文（itch.io 版），玩家切成中文后会被 localStorage 记住
 // 站点语言优先：首页右上角那个开关切过语言的话，游戏开局就按那个语言来
-try { const xzL = localStorage.getItem('xzLang'); if (xzL === 'en' || xzL === 'zh') settings.lang = xzL; } catch (e) { }
+try { const xzL = localStorage.getItem('xzLang2'); if (xzL === 'en' || xzL === 'zh') settings.lang = xzL; } catch (e) { }
 if (!['easy', 'std', 'hard'].includes(settings.diff)) settings.diff = 'std';
 // ── 设备操作模式：PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）───────
 // 默认自动判定：iPad / 手机 / 任何「粗指针（手指）」设备 → iPad 触控模式，否则 PC
@@ -398,7 +413,7 @@ function langLabel() { return settings.lang === 'en' ? 'EN' : '中文'; }
 function toggleLang() {
   settings.lang = settings.lang === 'en' ? 'zh' : 'en'; saveSettings(); syncHint();
   // 游戏里切语言也同步回站点，回到首页就是同一种语言
-  try { localStorage.setItem('xzLang', settings.lang); } catch (e) { }
+  try { localStorage.setItem('xzLang2', settings.lang); } catch (e) { }
 }
 
 // ── 难度：易 / 中 / 难（中 = 原来的手感，默认）──────────────────────
