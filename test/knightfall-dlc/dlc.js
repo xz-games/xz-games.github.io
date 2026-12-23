@@ -851,7 +851,7 @@
       const sp = 150 + EK.phase * 55;
       const dx = tg.x - e.x;
       e.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
-      e.y += (tg.y - e.y) * Math.min(1, dt * 5.5);
+      e.y = player.y - 66;   // 脚底线跟玩家一致（引擎对 ghost 也是吸到这个高度）
       e.face = dx >= 0 ? 1 : -1;
     }
     // 不许贴到玩家身上：始终留出"半步"的距离，不然它整个人糊在你身上看不见
