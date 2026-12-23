@@ -654,7 +654,10 @@ function syncClimber(G) {
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
   seg(neck, neck.clone().addScaledVector(up, 0.072), 0.038, MAT.skin, torch);
-  const head = sh.clone().addScaledVector(up, 0.178).addScaledVector(TO_WALL, 0.01);
+  const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
+  const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
+  const head = sh.clone().addScaledVector(up, 0.178).addScaledVector(TO_WALL, 0.01)
+    .addScaledVector(side, -upHand * 0.032).addScaledVector(FROM_WALL, 0.022);
   ball(head, 0.086, MAT.skin, 1.08, .94, 1.0);
   /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
   ball(head.clone().addScaledVector(FROM_WALL, 0.01).addScaledVector(up, -0.046), 0.077, MAT.hair, .62, .99, 1.0);
@@ -710,15 +713,19 @@ function syncClimber(G) {
       const dirAC = new THREE.Vector3().subVectors(C, A).normalize();
       const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
       const bendDir = outward.clone().multiplyScalar(.5).addScaledVector(FROM_WALL, .62).normalize();
-      const knee = A.clone().addScaledVector(dirAC, legLen * .5)
-        .addScaledVector(bendDir, Math.min(.028, legLen * .035));
+      const tucked = !!G.dyno && !!(rig && rig.lead === false);
+      const knee = A.clone()
+        .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
+        .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
       seg(A, knee, 0.082, MAT.pants, limbG);
       ball(knee, 0.068, MAT.pants, .96);
       seg(knee, C, 0.055, MAT.pants, limbG);
       ball(C, 0.046, MAT.pants, .95);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
-      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize().multiplyScalar(.78)
-        .addScaledVector(TO_WALL, .42).normalize();
+      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
+        .multiplyScalar(tucked ? 1 : .78)
+        .addScaledVector(TO_WALL, tucked ? .12 : .42)
+        .addScaledVector(up, tucked ? -.45 : 0).normalize();
       const shoe = slot(sph, MAT.shoe);
       shoe.position.copy(C).addScaledVector(toeDir, 0.075);
       shoe.quaternion.copy(basisQuat(toeDir, FROM_WALL));
