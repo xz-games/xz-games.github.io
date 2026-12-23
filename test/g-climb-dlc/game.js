@@ -1419,12 +1419,40 @@
         window.__R3D.resetOrbit(); ptr.lastTap = 0;
       } else ptr.lastTap = nowT;
     }
+    /* 长按 1 秒进入视角模式：之后拖动就是绕人做三维环绕。
+       手机上很容易一按就压到手脚上被抓走，只有长按才稳定拿到视角。 */
+    if (ptr.lookTimer) { clearTimeout(ptr.lookTimer); ptr.lookTimer = 0; }
+    if (window.__R3D && window.__R3D.orbitBy) {
+      ptr.lookTimer = setTimeout(function () {
+        ptr.lookTimer = 0;
+        if (ptr.id === null) return;
+        if (len2(ptr.x - ptr.downX, ptr.y - ptr.downY) > 120) return;
+        if (ptr.moved) return;
+        if (ptr.mode === 'limb' && ptr.limb >= 0) {
+          var LL = G.limbs[ptr.limb];
+          if (LL && LL.drag) LL.drag = false;
+          ptr.origin = null;
+        }
+        ptr.mode = 'look';
+        ptr.lastX = ptr.x; ptr.lastY = ptr.y;
+        window.__R3D.look = true;
+        if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { } }
+        ui.toast('视角模式 · 拖动绕人环绕，松手退出', '');
+      }, 1000);
+    }
     e.preventDefault();
   }
   function onMove(e) {
     if (ptr.id !== e.pointerId) return;
     var p = canvasPos(e);
     ptr.x = p.x; ptr.y = p.y;
+    if (ptr.mode === 'look') {
+      var R3l = window.__R3D;
+      if (R3l && R3l.orbitBy) R3l.orbitBy(p.x - ptr.lastX, p.y - ptr.lastY);
+      ptr.lastX = p.x; ptr.lastY = p.y;
+      e.preventDefault();
+      return;
+    }
     if (ptr.mode === 'pan') {
       /* 3D 版：拖空白 = 绕着攀爬者转视角（真 3D 环绕），不是平移 */
       var R3 = window.__R3D;
@@ -1474,6 +1502,8 @@
       }
     }
     ptr.origin=null;
+    if (ptr.lookTimer) { clearTimeout(ptr.lookTimer); ptr.lookTimer = 0; }
+    if (window.__R3D) window.__R3D.look = false;
     ptr.id = null; ptr.mode = null; ptr.limb = -1; ptr.moved = false;
     try { cv.releasePointerCapture(e.pointerId); } catch (err) { }
     e.preventDefault();
