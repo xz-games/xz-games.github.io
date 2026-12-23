@@ -152,16 +152,25 @@
     label(T('魔法师','Mage'),800,316,'#efdcb0');
     // 新手最常卡住的地方：不知道要点这扇门才开始。门框描一圈呼吸光 + 上方箭头和一行字
     {
-      const pu=.5+.5*Math.sin(performance.now()/380);
+      const pu=.5+.5*Math.sin(performance.now()/420);
+      const bob=Math.sin(performance.now()/620)*4;
       ctx.save();
-      ctx.strokeStyle='rgba(255,224,150,'+(.45+.55*pu).toFixed(3)+')';
-      ctx.lineWidth=2;ctx.strokeRect(488,220,116,190);
       ctx.textAlign='center';
-      ctx.fillStyle='rgba(255,232,170,'+(.62+.38*pu).toFixed(3)+')';
+      ctx.fillStyle='rgba(255,232,170,'+(.55+.45*pu).toFixed(3)+')';
       ctx.font='bold 15px Microsoft YaHei';
-      ctx.fillText(T('点这扇门开始','Click this gate to start'),546,205);
-      ctx.font='bold 20px Microsoft YaHei';
-      ctx.fillText('▼',546,219+5*pu);
+      ctx.fillText(T('点这扇门开始','Click this gate to start'),546,199);
+      // 门上方一枚慢慢上下浮的箭头，替掉原来那个贴在门上的方框
+      const ax=546,ay=212+bob;
+      ctx.fillStyle='rgba(255,232,170,'+(.55+.45*pu).toFixed(3)+')';
+      ctx.beginPath();
+      ctx.moveTo(ax,ay+13);
+      ctx.lineTo(ax-10,ay);
+      ctx.lineTo(ax-4,ay);
+      ctx.lineTo(ax-4,ay-8);
+      ctx.lineTo(ax+4,ay-8);
+      ctx.lineTo(ax+4,ay);
+      ctx.lineTo(ax+10,ay);
+      ctx.closePath();ctx.fill();
       ctx.restore();
     }
     const hero=selIdx;
