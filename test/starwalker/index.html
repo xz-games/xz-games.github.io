@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>星野行者 · STARWALKER</title>
+<link rel="stylesheet" href="wilds.css">
+</head>
+<body>
+<canvas id="realm" aria-label="星野行者 魔法大陆"></canvas>
+<div id="grade" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="mark" viewBox="0 0 76 54"><g fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round">
+ <path d="M38 2L44 20L62 26L44 32L38 51L32 32L14 26L32 20ZM24 9A22 22 0 0 0 24 44M52 9A22 22 0 0 1 52 44M6 23V29M70 23V29M38 21L40 26L38 31L36 26Z"/></g></symbol>
+ <symbol id="snd" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+ <symbol id="full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+ <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+ <symbol id="arr" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 7Q7 4 2 5v14q5-1 10 2 5-3 10-2V5Q17 4 12 7v14"/></symbol>
+</svg>
+<header><span id="fps" hidden></span>
+<button id="mapKey" class="disc" title="地图 M" hidden><svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22"/></svg></button>
+<button id="view" class="disc" title="第一人称（P 切换）" aria-label="视角"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 12s3.8-6.2 10-6.2S22 12 22 12s-3.8 6.2-10 6.2S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg></button>
+<button id="audio" class="disc" title="声音" aria-label="声音"><svg><use href="#snd"/></svg></button>
+<button id="screen" class="disc" title="全屏" aria-label="全屏"><svg><use href="#full"/></svg></button>
+<button id="menu" class="disc" title="暂停" aria-label="暂停" hidden><svg><use href="#pause"/></svg></button></header>
+<main id="title">
+ <div id="brand"><div class="eyebrow"><svg><use href="#mark"/></svg><span>STARWALKER</span></div>
+ <h1>星野行者</h1>
+ <p>九域之间，万物皆有魔法。</p>
+ <div class="row"><button id="go" class="action"><span>开始冒险</span><svg><use href="#arr"/></svg></button><button id="help"><svg><use href="#book"/></svg>玩法</button></div>
+ <button id="new" hidden>重新启程</button>
+ </div>
+</main>
+<div id="hud" hidden>
+ <div id="dot" aria-hidden="true"></div>
+ <section id="vitals"><div id="health"></div><div id="energy"><i></i></div>
+ <div id="stats"></div><div id="region"></div></section>
+ <div id="quest"></div>
+ <div id="foe" hidden><div id="foename"></div><div id="enemyhp"><i></i></div><b id="tell"></b></div>
+ <div id="way"><div id="target"></div><span id="distance"></span></div>
+ <div id="hint"></div><div id="notice"></div>
+ <button id="gust" data-key="KeyR">R 星风跃</button><button id="echo" data-key="KeyX" title="按一次留影，再按一次返回并穿击">X 回线</button><button id="summon" data-key="KeyV" title="用当前法术召唤驻守灯灵">V 唤灵</button><button id="ride" hidden data-key="KeyT">唤鹿</button><button id="petal" data-key="KeyB" hidden>B 花梯</button><div id="spells"></div>
+ <div id="keys"><span><kbd>WASD</kbd>行走</span><span><kbd>鼠标</kbd>视角</span><span><kbd>左键</kbd>施法</span><span><kbd>1–4</kbd>换法</span><span><kbd>F</kbd>连斩</span><span><kbd>K</kbd>格挡</span><span><kbd>Shift</kbd>闪避</span><span><kbd>空格</kbd>跳跃</span><span><kbd>E</kbd>互动</span><span><kbd>M</kbd>地图</span><span><kbd>C</kbd>转向</span><span><kbd>P</kbd>视角</span></div>
+ <div id="touch"><div id="pad"><i></i></div>
+ <button data-key="KeyJ">施法</button><button data-key="Space">跳跃</button><button data-key="KeyK">格挡</button><button data-key="ShiftLeft">闪避</button><button data-key="KeyE">互动</button><button data-key="KeyF">近战</button><button data-key="KeyC">转向</button></div>
+</div>
+<div id="hit"></div>
+<div id="veil" hidden><article><span id="small"></span><h2></h2><div id="copy"></div><div id="choices"></div></article></div>
+<script src="lib/three.min.js"></script>
+<script src="pigments-image.js"></script>
+<script src="craft.js"></script>
+<script src="radiance.js"></script>
+<script src="starland-image.js"></script>
+<script src="paintings.js"></script>
+<script src="atlas.js"></script>
+<script src="wonders.js"></script>
+<script src="traveller-image.js"></script>
+<script src="highcourt-image.js"></script>
+<script src="meadow-image.js"></script>
+<script src="guild-image.js"></script>
+<script src="cards-image.js"></script>
+<script src="wildwood-image.js"></script>
+<script src="hearth-image.js"></script>
+<script src="companions-image.js"></script>
+<script src="inkwork.js"></script>
+<script src="mantles.js"></script>
+<script src="bestiary.js"></script>
+<script src="hearth.js"></script>
+<script src="greenery.js"></script>
+<script src="parish.js"></script>
+<script src="weave.js"></script>
+<script src="brocade.js"></script>
+<script src="shuttle.js"></script>
+<script src="rime.js"></script>
+<script src="adventure.js"></script>
+<script src="combat.js"></script>
+<script src="mirror.js"></script>
+<script src="wind.js"></script>
+<script src="prism.js"></script>
+<script src="owl.js"></script>
+<script src="chimes.js"></script>
+<script src="range.js"></script>
+<script src="foundry.js"></script>
+<script src="orchid.js"></script>
+<script src="library.js"></script>
+<script src="caravan.js"></script>
+<script src="shade.js"></script>
+<script src="rally.js"></script>
+<script src="suspend.js"></script>
+<script src="skyway.js"></script>
+<script src="embers.js"></script>
+<script src="post.js"></script>
+<script src="petal-art.js"></script>
+<script src="corolla.js"></script>
+<script src="wayside.js"></script>
+<script src="guide.js"></script>
+<script src="journey.js"></script>
+</body></html>
