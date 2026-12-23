@@ -20,6 +20,8 @@
        max-width:94vw;overflow:hidden;text-overflow:ellipsis}
   body.portrait #hud{white-space:normal;text-align:center;line-height:1.5;max-width:min(92vw,560px);
        bottom:calc(6px + env(safe-area-inset-bottom));font-size:11.5px;border-radius:10px}
+  /* 横屏时画布底部已经印了一行操作说明，DOM 那行会压在画布上，藏掉 */
+  body:not(.portrait) #hud{display:none} /* xz-hud-hide */
   #rotTip{display:none;position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);
        color:#9fb6cd;font-size:12px;background:rgba(8,14,24,.5);padding:5px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
   body.portrait #rotTip{display:block}
@@ -33,6 +35,7 @@
 <div id="rotTip">竖屏也能玩 · 横过来视野更宽</div>
 <div id="hud">LMB melee (wheel = 6 blades) · Q shoot · 1~9 cast · RMB hold to aim · Shift dash · A/D move · Space/W jump · Esc settings</div>
 <script src="/owner.js?v=3"></script><script src="../playtime.js?v=20261221a"></script><script src="pixel-currency.js?v=20261221a"></script><script src="combat-art.js?v=20261221a"></script><script>window.XZ_OFFICIAL=true;window.drawTestPanel=function(){};</script><script src="main.js?v=20261221a"></script><script src="pixel-art.js?v=20261221a"></script><script src="pixel-knights.js?v=20261221a"></script><script src="characters-skins.js?v=20261221a"></script><script src="mage-shop.js?v=20261221a"></script><script src="trial-hub.js?v=20261221a"></script>
+<script src="../orient.js?v=1"></script>
 </body>
 </html>
 
