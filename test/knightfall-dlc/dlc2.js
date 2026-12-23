@@ -911,6 +911,10 @@
         const w = 120 + Math.pow(tt, 1.5) * 700;
         ctx.beginPath(); ctx.moveTo(cx3 - w / 2, y - 10); ctx.quadraticCurveTo(cx3, y - 84 - tt * 86, cx3 + w / 2, y - 10); ctx.stroke();
       }
+      // 顶上压暗一层，别让漏光变成一块"棕色的天"
+      const topD = ctx.createLinearGradient(0, 0, 0, VH * .34);
+      topD.addColorStop(0, 'rgba(4,6,11,.72)'); topD.addColorStop(.55, 'rgba(4,6,11,.28)'); topD.addColorStop(1, 'rgba(4,6,11,0)');
+      ctx.fillStyle = topD; ctx.fillRect(0, 0, VW, VH * .34);
       ctx.fillStyle = 'rgba(236,226,204,.78)'; ctx.font = '13px "Microsoft YaHei"'; ctx.textAlign = 'center';
       ctx.fillText(en ? 'UP THE STAIR' : '石阶还在往上', VW / 2, VH * .14);
     }
