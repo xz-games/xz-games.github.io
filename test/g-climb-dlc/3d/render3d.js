@@ -98,8 +98,8 @@ function fbm(x, y, oct) {
 
 function buildDepth(w, W) {
   const indoor = w.env === 'indoor';
-  const gx = Math.max(240, Math.min(430, Math.round(w.width * 26)));
-  const gy = Math.max(140, Math.round(gx * w.height / w.width));
+  const gx = Math.max(320, Math.min(620, Math.round(w.width * 52)));
+  const gy = Math.max(220, Math.min(1100, Math.round(gx * w.height / w.width)));
   const nx = gx + 1, ny = gy + 1;
   const D = new Float32Array(nx * ny);
   const cw = w.width / gx, ch = w.height / gy;
@@ -157,23 +157,45 @@ function buildDepth(w, W) {
       (r.a || 0.14) * (r.lit >= 0 ? 1 : -1) * 1.45, 1.15);
   }
 
-  /* 3) 抓手：室外是凹进去的天然口袋（口沿一圈微微凸起），室内是凸起的树脂点 */
-  for (const h of w.holds || []) {
-    const hw = Math.max(0.13, (h.w || 30) * 0.058);
-    if (indoor) {
-      bump(h.x, h.y, hw * 1.12, hw * 0.98, 0.055, 2.0);
-      bump(h.x, h.y, hw * 2.15, hw * 1.85, -0.02, 1.1);
-    } else {
-      bump(h.x, h.y, hw * 2.2, hw * 1.9, 0.02, 1.25);
-      bump(h.x, h.y, hw * 1.22, hw * 1.04, -0.078, 1.9);
+  /* 3) 抓手：数据里每个点其实是一条有长度、有角度的缝。
+        室外 = 手指插进去的凹槽（槽口一圈还被磨微凸），室内 = 凸起的树脂点。 */
+  const ridge = (ax, ay, bx, by, r0, r1, amp) => {
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r1) / cw)), i1 = Math.min(gx, Math.ceil((Math.max(ax, bx) + r1) / cw));
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - r1) / ch)), j1 = Math.min(gy, Math.ceil((Math.max(ay, by) + r1) / ch));
+    const vx = bx - ax, vy = by - ay, vl = vx * vx + vy * vy || 1e-6;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cw - ax, py = j * ch - ay;
+        let t = (px * vx + py * vy) / vl;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const dx = px - vx * t, dy = py - vy * t;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= r0 || d >= r1) continue;
+        const q = (d - r0) / (r1 - r0);
+        D[at(i, j)] += amp * (1 - q) * (1 - q);
+      }
     }
-  }
-
-  /* 4) 裂缝：沿折线挖成沟 */
+  };
+  for (const h of w.holds || []) {
+    const L = Math.max(0.06, h.len || (h.w || 30) * 0.02);
+    const a = h.ang || 0;
+    const dx = Math.cos(a) * L / 2, dy = Math.sin(a) * L / 2;
+    const x1 = h.x - dx, y1 = h.y - dy, x2 = h.x + dx, y2 = h.y + dy;
+    const r = Math.max(0.05, (h.w || 30) * 0.0017);
+    if (indoor) {
+      /* 树脂点：整条凸起来（岩馆的造型点），中间被手抠出一小条浅坑 */
+      ridge(x1, y1, x2, y2, 0, r * 1.25, 0.062);
+      carve(x1, y1, x2, y2, r * 0.34, -0.022);
+    } else {
+      /* 天然缝：挖一道有深度的槽，槽口两侧堆起一圈磨亮的唇 */
+      carve(x1, y1, x2, y2, r, -0.085);
+      ridge(x1, y1, x2, y2, r * 1.05, r * 2.15, 0.016);
+    }
+  }  /* 4) 裂缝：沿折线挖成沟 */
   for (const pts of seamPolylines(w)) {
     for (let k = 0; k < pts.length - 1; k++) {
       const p0 = pts[k], p1 = pts[k + 1];
-      carve(p0.x, p0.y, p1.x, p1.y, 0.055, -0.078);
+      carve(p0.x, p0.y, p1.x, p1.y, 0.072, -0.118);
     }
   }
 
@@ -206,7 +228,7 @@ function buildNormalMap(m, ratio) {
     for (let px = 0; px < wpx; px++) {
       const i = Math.round(px / wpx * (nx - 1));
       const l = at(i - stx, j), r = at(i + stx, j), dn = at(i, j - sty), up = at(i, j + sty);
-      let nX = (l - r) * 3.4, nY = (dn - up) * 3.4, nZ = 1;
+      let nX = (l - r) * 4.4, nY = (dn - up) * 4.4, nZ = 1;
       const len = Math.sqrt(nX * nX + nY * nY + 1) || 1;
       const o = (py * wpx + px) * 4;
       img.data[o] = (nX / len * .5 + .5) * 255;
@@ -287,6 +309,39 @@ function buildWorld3D(w, forced) {
   const bake = hook.bakeWall(Math.max(1024, Math.min(3072, wantPx, capPx)));
   if (!bake) return false;
 
+  /* 岩点凹口：把「手能抓的每个口子」在图上补一层接触阴影，形状跟缝一致（长条 + 斜角）。
+     网格再密也抓不住 3cm 的细缝，这层阴影配合法线贴图负责把「凹」读出来。 */
+  try {
+    const bc = bake.canvas, bg2 = bc.getContext('2d');
+    const sc2 = bc.width / w.width;
+    for (const h of (w.holds || [])) {
+      const L = Math.max(0.06, h.len || (h.w || 30) * 0.02);
+      const r = Math.max(0.05, (h.w || 30) * 0.0017);
+      const px = h.x * sc2;
+      const py = bc.height / 2 - (h.y - w.height * 0.42) * sc2;
+      const rx = Math.max(3, (L / 2 + r * 2.3) * sc2);
+      const ry = Math.max(2.2, r * 2.5 * sc2);
+      bg2.save();
+      bg2.translate(px, py);
+      bg2.rotate(-(h.ang || 0));          /* 画布 y 朝下，角度反号 */
+      bg2.scale(1, ry / rx);
+      const rg = bg2.createRadialGradient(0, 0, rx * 0.10, 0, 0, rx);
+      rg.addColorStop(0, 'rgba(8,6,3,.60)');
+      rg.addColorStop(.40, 'rgba(10,8,5,.42)');
+      rg.addColorStop(.74, 'rgba(12,10,7,.14)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      bg2.fillStyle = rg;
+      bg2.beginPath(); bg2.arc(0, 0, rx, 0, Math.PI * 2); bg2.fill();
+      /* 槽口上缘一道磨亮的口沿 */
+      bg2.beginPath();
+      bg2.arc(0, 0, rx * 0.99, Math.PI * 1.06, Math.PI * 1.94);
+      bg2.strokeStyle = 'rgba(232,214,184,.14)';
+      bg2.lineWidth = Math.max(1, rx * 0.05);
+      bg2.stroke();
+      bg2.restore();
+    }
+  } catch (e) { }
+
   wallTex = new THREE.CanvasTexture(bake.canvas);
   wallTex.colorSpace = THREE.SRGBColorSpace;
   wallTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -294,7 +349,7 @@ function buildWorld3D(w, forced) {
   state.world = w;
   state.depth = buildDepth(w, bake.worldW);
 
-  const SEG_X = 240, SEG_Y = Math.max(96, Math.round(SEG_X * w.height / w.width));
+  const SEG_X = 300, SEG_Y = Math.max(96, Math.round(SEG_X * w.height / w.width));
   const geo = new THREE.PlaneGeometry(w.width, w.height, SEG_X, SEG_Y);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -308,7 +363,7 @@ function buildWorld3D(w, forced) {
   const mat = new THREE.MeshStandardMaterial({
     map: wallTex, roughness: .96, metalness: 0,
     normalMap: buildNormalMap(state.depth, w.height / w.width),
-    normalScale: new THREE.Vector2(0.5, 0.5),
+    normalScale: new THREE.Vector2(0.82, 0.82),
     side: THREE.FrontSide
   });
   wallMesh = new THREE.Mesh(geo, mat);
