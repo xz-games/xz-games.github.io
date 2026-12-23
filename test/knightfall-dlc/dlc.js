@@ -929,6 +929,7 @@
     if (EK.swing > 0) EK.swing -= dt;
     if (e.dashVx) { e.x += e.dashVx * dt; e.dashVx *= Math.pow(.02, dt); if (Math.abs(e.dashVx) < 30) e.dashVx = 0; }
 
+
     // ⑤ 三段：血越少，抄得越快
     const r = e.hp / e.maxhp;
     if (r <= .66 && EK.phase === 1) { EK.phase = 2; EK.delay = .46; ekBurst(e, '它跟上了'); }
@@ -1187,6 +1188,56 @@
   // 颜色全部取自关卡的 sky/haze/accent/moon，画法和原版一致，只是层次多了。
   const h1 = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
 
+    // ── 像素工具：硬边圆盘 / 缓存的两色月亮
+    function pxShade(hex, k) {
+      const n = parseInt(String(hex).replace('#', '').slice(0, 6), 16);
+      const r = Math.min(255, Math.round(((n >> 16) & 255) * k));
+      const g2 = Math.min(255, Math.round(((n >> 8) & 255) * k));
+      const b2 = Math.min(255, Math.round((n & 255) * k));
+      return 'rgb(' + r + ',' + g2 + ',' + b2 + ')';
+    }
+    function pxDisc(cx, cy, r, color) {
+      ctx.fillStyle = color;
+      const P2 = 3;
+      for (let y = -r; y <= r; y += P2) {
+        const half = Math.sqrt(Math.max(0, r * r - y * y));
+        ctx.fillRect(Math.round(cx - half), Math.round(cy + y), Math.round(half * 2), P2);
+      }
+    }
+    const moonCache = {};
+    function pxMoon(cx, cy, R, hex) {
+      const key = hex + '_' + R;
+      let cv = moonCache[key];
+      if (!cv) {
+        const S = R * 2 + 6, P2 = 3;
+        cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+        const g = cv.getContext('2d');
+        for (let y = -R; y <= R; y += P2) {
+          for (let x = -R; x <= R; x += P2) {
+            if (x * x + y * y > R * R) continue;
+            const lit = (-x * .70 + -y * .70) / R;
+            g.fillStyle = lit > .10 ? hex : pxShade(hex, .70);
+            g.fillRect(Math.round(R + 3 + x), Math.round(R + 3 + y), P2, P2);
+          }
+        }
+        const cr = [[-14, -10, 7], [-2, 11, 5], [12, 4, 6], [21, -14, 4], [-24, 7, 4], [4, -19, 5], [17, 17, 4], [-6, -2, 3]];
+        for (const cr1 of cr) {
+          const ox = cr1[0], oy = cr1[1], rr = cr1[2];
+          g.fillStyle = pxShade(hex, .52);
+          for (let y = -rr; y <= rr; y += P2) {
+            for (let x = -rr; x <= rr; x += P2) {
+              if (x * x + y * y > rr * rr) continue;
+              g.fillRect(Math.round(R + 3 + ox + x), Math.round(R + 3 + oy + y), P2, P2);
+            }
+          }
+          g.fillStyle = 'rgba(236,245,255,.4)';
+          g.fillRect(Math.round(R + 3 + ox - rr + P2), Math.round(R + 3 + oy - rr), P2, P2);
+        }
+        moonCache[key] = cv;
+      }
+      ctx.drawImage(cv, Math.round(cx - R - 3), Math.round(cy - R - 3));
+    }
+
   drawBg = function () {
     const lv = L(), now = performance.now(), cam = camera;
     // ① 天
@@ -1321,63 +1372,20 @@
       }
     }
 
-    // ⑥ 月：晕三环 + 月盘 + 月海 + 环形山 + 明暗交界 + 云带穿过
+    // ⑥ 月：像素圆盘（两色 + 环形山），光晕走阶梯环，不用径向渐变
     const mx = VW * .74 - cam.x * .04, my = 118 - cam.y * .06, R = 47;
-    ctx.globalCompositeOperation = 'lighter';
-    const rg = ctx.createRadialGradient(mx, my, 6, mx, my, 196);
-    rg.addColorStop(0, lv.moon + '3c');
-    rg.addColorStop(.42, lv.moon + '14');
-    rg.addColorStop(1, 'transparent');
-    ctx.fillStyle = rg; ctx.fillRect(mx - 196, my - 196, 392, 392);
-    for (let i = 1; i <= 3; i++) {
-      ctx.strokeStyle = 'rgba(150,190,255,' + (.05 / i).toFixed(3) + ')';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(mx, my, R + 11 + i * 15, 0, TAU); ctx.stroke();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    const disc = ctx.createRadialGradient(mx - 16, my - 18, 4, mx, my, R);
-    disc.addColorStop(0, lv.moon); disc.addColorStop(.74, lv.moon); disc.addColorStop(1, '#0d2350');
-    ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, R, 0, TAU); ctx.fill();
-
-    ctx.save();
-    ctx.beginPath(); ctx.arc(mx, my, R - .5, 0, TAU); ctx.clip();
-    // 月海
-    ctx.fillStyle = 'rgba(30,52,88,.26)';
-    ctx.beginPath(); ctx.ellipse(mx - 13, my + 5, 25, 19, .4, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(mx + 17, my - 13, 14, 11, -.3, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(30,52,88,.16)';
-    ctx.beginPath(); ctx.ellipse(mx + 6, my + 26, 18, 10, .1, 0, TAU); ctx.fill();
-    // 环形山：暗坑 + 朝光那一侧的一道亮边
-    const craters = [[-14, -10, 10], [-2, 11, 7], [12, 4, 9], [21, -14, 5], [-24, 7, 5], [4, -19, 6], [17, 17, 6], [-6, -2, 3.5]];
-    for (const cr of craters) {
-      ctx.fillStyle = 'rgba(18,34,60,.5)';
-      ctx.beginPath(); ctx.arc(mx + cr[0], my + cr[1], cr[2], 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(230,242,255,.26)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(mx + cr[0] - .6, my + cr[1] - .6, cr[2], Math.PI * .92, Math.PI * 1.9); ctx.stroke();
-    }
-    // 明暗交界：右下角压暗，球才有体积
-    const sh = ctx.createLinearGradient(mx - R, my - R, mx + R, my + R);
-    sh.addColorStop(0, 'rgba(4,10,20,0)');
-    sh.addColorStop(.6, 'rgba(4,10,20,0)');
-    sh.addColorStop(1, 'rgba(4,10,20,.44)');
-    ctx.fillStyle = sh; ctx.fillRect(mx - R, my - R, R * 2, R * 2);
-    ctx.restore();
-
-    // 一片薄云斜着掠过月面（只画在月盘里，边上要化开，别成一条黑杠）
+    for (let i = 4; i >= 1; i--) pxDisc(mx, my, R + i * 11, 'rgba(150,190,255,' + (.016 * (5 - i)).toFixed(3) + ')');
+    pxMoon(mx, my, R, lv.moon);
+    // 一片薄云斜着掠过月面：硬边的两层，不用渐变
     {
       const drift = Math.sin(now * .00006) * 14;
       ctx.save();
       ctx.beginPath(); ctx.arc(mx, my, R - .5, 0, TAU); ctx.clip();
       ctx.translate(mx, my + 6); ctx.rotate(-.09);
-      const cg = ctx.createLinearGradient(-R, -8, -R, 8);
-      cg.addColorStop(0, 'rgba(9,18,33,0)');
-      cg.addColorStop(.42, 'rgba(9,18,33,.28)');
-      cg.addColorStop(.58, 'rgba(9,18,33,.28)');
-      cg.addColorStop(1, 'rgba(9,18,33,0)');
-      ctx.fillStyle = cg;
-      ctx.fillRect(-R - 6 + drift, -8, (R + 6) * 2, 16);
-      ctx.fillStyle = 'rgba(150,190,245,.06)';
-      ctx.fillRect(-R - 6 + drift, 5.2, (R + 6) * 2, 1.2);
+      ctx.fillStyle = 'rgba(9,18,33,.22)';
+      ctx.fillRect(-R - 6 + drift, -6, (R + 6) * 2, 12);
+      ctx.fillStyle = 'rgba(150,190,245,.07)';
+      ctx.fillRect(-R - 6 + drift, 6, (R + 6) * 2, 2);
       ctx.restore();
     }
 
