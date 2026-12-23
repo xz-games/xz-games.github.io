@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>引力井 · 实验记录</title>
+<style>
+  :root{
+    --paper:#f2e9d5;
+    --paper2:#e7dcc2;
+    --ink:#2b3644;
+    --ink2:#5c6975;
+    --red:#ac3a2c;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden;background:#e7dcc2;color:var(--ink);
+    font-family:KaiTi,STKaiti,"Kaiti SC","楷体",Georgia,serif;
+    -webkit-font-smoothing:antialiased;user-select:none}
+  canvas{position:fixed;inset:0;display:block;touch-action:none}
+  .hud{position:fixed;inset:0;pointer-events:none;font-size:clamp(12px,1.06vw,16px)}
+  .hud button,.hud input,.hud .panel{pointer-events:auto}
+
+  .tl{position:absolute;left:clamp(26px,3vw,54px);top:clamp(26px,4vh,50px);max-width:min(30em,46vw)}
+  .stamp-lg{display:inline-block;font-family:ui-monospace,Consolas,monospace;font-size:.72em;
+    letter-spacing:.22em;color:var(--red);border:1.5px solid var(--red);padding:.16em .5em .12em;
+    transform:rotate(-1.6deg);opacity:.86}
+  h1{margin:.34em 0 .26em;font-size:1.52em;font-weight:400;letter-spacing:.04em;line-height:1.26;
+    font-family:KaiTi,STKaiti,"楷体",serif;
+    text-shadow:0 0 9px rgba(242,233,213,.95),0 0 9px rgba(242,233,213,.95)}
+  h1::after{content:'';display:block;width:4.2em;height:2px;margin-top:.24em;
+    background:linear-gradient(90deg,rgba(43,54,68,.5),rgba(43,54,68,.10) 70%,transparent);
+    transform:rotate(-.4deg)}
+  .sub{margin:.6em 0 0;color:var(--ink2);font-size:.86em;line-height:1.72;max-width:27em;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+    text-shadow:0 0 8px rgba(242,233,213,.95),0 0 8px rgba(242,233,213,.95)}
+  .sub i{font-style:normal;border-bottom:1.5px solid rgba(172,58,44,.5);color:#8f4738}
+
+  .tr{position:absolute;right:clamp(16px,2.6vw,46px);top:clamp(14px,2.4vh,36px);display:flex;gap:.55em;flex-wrap:wrap;justify-content:flex-end}
+  button{font:inherit;font-size:1em;color:var(--ink);background:var(--paper);
+    border:1.6px solid var(--ink);border-radius:2px;padding:.42em .86em .34em;cursor:pointer;
+    box-shadow:2.5px 3px 0 rgba(43,54,68,.22);
+    transition:transform .08s,box-shadow .08s,background .15s;letter-spacing:.02em}
+  button:nth-child(1){transform:rotate(-.9deg)}
+  button:nth-child(2){transform:rotate(.6deg)}
+  button:nth-child(3){transform:rotate(-.4deg)}
+  button:nth-child(4){transform:rotate(.9deg)}
+  button:hover{background:#fbf5e4}
+  button:active{transform:translate(2px,2px)!important;box-shadow:0 0 0 rgba(0,0,0,0)}
+  button.fire{background:#f6ecd2;border-width:2px;box-shadow:3px 3.5px 0 rgba(172,58,44,.30);
+    border-color:var(--red);color:#8f3125}
+  button.fire:hover{background:#fbefd6}
+  button.on{background:#2b3644;color:#f2e9d5;border-color:#1b232d}
+  button kbd{font:inherit;font-family:ui-monospace,Consolas,monospace;font-size:.66em;
+    opacity:.5;margin-left:.42em;letter-spacing:.06em}
+
+  .dots{position:absolute;left:clamp(26px,3vw,54px);bottom:clamp(22px,4.4vh,52px);display:flex;gap:.66em;align-items:center}
+  .dots b{display:block;width:.62em;height:.62em;border:1.4px solid var(--ink);border-radius:50%;opacity:.42}
+  .dots b.done{opacity:.8;background:var(--ink)}
+  .dots b.on{opacity:1;border-color:var(--red);background:var(--red);transform:scale(1.15)}
+
+  .panel{position:absolute;left:50%;bottom:clamp(14px,2.6vh,32px);transform:translate(-50%,180%) rotate(-.5deg);
+    display:flex;align-items:center;gap:.9em;flex-wrap:wrap;justify-content:center;max-width:min(94vw,40em);
+    padding:.62em 1em .58em 1.1em;
+    background:#f7efdc;border:1.6px solid var(--ink);border-radius:2px;
+    box-shadow:3px 4px 0 rgba(43,54,68,.20);
+    transition:transform .3s cubic-bezier(.2,.9,.2,1),opacity .2s;opacity:0}
+  .panel.on{transform:translate(-50%,0) rotate(-.5deg);opacity:1}
+  .panel .tag{color:var(--ink2);font-size:.92em;white-space:nowrap}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:min(32vw,260px);height:20px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:1.5px;background:var(--ink)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5.8px;
+    border-radius:50%;background:#f7efdc;border:1.8px solid var(--red)}
+  input[type=range]::-moz-range-track{height:1.5px;background:var(--ink)}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#f7efdc;border:1.8px solid var(--red)}
+  .panel .val{font-family:ui-monospace,Consolas,monospace;font-size:.98em;min-width:3.2em;text-align:right;color:var(--red)}
+  .panel .mini{font-size:.9em;padding:.34em .6em .28em;box-shadow:1.5px 2px 0 rgba(43,54,68,.2)}
+
+  #toast{position:absolute;left:50%;bottom:clamp(88px,13vh,140px);transform:translate(-50%,8px) rotate(-1.4deg);
+    padding:.62em 1.05em .52em;background:#f7e9ac;border:1px solid rgba(43,54,68,.25);
+    color:#4a3f24;font-size:1em;opacity:0;transition:.28s;white-space:nowrap;
+    box-shadow:2px 3px 6px rgba(43,54,68,.18)}
+  #toast.on{opacity:1;transform:translate(-50%,0) rotate(-1.4deg)}
+  #toast::before{content:'';position:absolute;left:50%;top:-7px;width:34px;height:12px;margin-left:-17px;    background:rgba(255,255,255,.42);transform:rotate(-3deg);border:1px solid rgba(43,54,68,.14)}
+
+  #over{position:fixed;inset:0;display:none;place-items:center;background:rgba(58,50,34,.46);pointer-events:auto}
+  #over.on{display:grid}
+  .card{position:relative;text-align:center;padding:2.2em 2.8em 2em;background:#f7efdc;
+    border:1.6px solid var(--ink);box-shadow:7px 9px 0 rgba(43,54,68,.22);
+    max-width:min(30em,86vw);transform:rotate(-.7deg)}
+  .card::after{content:'';position:absolute;left:50%;bottom:-13px;width:62%;height:22px;margin-left:-31%;
+    background:radial-gradient(ellipse at center,rgba(43,54,68,.20),transparent 70%)}
+  .card .eyebrow{font-family:ui-monospace,Consolas,monospace;font-size:.72em;letter-spacing:.24em;color:var(--ink2)}
+  .card h2{margin:.4em 0 .5em;font-size:2.05em;font-weight:400;letter-spacing:.06em;font-family:KaiTi,STKaiti,"楷体",serif}
+  .card .stars{color:rgba(166,54,42,.9);font-size:1.4em;letter-spacing:.34em;margin:-.5em 0 .7em;min-height:0}
+  .card .stars:empty{display:none}
+  .card p{margin:0 0 1.5em;color:#57616c;line-height:1.8;font-size:1em}
+  .card .row{display:flex;gap:.7em;justify-content:center;flex-wrap:wrap}
+  .seal{position:absolute;right:1.5em;top:1.35em;width:3.6em;height:3.6em;border:2.4px solid rgba(172,58,44,.8);
+    color:rgba(172,58,44,.9);display:grid;place-items:center;font-size:1em;line-height:1.05;
+    transform:rotate(9deg);letter-spacing:.06em;padding:.1em}
+  .seal span{font-size:1.02em}
+
+  /* ============ 屏幕：主菜单 / 关卡列表 / 编辑器 ============ */
+  body[data-screen="menu"] .tl,body[data-screen="menu"] .tr,
+  body[data-screen="menu"] .dots,body[data-screen="menu"] .panel,
+  body[data-screen="list"] .tl,body[data-screen="list"] .tr,
+  body[data-screen="list"] .dots,body[data-screen="list"] .panel,
+  body[data-screen="edit"] .tl,body[data-screen="edit"] .tr,
+  body[data-screen="edit"] .dots,body[data-screen="edit"] .panel{display:none}
+
+  .screen{position:fixed;inset:0;z-index:20;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:clamp(14px,3vh,34px) 14px clamp(20px,4vh,44px);background:var(--paper)}
+  .screen.on{display:flex}
+  .screen::before{content:'';position:fixed;inset:0;pointer-events:none;
+    background-image:
+      repeating-linear-gradient(0deg,rgba(96,128,166,.10) 0 1px,transparent 1px 27px),
+      repeating-linear-gradient(90deg,rgba(96,128,166,.10) 0 1px,transparent 1px 27px)}
+
+  .sheet{position:relative;z-index:1;max-width:min(780px,100%);margin:auto;background:#f7efdc;
+    border:1.7px solid var(--ink);box-shadow:7px 9px 0 rgba(43,54,68,.18);
+    padding:clamp(18px,3.2vh,32px) clamp(16px,3.2vw,38px);transform:rotate(-.35deg)}
+  .sheet .stamp-lg{margin-bottom:.2em}
+  .sheet h2{margin:.34em 0 .2em;font-size:1.92em;font-weight:400;letter-spacing:.04em}
+  .sheet .lead{margin:0 0 1.1em;color:var(--ink2);font-size:.98em;line-height:1.8;max-width:34em}
+  .sheet .lead i{font-style:normal;border-bottom:1.5px solid rgba(172,58,44,.5);color:#8f4738}
+
+  .mbig{display:block;width:100%;text-align:left;padding:.72em .92em .66em;margin:.5em 0;font-size:1.05em;
+    box-shadow:3px 4px 0 rgba(43,54,68,.18)}
+  .mbig small{display:block;font-size:.72em;color:var(--ink2);margin-top:.22em;letter-spacing:.02em}
+  .mbig.fire{background:#f6ecd2;border-color:var(--red);color:#8f3125}
+  .mfoot{display:flex;gap:.6em;flex-wrap:wrap;margin-top:1.1em}
+  .mfoot button{font-size:.92em;padding:.38em .8em .32em;box-shadow:2px 2.4px 0 rgba(43,54,68,.16)}
+
+  .lrow{display:flex;align-items:center;gap:.7em;padding:.5em 0;border-bottom:1px dashed rgba(43,54,68,.26)}
+  .lrow:last-child{border-bottom:0}
+  .lrow .lc{font-family:ui-monospace,Consolas,monospace;font-size:.7em;color:var(--ink2);letter-spacing:.12em;min-width:5.2em}
+  .lrow .lt{flex:1;font-size:1.02em;line-height:1.4}
+  .lrow .lt em{display:block;font-style:normal;font-size:.74em;color:var(--ink2);margin-top:.15em}
+  .lrow .lb{font-size:.76em;color:var(--ink2);white-space:nowrap}
+  .lrow button{font-size:.88em;padding:.3em .66em .26em;box-shadow:1.6px 2px 0 rgba(43,54,68,.16)}
+  .lrow .mini-x{border-color:rgba(172,58,44,.55);color:#8f3125}
+
+  /* 编辑器 */
+  #edit{background:transparent;pointer-events:none;padding:0;overflow:hidden}
+  #edit.on{display:block}
+  #edit::before{content:none}
+  #editTop,#editBottom{position:fixed;left:0;right:0;z-index:22;pointer-events:auto;
+    background:rgba(242,233,213,.95);display:flex;gap:.5em;flex-wrap:wrap;align-items:center;
+    padding:.6em clamp(10px,2vw,24px)}
+  #editTop{top:0;border-bottom:1.4px solid rgba(43,54,68,.4)}
+  #editBottom{bottom:0;border-top:1.4px solid rgba(43,54,68,.4)}
+  #editTop .etool{font-size:.92em;padding:.34em .74em .28em;box-shadow:1.6px 2px 0 rgba(43,54,68,.16)}
+  #editTop .etool.on{background:#2b3644;color:var(--paper);border-color:#1b232d}
+  #editTop .sep{width:1px;height:1.5em;background:rgba(43,54,68,.3);margin:0 .2em}
+  #editTop .eh{font-size:.88em;color:var(--ink2);flex:1;min-width:11em}
+  #pInsp{display:none;align-items:center;gap:.45em;padding:.18em .5em;border:1.4px solid rgba(43,54,68,.55);
+    border-radius:3px;background:#fbf5e4}
+  #pInsp.on{display:inline-flex}
+  #pInsp b{font-size:.92em;color:var(--red,#a6362a)}
+  #pInsp label{display:inline-flex;align-items:center;gap:.25em;font-size:.86em;color:var(--ink2)}
+  #pInsp input{font:inherit;font-size:.92em;width:2.8em;text-align:center;background:#fbf5e4;
+    border:1.3px solid var(--ink);border-radius:2px;padding:.14em .2em;color:var(--ink)}
+  #pInsp select{font:inherit;font-size:.9em;background:#fbf5e4;border:1.3px solid var(--ink);
+    border-radius:2px;padding:.14em .2em;color:var(--ink)}
+  #pInsp button{font-size:.86em;padding:.24em .5em}
+  #editBottom label{display:flex;align-items:center;gap:.32em;font-size:.86em;color:var(--ink2)}
+  #editBottom input[type=text],#editBottom input[type=number]{
+    font:inherit;font-size:.98em;color:var(--ink);background:#fbf5e4;border:1.3px solid var(--ink);
+    border-radius:2px;padding:.22em .42em;width:9.5em}
+  #editBottom input[type=number]{width:3.6em}
+  #editBottom button{font-size:.92em;padding:.36em .72em .3em;box-shadow:1.6px 2px 0 rgba(43,54,68,.16)}
+
+  /* 分享 / 导入小窗 */
+  #dlg{position:fixed;inset:0;z-index:40;display:none;place-items:center;background:rgba(58,50,34,.46);padding:16px}
+  #dlg.on{display:grid}
+  #dlg .card{max-width:min(34em,92vw);transform:rotate(-.4deg)}
+  #dlg textarea{width:100%;min-height:7.5em;font:inherit;font-size:.86em;background:#fbf5e4;
+    border:1.3px solid var(--ink);border-radius:2px;padding:.5em;color:var(--ink);resize:vertical;user-select:text}
+  #dlg .card p{margin:.4em 0 1em}
+  #dlg .row{margin-top:1em}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud">
+  <div class="tl">
+    <div class="stamp-lg" id="kCode">EXP. 01</div>
+    <h1 id="title">—</h1>
+    <p class="sub" id="sub">—</p>
+  </div>
+  <div class="tr">
+    <button id="bType">核：引力</button>
+    <button class="fire" id="bFire">发射<kbd>space</kbd></button>
+    <button id="bFast">四倍速<kbd>S</kbd></button>
+    <button id="bPrev">预演<kbd>T</kbd></button>
+    <button id="bReset">重来<kbd>R</kbd></button>
+    <button id="bClear">清空<kbd>C</kbd></button>
+    <button id="bMenu">菜单</button>
+  </div>
+  <div class="dots" id="dots"></div>
+
+  <div class="panel" id="panel">
+    <span class="tag">体积 = 引力</span>
+    <input type="range" id="size" min="18" max="88" step="1" value="48">
+    <span class="val" id="sizeVal">48</span>
+    <button class="mini" id="bPol">换极性 (F)</button>
+    <button class="mini" id="bDel">删掉这颗 (X)</button>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<div id="over"><div class="card">
+  <div class="seal"><span id="seal">准</span></div>
+  <div class="eyebrow" id="oEye">RESULT</div>
+  <h2 id="oTitle">命中</h2>
+  <div class="stars" id="oStars"></div>
+  <p id="oText"></p>
+  <div class="row">
+    <button class="fire" id="bNext">下一关<kbd>space</kbd></button>
+    <button id="bAgain">再来一次</button>
+  </div>
+</div></div>
+
+<!-- ================= 主菜单 ================= -->
+<div class="screen on" id="menu">
+  <div class="sheet">
+    <div class="stamp-lg">NOTEBOOK · GRAVITY WELL</div>
+    <h2>引力井</h2>
+    <p class="lead">一本潦草的物理实验记录本。放下<i>引力核</i>把球拽弯，让它砸在靶心上。</p>
+    <button class="mbig fire" id="mChallenge">挑战<small>教学关 + 11 关实验记录</small></button>
+    <button class="mbig" id="mEditor">造关<small>自己画墙、放核、定靶心，做完了发链接给人玩</small></button>
+    <button class="mbig" id="mMine">我的关卡<small id="mMineSub">还没有存过</small></button>
+    <div class="mfoot">
+      <button id="mImport">导入分享码</button>
+      <button id="mHelp">怎么玩</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 关卡列表 ================= -->
+<div class="screen" id="list">
+  <div class="sheet">
+    <div class="stamp-lg" id="listStamp">挑战</div>
+    <h2 id="listTitle">实验记录</h2>
+    <p class="lead" id="listLead"></p>
+    <div id="listBody"></div>
+    <div class="mfoot">
+      <button id="listBack">回主菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 造关 ================= -->
+<div class="screen" id="edit">
+  <div id="editTop">
+    <button class="etool on" data-tool="wall">墙</button>
+    <button class="etool" data-tool="kill">死墙</button>
+    <button class="etool" data-tool="target">靶心</button>
+    <button class="etool" data-tool="launch">发射筒</button>
+    <button class="etool" data-tool="portal">传送门</button>
+    <button class="etool" data-tool="erase">擦掉</button>
+    <span class="sep"></span>
+    <span id="pInsp">
+      <b id="pInspName">A</b>
+      <label>名字<input type="text" id="pName" maxlength="3" spellcheck="false"></label>
+      <label>去到<select id="pTo"></select></label>
+      <button id="pDel">删掉这门</button>
+    </span>
+    <span class="sep"></span>
+    <button id="eUndo">撤销</button>
+    <button id="eRedo">重做</button>
+    <span class="eh" id="eHint">按住在纸上拖，画一堵墙</span>
+  </div>
+  <div id="editBottom">
+    <label>关卡名<input type="text" id="eName" maxlength="16" placeholder="比如 三重门 2"></label>
+    <label>昵称<input type="text" id="eBy" maxlength="12" placeholder="不填就匿名"></label>
+    <label>提示<input type="text" id="eNote" maxlength="22" placeholder="选填"></label>
+    <label>核数<input type="number" id="eMax" min="1" step="1" value="3"></label>
+    <span class="sep"></span>
+    <button class="fire" id="eTest">试玩</button>
+    <button id="eSave">存下</button>
+    <button id="eShare">发布</button>
+    <button id="eExit">退出</button>
+  </div>
+</div>
+
+<!-- ================= 小窗 ================= -->
+<div id="dlg"><div class="card sheet">
+  <div class="stamp-lg" id="dlgStamp">SHARE</div>
+  <h2 id="dlgTitle">分享</h2>
+  <p class="lead" id="dlgLead"></p>
+  <textarea id="dlgBody" spellcheck="false"></textarea>
+  <div class="row">
+    <button class="fire" id="dlgOk">复制</button>
+    <button id="dlgCancel">关掉</button>
+  </div>
+</div></div>
+
+<script>
+'use strict';
+/* ==========================================================================
+   引力井 —— 一本潦草的物理实验记录本
+   纸上手绘：墨线、红铅笔批注、排线填充、逐帧抖线（每秒 6 次重新"描"一遍）。
+   玩法：放下「引力核」（不能移动主体，只能拖位置和改体积），体积就是引力，
+   用它把发射出去的小球拽到靶心上。打偏了就看上一发留下的红线。
+   ========================================================================== */
+
+const VW = 1280, VH = 720;
+const STEP = 1/180;
+const G_K = 4.6e6, SOFT = 1800, MAX_ACC = 5200;
+const BALL_R = 8, SWALLOW = 0.60, MAX_LIFE = 10;
+
+/* 发射筒朝向：只由关卡决定（造关时能转），玩的时候锁死，玩家不能调 */
+function aimLimit(lv){ return 0; }
+function aimBase(lv){ const l = lv.launch; return (l.a0 == null) ? l.a : l.a0; }
+function clampAimTo(lv, a){
+  const lim = aimLimit(lv), base = aimBase(lv);
+  if (!lim) return base;
+  let d = a - base;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  d = Math.max(-lim, Math.min(lim, d));
+  return base + d;
+}
+const DEG = 180 / Math.PI;
+
+const C = {
+  ink:'rgba(40,50,62,.94)',
+  ink2:'rgba(40,50,62,.42)',
+  graphite:'rgba(96,106,118,.55)',
+  red:'rgba(166,54,42,.9)',
+  redSoft:'rgba(166,54,42,.42)'
+};
+
+/* ------------------------- 关卡 ------------------------- */
+const LEVELS = [
+{ title:'先让它拐个弯', code:'EXP. 01',
+  hint:'点空白处放一个<i>引力核</i>，球经过时会被拽弯。滚轮或下面的纸条改体积。',
+  note:'球会朝这边拐 ↷',
+  launch:{x:110,y:430,a:-0.02,speed:350}, target:{x:1020,y:300,r:34}, walls:[], maxCores:1 },
+{ title:'压到下面去', code:'EXP. 02',
+  hint:'靶心在低处。把核放在球的下方，让引力把它往下拽。',
+  note:'往下压 ↓',
+  launch:{x:110,y:300,a:0.12,speed:360}, target:{x:1020,y:600,r:32}, walls:[], maxCores:1 },
+{ title:'翻过那堵墙', code:'EXP. 03',
+  hint:'直着走会撞墙。把核架在墙上方，整条弹道会被抬过去。',
+  note:'从上面绕过去',
+  launch:{x:110,y:430,a:-0.04,speed:380}, target:{x:1050,y:245,r:34}, walls:[{x:620,y:250,w:60,h:300}], maxCores:2 },
+{ title:'从缝里钻', code:'EXP. 04',
+  hint:'墙中间留了道缝。先让球穿过去，再在墙后放核把它拎上来。',
+  note:'缝只有这么宽 ⇕',
+  launch:{x:110,y:352,a:0.05,speed:400}, target:{x:1065,y:250,r:30},
+  walls:[{x:640,y:0,w:56,h:300},{x:640,y:400,w:56,h:320}], maxCores:2 },
+{ title:'两颗核', code:'EXP. 05',
+  hint:'靠太近会把球吞掉。核放墙的另一侧，先压到墙下沿再托上去。',
+  note:'别靠太近，会吸进去',
+  launch:{x:110,y:150,a:0.02,speed:420}, target:{x:1080,y:610,r:32},
+  walls:[{x:700,y:0,w:40,h:430}], maxCores:2 },
+{ title:'贴地滑行', code:'EXP. 06',
+  hint:'出口是下面那条窄缝。先把球压到低空，出了缝再托起来。',  note:'贴地走，别撞顶',
+  launch:{x:120,y:300,a:0.16,speed:380}, target:{x:1080,y:300,r:30},
+  walls:[{x:520,y:0,w:44,h:520},{x:520,y:620,w:44,h:100}], maxCores:2 },
+{ title:'会动的靶心', code:'EXP. 07',
+  hint:'靶心在上下浮动。路线搭好，等它飘进弹道再按发射。',
+  note:'等它下来再打 ↕',
+  launch:{x:110,y:420,a:-0.02,speed:380}, target:{x:1060,y:390,r:30,sway:70,swaySpeed:0.6},
+  walls:[{x:600,y:0,w:40,h:420}], maxCores:2 },
+{ title:'三重门', code:'EXP. 08',
+  hint:'三道墙，三个转折，三颗核。没有预览线——照上一发的红线慢慢改。',
+  note:'一路往上再往下',
+  launch:{x:110,y:240,a:0.03,speed:400}, target:{x:1120,y:600,r:30},
+  walls:[{x:480,y:0,w:40,h:380},{x:480,y:520,w:40,h:200},{x:800,y:200,w:40,h:520}], maxCores:3 },
+{ title:'推开它', code:'EXP. 09', par:1,
+  hint:'这是<i>排斥核</i>——和引力反着来，会把球往外推。放在球路下面，把球顶上去。',
+  note:'排斥核：朝外推 ↗',
+  launch:{x:110,y:430,a:0.0,speed:400}, target:{x:1040,y:260,r:48},
+  guide:{ x:920, y:560, r:48 },
+  walls:[], maxCores:2, allowRepel:true },
+{ title:'钻过去', code:'EXP. 10', par:1,
+  hint:'墙上没缝。<i>传送门</i>：从 A 进去，从 B 原样出来，方向不变。出来了还得抬一下。',
+  note:'A 进 B 出，再往上抬',
+  launch:{x:110,y:360,a:0.0,speed:380}, target:{x:1090,y:180,r:42},
+  walls:[{x:640,y:0,w:56,h:720}],
+  portals:[{x:560,y:360,r:40,n:'A',to:1},{x:760,y:470,r:40,n:'B',to:0}],
+  guide:{ x:880, y:360, r:60 },
+  maxCores:2, allowRepel:true },
+{ title:'别碰红叉', code:'EXP. 11', par:1,
+  hint:'画着红叉的是<i>死墙</i>——球一碰就碎，不是弹回来。这条平路正好压在它上面，把球从上面抬过去。',
+  note:'红叉墙：碰了就死',
+  launch:{x:110,y:500,a:0.06,speed:380}, target:{x:1030,y:300,r:42},
+  walls:[{x:560,y:460,w:44,h:150,k:1}],
+  maxCores:2, allowRepel:true }
+];
+
+/* ------------------------- 状态 ------------------------- */
+let idx = 0, L = LEVELS[0];
+let wells = [], sel = -1;
+let mode = 'aim';let ball = null, trail = [], parts = [], rings = [];
+let aimDrag = false, aimPending = false;   // 正在拖发射筒改朝向（pending：按下了还没动）
+let lastTrace = null;
+let tNow = 0, simT = 0, shake = 0, flash = 0, fast = false, preview = false;
+let prevKey = '', prevPath = null;   // 预演结果的缓存：场地没变就不重算
+let drag = null, dragOff = { x:0, y:0 };
+let newSgn = 1;              // 下一颗放的是引力核(1)还是排斥核(-1)
+
+const cvs = document.getElementById('c');
+const ctx = cvs.getContext('2d');
+const $ = id => document.getElementById(id);
+
+/* ------------------------- 手绘引擎 ------------------------- */
+let boilSeed = 0, lastBoil = -1;
+function rnd(n){
+  const x = Math.sin(n * 127.1 + 311.7 + boilSeed * 4.31) * 43758.5453;
+  return x - Math.floor(x);
+}
+function jit(n){ return rnd(n) - .5; }
+
+function linePts(x1, y1, x2, y2, step){
+  step = step || 26;
+  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / step));
+  const out = [];
+  for (let i = 0; i <= n; i++){
+    const t = i / n;
+    out.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]);
+  }
+  return out;
+}
+function rectPts(x, y, w, h, step){
+  const out = [];
+  const push = a => { for (const p of a) out.push(p); };
+  push(linePts(x, y, x + w, y, step));
+  push(linePts(x + w, y, x + w, y + h, step));
+  push(linePts(x + w, y + h, x, y + h, step));
+  push(linePts(x, y + h, x, y, step));
+  return out;
+}
+function rrectPts(x, y, w, h, r, step){
+  step = step || 22;
+  const pts = [];
+  const arc = (cx, cy, a0, a1) => {
+    const n = Math.max(2, Math.round(Math.abs(a1 - a0) * r / step));
+    for (let i = 0; i <= n; i++){
+      const a = a0 + (a1 - a0) * i / n;
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+  };
+  for (const p of linePts(x + r, y, x + w - r, y, step)) pts.push(p);
+  arc(x + w - r, y + r, -Math.PI / 2, 0);
+  for (const p of linePts(x + w, y + r, x + w, y + h - r, step)) pts.push(p);
+  arc(x + w - r, y + h - r, 0, Math.PI / 2);
+  for (const p of linePts(x + w - r, y + h, x + r, y + h, step)) pts.push(p);
+  arc(x + r, y + h - r, Math.PI / 2, Math.PI);
+  for (const p of linePts(x, y + h - r, x, y + r, step)) pts.push(p);
+  arc(x + r, y + r, Math.PI, Math.PI * 1.5);
+  return pts;
+}
+function arcPts(cx, cy, r, n){
+  const out = [];
+  for (let i = 0; i <= n; i++){
+    const a = i / n * Math.PI * 2;
+    out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+  }
+  return out;
+}
+function ellPts(cx, cy, rx, ry, n){
+  const out = [];
+  for (let i = 0; i <= n; i++){
+    const a = i / n * Math.PI * 2;
+    out.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+  }
+  return out;
+}
+function pathOf(pts, closed, amp, seed, smooth){
+  ctx.beginPath();
+  const p = pts.map((q, i) => [
+    q[0] + jit(seed + i * 3.13) * amp,
+    q[1] + jit(seed + i * 7.77 + 11) * amp
+  ]);
+  const n = p.length;
+  if (n < 2) return;
+  if (!smooth){
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n; i++) ctx.lineTo(p[i][0], p[i][1]);
+    if (closed) ctx.closePath();
+    return;
+  }
+  if (closed){
+    const m = [(p[n-1][0] + p[0][0]) / 2, (p[n-1][1] + p[0][1]) / 2];
+    ctx.moveTo(m[0], m[1]);
+    for (let i = 0; i < n; i++){
+      const a = p[i], b = p[(i + 1) % n];
+      ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    }
+    ctx.closePath();
+  } else {
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n - 1; i++){
+      const a = p[i], b = p[i + 1];
+      ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    }
+    ctx.lineTo(p[n-1][0], p[n-1][1]);
+  }
+}
+/* 一笔画下去：两遍轻微错位的墨线 */
+function ink(pts, o){
+  o = o || {};
+  const amp = o.amp == null ? 1.1 : o.amp;
+  const seed = o.seed || 1;
+  const passes = o.passes == null ? 2 : o.passes;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let k = 0; k < passes; k++){
+    pathOf(pts, o.closed !== false, amp * (1 + k * .8), seed + k * 41.7, o.smooth !== false);
+    ctx.strokeStyle = o.color || C.ink;
+    ctx.globalAlpha = (o.alpha == null ? 1 : o.alpha) * (k ? .42 : 1);
+    ctx.lineWidth = (o.w || 1.6) * (k ? .82 : 1);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function fillShape(pts, color, amp, seed){
+  pathOf(pts, true, amp == null ? 1.1 : amp, seed || 1, true);
+  ctx.fillStyle = color; ctx.fill();
+}
+/* 排线填充（夹在形状里） */
+function hatch(pts, gap, angle, color, alpha, lw){
+  ctx.save();
+  pathOf(pts, true, .8, 7, true);
+  ctx.clip();
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of pts){
+    x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]);
+    x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+  }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const R = Math.hypot(x1 - x0, y1 - y0) * .62;
+  ctx.translate(cx, cy); ctx.rotate(angle);
+  ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lw || .9;
+  for (let d = -R; d <= R; d += gap){
+    ctx.beginPath();
+    ctx.moveTo(d + jit(d * .11) * 2, -R);
+    ctx.lineTo(d + jit(d * .17 + 5) * 2, R);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function handText(txt, x, y, o){
+  o = o || {};
+  ctx.save();
+  ctx.translate(x, y);
+  if (o.rot) ctx.rotate(o.rot);
+  ctx.font = (o.weight || '') + ' ' + (o.size || 16) + 'px ' + (o.font || 'KaiTi, STKaiti, 楷体, serif');
+  ctx.fillStyle = o.color || C.ink;
+  ctx.textAlign = o.align || 'center';
+  ctx.textBaseline = o.base || 'middle';
+  ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  if (o.halo !== false){
+    ctx.lineWidth = (o.size || 16) * .34;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(243,235,217,.9)';
+    ctx.strokeText(txt, 0, 0);
+  }
+  ctx.fillText(txt, 0, 0);
+  ctx.restore();
+}
+
+/* ------------------------- 纸 ------------------------- */
+const field = { x:0, y:0, w:VW, h:VH, scale:1, dpr:1, cw:0, ch:0 };
+let paperCv = null;
+
+function buildPaper(){
+  const dpr = field.dpr, cw = field.cw, ch = field.ch;
+  paperCv = document.createElement('canvas');
+  paperCv.width = Math.round(cw * dpr); paperCv.height = Math.round(ch * dpr);
+  const g = paperCv.getContext('2d');
+  g.scale(dpr, dpr);
+
+  g.fillStyle = '#f2e9d5'; g.fillRect(0, 0, cw, ch);
+
+  for (let i = 0; i < 34; i++){
+    const x = Math.random() * cw, y = Math.random() * ch, r = 70 + Math.random() * 260;
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    const a = .02 + Math.random() * .038;
+    rg.addColorStop(0, 'rgba(160,138,100,' + a.toFixed(3) + ')');
+    rg.addColorStop(1, 'rgba(160,138,100,0)');
+    g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+  }
+
+  g.strokeStyle = 'rgba(96,128,166,.13)'; g.lineWidth = 1;
+  const G = 27;
+  for (let x = (cw % G) / 2; x < cw; x += G){
+    g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, ch); g.stroke();
+  }
+  for (let y = (ch % G) / 2; y < ch; y += G){
+    g.beginPath(); g.moveTo(0, y + .5); g.lineTo(cw, y + .5); g.stroke();
+  }
+
+  g.strokeStyle = 'rgba(120,102,74,.10)'; g.lineWidth = .7;
+  for (let i = 0; i < 1500; i++){
+    const x = Math.random() * cw, y = Math.random() * ch;
+    const a = Math.random() * 6.283, l = 2 + Math.random() * 9;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+
+  // 咖啡渍：只留半圈残缺的印子
+  const cx = cw * .84, cy = ch * .15, cr = Math.min(cw, ch) * .075;
+  g.strokeStyle = 'rgba(150,110,60,.075)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(cx, cy, cr, .55, 4.1); g.stroke();
+  g.strokeStyle = 'rgba(150,110,60,.045)'; g.lineWidth = 7;
+  g.beginPath(); g.arc(cx, cy, cr + 5, 1.1, 3.5); g.stroke();
+
+  const vg = g.createRadialGradient(cw * .5, ch * .5, Math.min(cw, ch) * .34, cw * .5, ch * .5, Math.max(cw, ch) * .78);
+  vg.addColorStop(0, 'rgba(120,96,60,0)'); vg.addColorStop(1, 'rgba(120,96,60,.20)');
+  g.fillStyle = vg; g.fillRect(0, 0, cw, ch);
+}
+
+function layout(){
+  field.dpr = Math.min(2, window.devicePixelRatio || 1);
+  field.cw = window.innerWidth; field.ch = window.innerHeight;
+  cvs.width = Math.round(field.cw * field.dpr);
+  cvs.height = Math.round(field.ch * field.dpr);
+  cvs.style.width = field.cw + 'px'; cvs.style.height = field.ch + 'px';
+  // 上面给标题留空，下面给纸条留空；剩下的地方才是这一页的场地
+  const tl = document.querySelector('.tl');
+  let padTop = Math.max(88, (tl && tl.offsetParent ? tl.getBoundingClientRect().bottom : 100) + 16);
+  let padBottom = Math.max(56, field.ch * 0.095);
+  if (screen === 'edit'){
+    const t1 = document.getElementById('editTop'), b1 = document.getElementById('editBottom');
+    padTop = (t1 ? t1.offsetHeight : 52) + 14;
+    padBottom = (b1 ? b1.offsetHeight : 92) + 12;
+  } else if (screen === 'menu' || screen === 'list'){
+    padTop = 60; padBottom = 40;
+  }
+  const availW = field.cw - 36;
+  const availH = field.ch - padTop - padBottom;
+  const scale = Math.min(availW / VW, availH / VH);
+  field.scale = scale; field.w = VW * scale; field.h = VH * scale;
+  field.x = (field.cw - field.w) / 2;
+  field.y = padTop + (availH - field.h) / 2;
+  buildPaper();
+}
+window.addEventListener('resize', layout);
+
+/* ------------------------- 物理 ------------------------- */
+const massOf = w => (w.r / 30) * (w.r / 30);
+const polarityOf = w => (w.sgn < 0 ? -1 : 1);   // +1 引力核，-1 排斥核
+function accelAt(x, y, ws){
+  let ax = 0, ay = 0;
+  for (const w of ws){
+    const dx = w.x - x, dy = w.y - y;
+    const d2 = dx*dx + dy*dy;
+    let a = G_K * massOf(w) / (d2 + SOFT + d2*0.02);
+    if (a > MAX_ACC) a = MAX_ACC;
+    a *= polarityOf(w);
+    const d = Math.sqrt(d2) || 1;
+    ax += a * dx / d; ay += a * dy / d;
+  }
+  return [ax, ay];
+}
+
+/* 传送门：进去从它指定的那一头出来，速度方向都不变 */
+function portalAt(x, y, off){
+  if (!L.portals) return -1;
+  for (let i = 0; i < L.portals.length; i++){
+    const p = L.portals[i];
+    if (Math.hypot(x - p.x, y - p.y) < p.r * (off || .55)) return i;
+  }
+  return -1;
+}
+function portalTarget(i){
+  const ps = L.portals || [];
+  const p = ps[i];
+  if (!p) return -1;
+  const t = (p.to == null) ? -1 : p.to;
+  return (t >= 0 && t < ps.length && t !== i) ? t : -1;
+}
+function portalName(i){
+  const p = (L.portals || [])[i];
+  if (!p) return '';
+  if (p.n) return p.n;
+  return String.fromCharCode(65 + (i % 26));
+}
+function portalHop(b, silent){
+  const hit = portalAt(b.x, b.y);
+  if (hit < 0) return false;
+  const ti = portalTarget(hit);
+  if (ti < 0) return false;
+  const other = L.portals[ti];
+  const sp = Math.hypot(b.vx, b.vy) || 1;
+  b.x = other.x + b.vx / sp * other.r * .85;
+  b.y = other.y + b.vy / sp * other.r * .85;
+  b.pcd = .25;
+  if (!silent){
+    trail.push({ x:b.x, y:b.y });
+    ring(other.x, other.y, 6, other.r * 2, .4, 'rgba(74,94,140,.5)');
+    ring(b.x, b.y, 4, 40, .3, 'rgba(74,94,140,.35)');
+    tone(520, .14, 'sine', .03, 300);
+  }
+  return true;
+}
+const insideRect = (x, y, r, b) => x + r > b.x && x - r < b.x + b.w && y + r > b.y && y - r < b.y + b.h;
+const isKillWall = w => !!(w && (w.k || w.kill));
+function bounceRect(b, s){
+  const l = Math.abs(s.x + BALL_R - b.x), r = Math.abs(b.x + b.w - (s.x - BALL_R));
+  const t = Math.abs(s.y + BALL_R - b.y), bo = Math.abs(b.y + b.h - (s.y - BALL_R));
+  const m = Math.min(l, r, t, bo);
+  if (m === l){ s.x = b.x - BALL_R; s.vx = -Math.abs(s.vx) * .82; }
+  else if (m === r){ s.x = b.x + b.w + BALL_R; s.vx = Math.abs(s.vx) * .82; }
+  else if (m === t){ s.y = b.y - BALL_R; s.vy = -Math.abs(s.vy) * .82; }
+  else { s.y = b.y + b.h + BALL_R; s.vy = Math.abs(s.vy) * .82; }
+  s.bounces++;
+}
+function targetPos(tm){
+  const t = L.target;
+  if (!t.sway) return { x:t.x, y:t.y };
+  const T = (tm == null) ? simT : tm;
+  return { x:t.x, y:t.y + Math.sin(T * (t.swaySpeed || 1)) * t.sway };
+}
+
+/* 一小步物理：只挪球、只报结局，不管画面也不出声（fx=false 给预演用）。
+   返回 '' | 'kill' | 'swallow' | 'win' | 'out' */
+function advance(b, h, ws, fx){
+  const [ax, ay] = accelAt(b.x, b.y, ws);
+  b.vx += ax * h; b.vy += ay * h;
+  b.x += b.vx * h; b.y += b.vy * h;
+  b.life += h;
+
+  for (const wl of L.walls) if (insideRect(b.x, b.y, BALL_R, wl)){
+    if (isKillWall(wl)) return 'kill';
+    bounceRect(wl, b);
+    if (fx){
+      burst(b.x, b.y, 4, 'rgba(80,90,104,.7)', 80);
+      shake = Math.min(5, shake + 1.2);
+      tone(190 + Math.random() * 30, .05, 'square', .018);
+    }
+  }
+
+  // 传送门：从这一头钻出来到它指定的那头，方向和速度都不变
+  if (b.pcd > 0) b.pcd -= h;
+  if (L.portals && L.portals.length >= 2 && b.pcd <= 0) portalHop(b, !fx);
+
+  const tp = targetPos(b.st);
+  const dx = b.x - tp.x, dy = b.y - tp.y;
+  if (dx * dx + dy * dy < (L.target.r + BALL_R) * (L.target.r + BALL_R)) return 'win';
+  for (const w of ws) if (Math.hypot(b.x - w.x, b.y - w.y) < w.r * SWALLOW) return 'swallow';
+  if (b.x < -160 || b.x > VW + 160 || b.y < -260 || b.y > VH + 260 ||
+      b.life > MAX_LIFE) return 'out';
+  return '';
+}
+
+/* 推进一个固定步长。位移超过 8px 就拆成小步 —— 墙最薄 18px，
+   所以不管球多快、一步想跨多远，都会先落进墙里被弹回来，不可能穿过去 */
+function advanceStep(b, ws, fx){
+  const disp = Math.hypot(b.vx, b.vy) * STEP;
+  const n = Math.max(1, Math.min(64, Math.ceil(disp / 8)));
+  const h = STEP / n;
+  let ev = '';
+  for (let s = 0; s < n && !ev; s++) ev = advance(b, h, ws, fx !== false);
+  return ev;
+}
+
+/* 预演：拿同一套物理先把这一发跑完，得到虚球走过的路线和结局 */
+function predictPath(){
+  if (!L || !L.launch || !L.target) return null;
+  const b = { x:L.launch.x, y:L.launch.y,
+    vx:Math.cos(L.launch.a) * L.launch.speed, vy:Math.sin(L.launch.a) * L.launch.speed,
+    bounces:0, life:0, pcd:0, st:simT };
+  const pts = [{ x:b.x, y:b.y }];
+  let ev = '';
+  for (let i = 0; i < 180 * MAX_LIFE && !ev; i++){
+    const disp = Math.hypot(b.vx, b.vy) * STEP;
+    const n = Math.max(1, Math.min(64, Math.ceil(disp / 8)));
+    const h = STEP / n;
+    for (let s = 0; s < n && !ev; s++){ b.st += h; ev = advance(b, h, wells, false); }
+    pts.push({ x:b.x, y:b.y });
+    if (pts.length > 1600) break;
+  }
+  return { pts, ev };
+}
+
+/* ------------------------- 关卡装载 ------------------------- */
+let screen = 'menu';        // menu | list | edit | play
+let backTo = 'list';        // 试玩结束后回哪
+let testing = false;        // 正在试玩编辑器里的关
+let ghosts = [];            // 前几发的残影
+let slowT = 0;              // 已停用时间缩放；仅保留给调试接口 GW.slowT / GW.setSlow
+let playHist = [];          // 玩的时候的撤销栈
+
+function enterLevel(lvl, o){
+  o = o || {};
+  L = lvl;
+  idx = (o.idx == null) ? -1 : o.idx;
+  testing = !!o.testing;
+  backTo = o.backTo || 'list';
+  wells = []; sel = -1; mode = 'aim'; ball = null; trail = []; parts = []; rings = [];
+  lastTrace = null; ghosts = []; playHist = [];
+  L.launch.a0 = L.launch.a; aimDrag = false;
+  tNow = 0; simT = 0; shake = 0; flash = 0; slowT = 0; fast = false; acc = 0;
+  prevKey = ''; prevPath = null;
+  $('bFast').classList.remove('on');
+  newSgn = 1; $('bType').textContent = '核：引力'; $('bType').classList.remove('on');
+  $('kCode').textContent = L.code || 'MY';
+  $('title').textContent = L.title || '我的关';
+  $('sub').innerHTML = L.hint || '';
+  $('over').classList.remove('on');
+  $('panel').classList.remove('on');
+  setScreen('play');
+  const tt = $('toast'); if (tt) tt.classList.remove('on');
+  buildDots(); syncPanel();
+  if (L.tut) updateTut();
+}
+function loadLevel(i){
+  idx = Math.max(0, Math.min(LEVELS.length - 1, i));
+  enterLevel(LEVELS[idx], { idx });
+}
+
+function buildDots(){
+  const d = $('dots'); d.innerHTML = '';
+  if (idx < 0 || testing) return;
+  LEVELS.forEach((_, i) => {
+    const el = document.createElement('b');
+    el.className = i < idx ? 'done' : (i === idx ? 'on' : '');
+    d.appendChild(el);
+  });
+}
+function syncPanel(){
+  const p = $('panel');
+  if (sel < 0 || !wells[sel]){ p.classList.remove('on'); return; }
+  p.classList.add('on');
+  const r = Math.round(wells[sel].r);
+  $('size').value = r; $('sizeVal').textContent = r;
+  $('bPol').textContent = wells[sel].sgn < 0 ? '换回引力 (F)' : '换成斥力 (F)';
+}
+let toastT = 0;
+function toast(msg, ms){
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2600);
+}
+
+/* =========================== 屏幕 / 主菜单 / 造关 =========================== */
+const el = id => document.getElementById(id);
+const DONE_KEY = 'gw.done.v1', MINE_KEY = 'gw.mine.v1', STAR_KEY = 'gw.stars.v1';
+let listKind = 'challenge';
+
+/* ---------- 星级：用了几颗核，和这一关的标准答案比 ---------- */
+function starsAll(){ try { return JSON.parse(localStorage.getItem(STAR_KEY) || '{}'); } catch(e){ return {}; } }
+function starsOf(code){ return starsAll()[code] || 0; }
+function setStars(code, n){
+  const m = starsAll();
+  if ((m[code] || 0) >= n) return;
+  m[code] = n;
+  try { localStorage.setItem(STAR_KEY, JSON.stringify(m)); } catch(e){}
+}
+function starText(n){ return n ? '★'.repeat(n) + '☆'.repeat(3 - n) : ''; }
+
+/* 教学关 */
+const TUT = {
+  code:'EXP. 00', title:'先学怎么下手', tut:true,
+  hint:'这是教学关：在纸上点一下，放一颗<i>引力核</i>。球经过它旁边就会被拽弯。',
+  note:'先随便放一颗，看看球怎么被拽',
+  launch:{ x:110, y:430, a:-0.02, speed:340 },
+  target:{ x:900, y:330, r:72 },
+  guide:{ x:780, y:200, r:62 },
+  walls:[], maxCores:1
+};
+
+function setScreen(s){
+  screen = s;
+  document.body.dataset.screen = s;
+  el('menu').classList.toggle('on', s === 'menu');
+  el('list').classList.toggle('on', s === 'list');
+  el('edit').classList.toggle('on', s === 'edit');
+  if (s !== 'play'){ $('over').classList.remove('on'); $('panel').classList.remove('on'); drag = null; edit.drag = null; }
+  layout();
+}
+
+/* ---------- 存档：通关记录 / 我的关卡 ---------- */
+function doneAll(){ try { return JSON.parse(localStorage.getItem(DONE_KEY) || '[]'); } catch(e){ return []; } }
+function setDone(k){ const a = doneAll(); if (a.indexOf(k) < 0){ a.push(k); try{ localStorage.setItem(DONE_KEY, JSON.stringify(a)); }catch(e){} } }
+function mineAll(){ try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); } catch(e){ return []; } }
+function mineSave(list){ try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch(e){} }
+function updateMineSub(){
+  const n = mineAll().length;
+  el('mMineSub').textContent = n ? ('存了 ' + n + ' 关，能玩、能改、能发链接') : '还没有存过';
+}
+
+/* ---------- 分享码 ---------- */
+const B64 = {
+  enc(str){
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  },
+  dec(code){
+    let s = code.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+};
+function packLevel(l){
+  return B64.enc(JSON.stringify({
+    v:2, n:l.title || '', b:l.by || '', h:l.hint || '', t:l.note || '',
+    l:[Math.round(l.launch.x), Math.round(l.launch.y), +(+l.launch.a).toFixed(3), Math.round(l.launch.speed)],
+    g:[Math.round(l.target.x), Math.round(l.target.y), Math.round(l.target.r)],
+    w:(l.walls || []).map(b => isKillWall(b)
+      ? [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h), 1]
+      : [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)]),
+    p:(l.portals || []).map(p => [Math.round(p.x), Math.round(p.y), Math.round(p.r),
+        String(p.n || ''), (p.to == null ? -1 : p.to)]),
+    m:l.maxCores || 3,
+    aa:+(+(l.aim || 0)).toFixed(3)
+  }));
+}
+function unpackLevel(txt){
+  let c = String(txt || '').trim();
+  const i = c.indexOf('lvl=');
+  if (i >= 0) c = c.slice(i + 4).split('&')[0];
+  const o = B64.dec(c);
+  if (!o || !o.l || !o.g) throw new Error('bad');
+  return {
+    code:'SHARE', title:o.n || '别人做的关', by:o.b || '', hint:o.h || '',
+    note:o.t || '', maxCores:Math.max(1, Math.min(999, o.m || 3)),
+    allowRepel:true, aim:+o.aa || 0,
+    launch:{ x:+o.l[0], y:+o.l[1], a:+o.l[2], speed:+o.l[3] || 360 },
+    target:{ x:+o.g[0], y:+o.g[1], r:+o.g[2] || 32 },
+    walls:(o.w || []).map(a => {
+      const w = { x:+a[0], y:+a[1], w:+a[2], h:+a[3] };
+      if (+a[4] === 1) w.k = 1;
+      return w;
+    }),
+    portals:(o.p || []).map(a => ({
+      x:+a[0], y:+a[1], r:+a[2] || 40,
+      n:(a[3] == null ? '' : String(a[3])),
+      to:(a[4] == null ? -1 : +a[4])
+    })).map((p, i, arr) => {
+      // 老版本的分享码只有两根管子，没名字也没目标：默认互相对应
+      if (p.n === '' && p.to === -1 && arr.length === 2) p.to = (i === 0 ? 1 : 0);
+      return p;
+    })
+  };
+}
+function shareURL(l){ return location.href.split('#')[0] + '#lvl=' + packLevel(l); }
+function copyText(txt){
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      return true;
+    } catch(e){ return false; }
+  };
+  if (navigator.clipboard && window.isSecureContext !== false){
+    return navigator.clipboard.writeText(txt).then(() => true).catch(fallback);
+  }
+  return Promise.resolve(fallback());
+}
+
+/* ---------- 小窗 ---------- */
+function dlg(o){
+  el('dlgStamp').textContent = o.stamp || 'SHARE';
+  el('dlgTitle').textContent = o.title || '';
+  el('dlgLead').innerHTML = o.lead || '';
+  el('dlgBody').value = o.body || '';
+  el('dlgBody').readOnly = !!o.readOnly;
+  el('dlgBody').style.display = '';
+  el('dlgOk').textContent = o.ok || '复制';
+  el('dlgOk').onclick = () => {
+    if (o.onOk){ o.onOk(el('dlgBody').value); return; }
+    copyText(el('dlgBody').value).then(ok => {
+      toast(ok ? '复制好了，发给谁谁能打开' : '没复制成功，手动全选复制一下');
+      el('dlg').classList.remove('on');
+    });
+  };
+  el('dlg').classList.add('on');
+}
+el('dlgCancel').addEventListener('click', () => el('dlg').classList.remove('on'));
+
+/* ---------- 主菜单 ---------- */
+el('mChallenge').addEventListener('click', () => { click(); openList('challenge'); });
+el('mEditor').addEventListener('click', () => { click(); openEditor(null); });
+el('mMine').addEventListener('click', () => { click(); openList('mine'); });
+el('mHelp').addEventListener('click', () => {
+  click();
+  dlg({
+    stamp:'HOW TO PLAY', title:'怎么玩', ok:'知道了',
+    lead:'1. 点空白处放<i>引力核</i>；体积就是引力，滚轮或底部纸条改。<br>' +
+         '2. 核不能自己动，只能拖位置——球靠它拐弯。<br>' +
+         '3. 按<b>空格</b>发射，球砸到靶心就算过。<br>' +
+         '4. 偏了会留下一条红线（上一发的真实弹道），照着它改。<br>' +
+         '5. 选中核，点右下角红色 × 删掉；<b>Ctrl+Z</b> 撤销。<br>' +
+         '6. 墙可以弹无数次，撞不坏；画着<b>红叉</b>的<i>死墙</i>一碰就碎，绕着走。<br>' +
+         '7. 发射筒朝向由关卡定死，玩的时候转不了，只有造关能转。<br>' +
+         '8. 造关里画墙、定靶心、定发射筒，试玩通过才能发布。',
+    body:'', readOnly:true
+  });
+  el('dlgBody').style.display = 'none';
+  el('dlgOk').onclick = () => { el('dlg').classList.remove('on'); el('dlgBody').style.display = ''; el('dlgOk').textContent = '复制'; };
+});
+el('mImport').addEventListener('click', () => {
+  click();
+  el('dlgBody').style.display = '';
+  dlg({
+    stamp:'IMPORT', title:'导入分享码', lead:'把别人发你的链接或那串码粘进来。',
+    body:'', ok:'打开这关',
+    onOk: txt => {
+      try {
+        const lv = unpackLevel(txt);
+        el('dlg').classList.remove('on');
+        enterLevel(lv, { backTo:'menu' });
+        toast('打开了：' + (lv.title || '别人的关'));
+      } catch(e){ toast('这串码看不懂，检查一下有没有复制全'); }
+    }
+  });
+});
+
+/* ---------- 关卡列表 ---------- */
+function openList(kind){
+  listKind = kind;
+  const body = el('listBody'); body.innerHTML = '';
+  const done = doneAll();
+  if (kind === 'challenge'){
+    el('listStamp').textContent = '挑战';
+    el('listTitle').textContent = '实验记录 00 — 11';
+    el('listLead').innerHTML = '从教学关开始。每页都会多一个花样，打不通就照上一发的红线改。';
+    const all = [TUT].concat(LEVELS);
+    all.forEach(lv => {
+      const row = document.createElement('div'); row.className = 'lrow';
+      const key = lv.tut ? 'tut' : LEVELS.indexOf(lv);
+      const ok = done.indexOf(String(key)) >= 0;
+      const st = starsOf(lv.code || String(key));
+      row.innerHTML = '<span class="lc">' + (lv.code || '') + '</span>' +
+        '<span class="lt">' + (lv.title || '') + (lv.tut ? '<em>第一步 · 教你放核、改体积、发射</em>' : '') + '</span>' +
+        '<span class="lb">' + (!ok ? '未通关' : (st ? starText(st) : '已通关')) + '</span>';
+      const b = document.createElement('button');
+      b.textContent = ok ? '再玩' : '开始';
+      b.onclick = () => {
+        click();
+        if (lv.tut) enterLevel(TUT, { idx:-1, backTo:'list' });
+        else loadLevel(LEVELS.indexOf(lv));
+        setTimeout(layout, 0);
+      };
+      row.appendChild(b); body.appendChild(row);
+    });
+  } else {
+    el('listStamp').textContent = '我的';
+    el('listTitle').textContent = '我的关卡';
+    const mine = mineAll();
+    el('listLead').innerHTML = mine.length
+      ? '都存在这台机器的浏览器里。点「发链接」能把它发给别人玩。'
+      : '还没有存过关卡。去「造关」画一页，试玩通过后就能存下来。';
+    mine.forEach(rec => {
+      const row = document.createElement('div'); row.className = 'lrow';
+      row.innerHTML = '<span class="lc">' + (rec.lv.by || '匿名') + '</span>' +
+        '<span class="lt">' + (rec.lv.title || '没起名的一页') +
+        '<em>' + (rec.lv.walls || []).length + ' 堵墙 · 最多 ' + (rec.lv.maxCores || 3) + ' 颗核</em></span>';
+      const b1 = document.createElement('button'); b1.textContent = '玩';
+      b1.onclick = () => { click(); enterLevel(JSON.parse(JSON.stringify(rec.lv)), { backTo:'list' }); };
+      const b2 = document.createElement('button'); b2.textContent = '改';
+      b2.onclick = () => { click(); openEditor(JSON.parse(JSON.stringify(rec.lv))); };
+      const b3 = document.createElement('button'); b3.textContent = '发链接';
+      b3.onclick = () => {
+        click();
+        const url = shareURL(rec.lv);
+        dlg({ stamp:'SHARE', title:'这关的链接', lead:'发出去，别人点开就能玩你造的这关。',
+              body:url, ok:'复制链接' });
+      };
+      const b4 = document.createElement('button'); b4.className = 'mini-x'; b4.textContent = '×';
+      b4.onclick = () => {
+        if (!confirm('删掉「' + (rec.lv.title || '没起名的一页') + '」？删了找不回来')) return;
+        const list = mineAll().filter(x => x.id !== rec.id); mineSave(list);
+        updateMineSub(); openList('mine'); toast('删掉了');
+      };
+      row.append(b1, b2, b3, b4); body.appendChild(row);
+    });
+  }
+  setScreen('list');
+}
+el('listBack').addEventListener('click', () => { click(); setScreen('menu'); });
+
+/* ---------- 造关 ---------- */
+const edit = { tool:'wall', lvl:null, drag:null, hist:[], fut:[], passed:false, selPortal:-1, aimDrag:false };
+
+/* ---------- 传送门：名字、目标、删除 ---------- */
+function nextPortalName(){
+  const used = (edit.lvl.portals || []).map(p => p.n || '');
+  for (let i = 0; i < 26; i++){
+    const c = String.fromCharCode(65 + i);
+    if (used.indexOf(c) < 0) return c;
+  }
+  return 'P' + ((edit.lvl.portals || []).length + 1);
+}
+function removePortal(i){
+  const ps = edit.lvl.portals || [];
+  if (i < 0 || !ps[i]) return;
+  ps.splice(i, 1);
+  ps.forEach(p => {
+    if (p.to === i) p.to = -1;
+    else if (p.to > i) p.to = p.to - 1;
+  });
+  if (edit.selPortal === i) edit.selPortal = -1;
+  else if (edit.selPortal > i) edit.selPortal--;
+  syncPortalInsp();
+}
+function syncPortalInsp(){
+  const box = el('pInsp'), ps = edit.lvl ? (edit.lvl.portals || []) : [];
+  const i = edit.selPortal;
+  if (i < 0 || !ps[i]){ box.classList.remove('on'); return; }
+  box.classList.add('on');
+  el('pInspName').textContent = portalName(i);
+  el('pName').value = ps[i].n || portalName(i);
+  const to = el('pTo');
+  to.innerHTML = '';
+  const none = document.createElement('option');
+  none.value = '-1'; none.textContent = '（不通）';
+  to.appendChild(none);
+  ps.forEach((q, k) => {
+    if (k === i) return;
+    const o = document.createElement('option');
+    o.value = String(k);
+    o.textContent = portalName(k);
+    to.appendChild(o);
+  });
+  to.value = String(ps[i].to == null ? -1 : ps[i].to);
+}
+el('pName').addEventListener('input', e => {
+  const ps = edit.lvl && edit.lvl.portals; if (!ps || !ps[edit.selPortal]) return;
+  ps[edit.selPortal].n = e.target.value.slice(0, 3);
+  el('pInspName').textContent = portalName(edit.selPortal);
+  syncPortalInsp();
+});
+el('pTo').addEventListener('change', e => {
+  const ps = edit.lvl && edit.lvl.portals; if (!ps || !ps[edit.selPortal]) return;
+  pushHist();
+  ps[edit.selPortal].to = +e.target.value;
+  click();
+});
+el('pDel').addEventListener('click', () => {
+  if (edit.selPortal < 0) return;
+  pushHist(); removePortal(edit.selPortal); click();
+});
+
+function newLevel(){
+  return { code:'MY', title:'', by:'', hint:'', note:'',
+    launch:{ x:120, y:360, a:0, speed:360 },
+    target:{ x:1080, y:360, r:32 }, walls:[], portals:[], maxCores:3, aim:0.35 };
+}
+function openEditor(lv){
+  edit.lvl = lv || newLevel();
+  edit.hist = []; edit.fut = []; edit.drag = null; edit.passed = false; edit.selPortal = -1;
+  L = edit.lvl; wells = []; sel = -1; mode = 'aim'; ball = null; trail = [];
+  lastTrace = null; ghosts = [];
+  setTool('wall');
+  el('eName').value = edit.lvl.title || '';
+  el('eBy').value = edit.lvl.by || '';
+  el('eNote').value = edit.lvl.note || '';
+  el('eMax').value = edit.lvl.maxCores || 3;
+  setScreen('edit');
+  toast('拖动画墙 · 点一下挪靶心 · 试玩通过才能发布');
+}
+function setTool(t){
+  edit.tool = t;
+  document.querySelectorAll('.etool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  el('eHint').textContent = ({
+    wall:'按住在纸上拖，画一堵墙',
+    kill:'拖一面死墙 —— 球一碰到就碎，得绕着走',
+    target:'点一下，靶心就挪到那儿',
+    launch:'左键挪发射筒的位置；右键拖（或拖筒口红钮）转朝向',
+    portal:'点空白放一道新门；点已有的门可以改名字、改它通向哪一道',
+    erase:'点一面墙（或一个门），把它擦掉'
+  })[t] || '';
+}
+document.querySelectorAll('.etool').forEach(b => {
+  b.addEventListener('click', () => { click(); setTool(b.dataset.tool); });
+});
+function snapEdit(){ return JSON.stringify({ w:edit.lvl.walls, t:edit.lvl.target, l:edit.lvl.launch, p:edit.lvl.portals || [] }); }
+function pushHist(){
+  edit.hist.push(snapEdit());
+  if (edit.hist.length > 60) edit.hist.shift();
+  edit.fut.length = 0; edit.passed = false;
+}
+function applySnapshot(s){
+  const o = JSON.parse(s);
+  edit.lvl.walls = o.w; edit.lvl.target = o.t; edit.lvl.launch = o.l; edit.lvl.portals = o.p || [];
+}
+function edUndo(){
+  if (!edit.hist.length){ toast('没得撤了'); return; }
+  edit.fut.push(snapEdit());
+  applySnapshot(edit.hist.pop()); edit.passed = false; click();
+}
+function edRedo(){
+  if (!edit.fut.length){ toast('没得重做了'); return; }
+  edit.hist.push(snapEdit());
+  applySnapshot(edit.fut.pop()); edit.passed = false; click();
+}
+el('eUndo').addEventListener('click', edUndo);
+el('eRedo').addEventListener('click', edRedo);
+
+/* 画布上的造关操作 */
+function edDown(e){
+  const p = toField(e);
+  // 拖筒口红钮也能转朝向（触屏没有右键，用这颗钮代替）
+  if ((edit.lvl.aim || 0) > 0 && onAimKnob(p)){ pushHist(); edit.aimDrag = true; edit.aimPending = true; return; }
+  if (edit.tool === 'wall' || edit.tool === 'kill'){ edit.drag = { x:p.x, y:p.y, x2:p.x, y2:p.y }; }
+  else if (edit.tool === 'target'){
+    pushHist();
+    edit.lvl.target.x = Math.max(40, Math.min(VW - 40, p.x));
+    edit.lvl.target.y = Math.max(40, Math.min(VH - 40, p.y));
+    click();
+  } else if (edit.tool === 'launch'){
+    // 左键：把筒挪到这儿（右键/拖筒口红钮是转朝向，见 pointerdown）
+    pushHist();
+    edit.lvl.launch.x = Math.max(50, Math.min(VW - 50, p.x));
+    edit.lvl.launch.y = Math.max(40, Math.min(VH - 40, p.y));
+    click();
+  } else if (edit.tool === 'portal'){
+    if (!edit.lvl.portals) edit.lvl.portals = [];
+    const ps = edit.lvl.portals;
+    // 点到已有的门 = 选中它改名字 / 改它通向哪
+    for (let i = ps.length - 1; i >= 0; i--){
+      if (Math.hypot(p.x - ps[i].x, p.y - ps[i].y) < Math.max(26, ps[i].r)){
+        edit.selPortal = i; syncPortalInsp(); click(); return;
+      }
+    }
+    pushHist();
+    ps.push({ x:Math.max(40, Math.min(VW - 40, p.x)), y:Math.max(40, Math.min(VH - 40, p.y)),
+              r:40, n:nextPortalName(), to:(ps.length ? 0 : -1) });
+    // 新门默认接到第一道门上；第一道门要是还没接人，就顺手接回来，形成一对
+    if (ps.length > 1 && (ps[0].to == null || ps[0].to < 0)) ps[0].to = ps.length - 1;
+    edit.selPortal = ps.length - 1;
+    click(); syncPortalInsp();
+    toast(ps.length === 1 ? '第一道门放好了。再点一下放第二道门' : '新门放好了，上面可以改名字和它通向哪一道');
+  } else if (edit.tool === 'erase'){
+    for (let i = edit.lvl.walls.length - 1; i >= 0; i--){
+      const b = edit.lvl.walls[i];
+      if (p.x > b.x - 8 && p.x < b.x + b.w + 8 && p.y > b.y - 8 && p.y < b.y + b.h + 8){
+        pushHist(); edit.lvl.walls.splice(i, 1); click(); return;
+      }
+    }
+    if (edit.lvl.portals && edit.lvl.portals.length){
+      for (let i = edit.lvl.portals.length - 1; i >= 0; i--){
+        const q = edit.lvl.portals[i];
+        if (Math.hypot(p.x - q.x, p.y - q.y) < q.r){ pushHist(); removePortal(i); click(); return; }
+      }
+    }
+    toast('那儿没东西可擦');
+  }
+}
+function edMove(e){
+  const p = toField(e);
+  if (edit.aimDrag){ edit.aimPending = false; setEdAngle(p); return; }
+  if (!edit.drag) return;
+  edit.drag.x2 = p.x; edit.drag.y2 = p.y;
+}
+function setEdAngle(p){
+  const l = edit.lvl.launch;
+  l.a = Math.atan2(p.y - l.y, p.x - l.x);
+  l.a0 = l.a;
+  el('eHint').textContent = '朝向 ' + Math.round(l.a * DEG) + '° · 按住筒身可以拖到任意角度';
+}
+function edUp(){
+  if (edit.aimDrag){ edit.aimDrag = false; edit.aimPending = false; return; }
+  if (!edit.drag) return;
+  const d = edit.drag; edit.drag = null;
+  const x = Math.min(d.x, d.x2), y = Math.min(d.y, d.y2);
+  const w = Math.abs(d.x2 - d.x), h = Math.abs(d.y2 - d.y);
+  if (edit.tool !== 'wall' && edit.tool !== 'kill') return;
+  if (w < 18 || h < 18){ toast('墙太小了，拖长一点'); return; }
+  pushHist();
+  const nb = { x:Math.round(x), y:Math.round(y), w:Math.round(w), h:Math.round(h) };
+  if (edit.tool === 'kill') nb.k = 1;
+  edit.lvl.walls.push(nb);
+  click();
+}
+['eName', 'eBy', 'eNote'].forEach(id => {
+  el(id).addEventListener('input', e => {
+    if (id === 'eName') edit.lvl.title = e.target.value;
+    if (id === 'eBy') edit.lvl.by = e.target.value;
+    if (id === 'eNote'){ edit.lvl.note = e.target.value; edit.passed = false; }
+  });
+});
+el('eMax').addEventListener('input', e => {
+  edit.lvl.maxCores = Math.max(1, Math.min(999, Math.round(+e.target.value || 1)));
+  edit.passed = false;
+});
+el('eTest').addEventListener('click', () => {
+  if (!edit.lvl.walls.length && !confirm('一堵墙都没有，直接试玩？')) return;
+  testing = true;
+  const lv = JSON.parse(JSON.stringify(edit.lvl));
+  lv.title = lv.title || '未命名的一页';
+  enterLevel(lv, { testing:true, backTo:'edit' });
+  toast('试玩：砸中靶心就算过');
+});
+el('eSave').addEventListener('click', () => { saveMine(); });
+el('eShare').addEventListener('click', () => {
+  if (!edit.passed){
+    toast('先按「试玩」，打中一次靶心才能发布');
+    el('eTest').focus();
+    return;
+  }
+  saveMine(true);
+  const url = shareURL(edit.lvl);
+  dlg({
+    stamp:'PUBLISH', title:'发布 · 分享链接',
+    lead:'这条链接发给谁，谁点开就能玩你这关。<br><span style="color:#8f4738">现在还没有公共大厅，链接就是“发布”。</span>',
+    body:url, ok:'复制链接'
+  });
+});
+el('eExit').addEventListener('click', () => {
+  click();
+  if (edit.lvl.walls.length || edit.lvl.title) saveMine(true);
+  setScreen('menu');
+});
+function saveMine(silent){
+  const lv = JSON.parse(JSON.stringify(edit.lvl));
+  lv.title = (lv.title || '').trim() || '没起名的一页';
+  lv.by = (lv.by || '').trim() || '匿名';
+  lv.code = 'MY';
+  const list = mineAll();
+  const same = list.findIndex(x => x.lv && x.lv.title === lv.title && x.lv.by === lv.by);
+  const rec = { id:'m' + Date.now().toString(36), at:Date.now(), lv };
+  if (same >= 0) list[same] = rec; else list.unshift(rec);
+  mineSave(list.slice(0, 30));
+  edit.lvl.title = lv.title; edit.lvl.by = lv.by;
+  el('eName').value = lv.title; el('eBy').value = lv.by;
+  updateMineSub();
+  if (!silent) toast('存好了，在「我的关卡」里');
+  return rec;
+}
+
+/* ---------- 教学关的提示会跟着你走 ---------- */
+function updateTut(){
+  if (!L || !L.tut) return;
+  if (!wells.length) $('sub').innerHTML = '在纸上点一下，放一颗<i>引力核</i>。球经过它旁边会被拽弯。';
+  else if (!trail.length && mode === 'aim' && !lastTrace)
+    $('sub').innerHTML = '滚轮（或底部纸条）改体积：越大拽得越狠。摆好了按<b>空格</b>发射。';
+  else $('sub').innerHTML = '偏了没关系。上一发的红线就是你的手稿，照着它挪一点，或者改体积。';
+}
+
+/* ---------- 玩的时候撤销 ---------- */
+function snapPlay(){
+  playHist.push(JSON.stringify(wells));
+  if (playHist.length > 40) playHist.shift();
+}
+function undoPlay(){
+  if (!playHist.length){ toast('没得撤了'); return; }
+  wells = JSON.parse(playHist.pop());
+  sel = wells.length ? wells.length - 1 : -1;
+  syncPanel(); toast('撤回一步');
+}
+
+/* ------------------------- 输入 ------------------------- */
+function toField(e){
+  const r = cvs.getBoundingClientRect();
+  return { x:(e.clientX - r.left - field.x) / field.scale, y:(e.clientY - r.top - field.y) / field.scale };
+}
+function wellAt(p){
+  for (let i = wells.length - 1; i >= 0; i--)
+    if (Math.hypot(p.x - wells[i].x, p.y - wells[i].y) < Math.max(26, wells[i].r)) return i;
+  return -1;
+}
+// 选中那颗核右上角的「×」叉号
+function delBadge(w){ return { x:w.x + w.r * .70, y:w.y + w.r * .70, r:15 }; }
+function onDelBadge(p){
+  if (sel < 0 || !wells[sel]) return false;
+  const b = delBadge(wells[sel]);
+  return Math.hypot(p.x - b.x, p.y - b.y) < b.r;
+}
+function deleteWell(i){
+  if (i < 0 || !wells[i]) return;
+  wells.splice(i, 1);
+  sel = wells.length ? Math.min(i, wells.length - 1) : -1;
+  syncPanel();
+  tone(300, .1, 'sine', .03, 160);
+}
+const onLauncher = p => !!L.launch && Math.hypot(p.x - L.launch.x, p.y - L.launch.y) < 82;
+const aimKnob = () => ({ x: L.launch.x + Math.cos(L.launch.a) * 106, y: L.launch.y + Math.sin(L.launch.a) * 106 });
+const onAimKnob = p => { const k = aimKnob(); return Math.hypot(p.x - k.x, p.y - k.y) < 20; };
+function setAimFromPoint(p){
+  const l = L.launch;
+  l.a = clampAimTo(L, Math.atan2(p.y - l.y, p.x - l.x));
+}
+// 右键永远不弹浏览器菜单（右键是用来转发射筒的）
+cvs.addEventListener('contextmenu', e => {
+  if (screen === 'edit' || screen === 'play') e.preventDefault();
+});
+cvs.addEventListener('pointerdown', e => {
+  if (screen === 'edit'){
+    cvs.setPointerCapture(e.pointerId);
+    // 右键 = 转发射筒朝向
+    if (e.button === 2){ pushHist(); edit.aimDrag = true; edit.aimPending = true; return; }
+    return edDown(e);
+  }
+  if (screen !== 'play') return;
+  if (mode !== 'aim') return;
+  cvs.setPointerCapture(e.pointerId);
+  const p = toField(e);
+  // 玩的时候不能转朝向 —— 筒子的角度是关卡定的
+  if (e.button === 2){ toast('发射筒的朝向是关卡定死的，只有造关时能转'); return; }
+  if (onDelBadge(p)){ snapPlay(); deleteWell(sel); click(); return; }
+  const hit = wellAt(p);
+  if (hit >= 0){
+    snapPlay();
+    sel = hit; drag = hit; dragOff = { x:p.x - wells[hit].x, y:p.y - wells[hit].y };
+  } else {
+    if (wells.length >= L.maxCores){ toast('这一关最多 ' + L.maxCores + ' 颗引力核'); return; }
+    snapPlay();
+    wells.push({ x:p.x, y:p.y, r:48, sgn:newSgn }); sel = wells.length - 1; drag = sel; dragOff = { x:0, y:0 };
+    click(); updateTut();
+  }
+  syncPanel();
+});
+cvs.addEventListener('pointermove', e => {
+  if (screen === 'edit'){ edMove(e); return; }
+  if (screen !== 'play') return;
+  if (aimDrag && mode === 'aim'){ aimPending = false; setAimFromPoint(toField(e)); return; }
+  if (drag === null || mode !== 'aim') return;
+  const p = toField(e), w = wells[drag];
+  w.x = Math.max(26, Math.min(VW - 26, p.x - dragOff.x));
+  w.y = Math.max(26, Math.min(VH - 20, p.y - dragOff.y));
+});
+function endDrag(){ drag = null; aimDrag = false; aimPending = false; }
+cvs.addEventListener('pointerup', e => {
+  if (screen === 'edit'){ edUp(); return; }
+  endDrag();
+});
+cvs.addEventListener('pointercancel', () => { if (screen === 'edit'){ edit.drag = null; return; } endDrag(); });
+cvs.addEventListener('wheel', e => {
+  if (screen !== 'play') return;
+  if (mode !== 'aim') return;
+  const k = Math.max(0, wellAt(toField(e)), sel);
+  if (k < 0) return;
+  e.preventDefault();
+  snapPlay();
+  sel = k;
+  wells[k].r = Math.max(18, Math.min(88, wells[k].r - Math.sign(e.deltaY) * 4));
+  syncPanel();
+}, { passive:false });
+
+$('size').addEventListener('input', e => {
+  if (screen !== 'play' || sel < 0) return;
+  wells[sel].r = +e.target.value;
+  $('sizeVal').textContent = e.target.value;
+});
+$('bDel').addEventListener('click', () => {
+  if (screen !== 'play' || sel < 0) return;
+  snapPlay();
+  wells.splice(sel, 1); sel = wells.length ? wells.length - 1 : -1; syncPanel();
+});
+$('bType').addEventListener('click', () => {
+  newSgn = -newSgn;
+  $('bType').textContent = newSgn < 0 ? '核：斥力' : '核：引力';
+  $('bType').classList.toggle('on', newSgn < 0);
+  click();
+  toast(newSgn < 0 ? '现在放的是排斥核：会把球往外推' : '现在放的是引力核：会把球往里拽');
+});
+$('bPol').addEventListener('click', () => {
+  if (sel < 0 || !wells[sel]) return;
+  snapPlay();
+  wells[sel].sgn = wells[sel].sgn < 0 ? 1 : -1;
+  syncPanel(); click();
+});
+$('bClear').addEventListener('click', () => {
+  if (screen !== 'play') return;
+  if (mode === 'fly') return;
+  snapPlay();
+  wells = []; sel = -1; syncPanel();
+});
+$('bFire').addEventListener('click', fire);
+$('bReset').addEventListener('click', reset);
+function toggleFast(){
+  fast = !fast;
+  $('bFast').classList.toggle('on', fast);
+  toast(fast ? '四倍速 S：发射后不用干等' : '回到 1× 真实速度');
+}
+$('bFast').addEventListener('click', toggleFast);
+function togglePreview(){
+  preview = !preview;
+  $('bPrev').classList.toggle('on', preview);
+  toast(preview ? '预演 T：虚线是这一发的完整路线' : '预演关掉了');
+}
+$('bPrev').addEventListener('click', togglePreview);
+$('bAgain').addEventListener('click', () => {
+  $('over').classList.remove('on');
+  mode = 'aim'; ball = null;     // 通关后要先退出 win 状态，否则再来一次会卡住
+  reset();
+});
+$('bNext').addEventListener('click', () => {
+  $('over').classList.remove('on');
+  if (testing){ L = edit.lvl; setScreen('edit'); return; }
+  if (L && L.tut){ loadLevel(0); return; }
+  if (idx < 0){ setScreen('menu'); updateMineSub(); return; }
+  if (idx + 1 >= LEVELS.length){ loadLevel(0); toast('又回到第一页，继续。'); }
+  else loadLevel(idx + 1);
+});
+$('bMenu').addEventListener('click', () => { click(); setScreen('menu'); updateMineSub(); });
+window.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+  if (e.key === 'Escape'){
+    if (el('dlg').classList.contains('on')){ el('dlg').classList.remove('on'); return; }
+    if (screen === 'play'){ setScreen('menu'); updateMineSub(); }
+    else if (screen === 'list'){ setScreen('menu'); }
+    else if (screen === 'edit'){ el('eExit').click(); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){
+    e.preventDefault();
+    if (screen === 'edit'){ e.shiftKey ? edRedo() : edUndo(); }
+    else if (screen === 'play'){ e.shiftKey ? null : undoPlay(); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')){
+    if (screen === 'edit'){ e.preventDefault(); edRedo(); }
+    return;
+  }
+  if (screen !== 'play') return;
+
+  if (e.code === 'Space'){
+    e.preventDefault();
+    if ($('over').classList.contains('on')){ $('bNext').click(); return; }
+    if (mode === 'fly') return;          // 飞行中空格不再改速度，速度只认 S
+    fire();
+  } else if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFast();
+  else if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey) togglePreview();
+  else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 'c' || e.key === 'C') $('bClear').click();
+  else if (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'x' || e.key === 'X') $('bDel').click();
+  else if (e.key === 'f' || e.key === 'F') $('bPol').click();
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && aimLimit(L) > 0 && mode === 'aim'){
+    e.preventDefault();
+    const d = (e.shiftKey ? 0.0087 : 0.0175) * (e.key === 'ArrowLeft' ? -1 : 1);
+    L.launch.a = clampAimTo(L, L.launch.a + d);
+  }
+  else if (e.key === 'ArrowUp' && sel >= 0){ wells[sel].r = Math.min(88, wells[sel].r + 2); syncPanel(); }
+  else if (e.key === 'ArrowDown' && sel >= 0){ wells[sel].r = Math.max(18, wells[sel].r - 2); syncPanel(); }
+});
+
+/* ------------------------- 发射 / 结算 ------------------------- */
+function fire(){
+  if (screen !== 'play' || mode !== 'aim') return;
+  sel = -1; $('panel').classList.remove('on');
+  mode = 'fly';
+  ball = { x:L.launch.x, y:L.launch.y,
+           vx:Math.cos(L.launch.a) * L.launch.speed, vy:Math.sin(L.launch.a) * L.launch.speed,
+           bounces:0, life:0, pcd:0 };
+  if (lastTrace){ ghosts.push({ pts:lastTrace.pts, hit:lastTrace.hit }); if (ghosts.length > 2) ghosts.shift(); }
+  lastTrace = null;
+  trail = [];
+  acc = 0;                            // 清掉上一帧残留的累加量，出手第一帧不做追赶
+  burst(L.launch.x + Math.cos(L.launch.a) * 34, L.launch.y + Math.sin(L.launch.a) * 34, 9, C.graphite, 110);
+  ring(L.launch.x, L.launch.y, 8, 46, .38, C.ink2);
+  whoosh();
+}
+function reset(){
+  if (mode === 'win') return;
+  mode = 'aim'; ball = null; trail = [];
+  if (L.launch && L.launch.a0 != null) L.launch.a = L.launch.a0;
+  aimDrag = false;
+}
+function keepTrace(hit){
+  if (!trail.length) return;
+  lastTrace = { pts:trail.slice(), hit:!!hit, t:0 };
+}
+function win(){
+  keepTrace(true);
+  mode = 'win';
+  const t = targetPos();
+  burst(t.x, t.y, 30, C.red, 210);
+  ring(t.x, t.y, 8, 130, .55, C.redSoft);
+  shake = 8; flash = .5;
+  $('seal').textContent = '准';
+  $('oStars').textContent = '';
+
+  if (L.tut){
+    setDone('tut');
+    $('oEye').textContent = '教学 · 过关';
+    $('oTitle').textContent = '会了';
+    $('oText').textContent = '就是这么回事：核不能动，体积就是引力。接下来每一页都在这上面加花样。';
+    $('bNext').innerHTML = '进第一页<kbd>space</kbd>';
+  } else if (testing){
+    edit.passed = true;
+    $('oEye').textContent = '试玩 · 通过';
+    $('oTitle').textContent = '这关通了';
+    $('oText').textContent = '打得中，就有资格发出去。回去按「发布」，会给你一条链接。';
+    $('bNext').innerHTML = '回造关<kbd>space</kbd>';
+  } else if (idx < 0){
+    $('oEye').textContent = '别人的关 · 结果';
+    $('oTitle').textContent = '打穿了';
+    $('oText').textContent = '别人做的这一页，被你解开了。';
+    $('bNext').innerHTML = '回菜单<kbd>space</kbd>';
+  } else {
+    setDone(String(idx));
+    const par = L.par || L.maxCores || 3;
+    const used = wells.length;
+    const st = used <= par ? 3 : (used <= par + 1 ? 2 : 1);
+    setStars(L.code || String(idx), st);
+    $('oStars').textContent = starText(st);
+    $('oEye').textContent = idx + 1 === LEVELS.length ? '本子写完了' : '实验记录 · 结果';
+    $('oTitle').textContent = idx + 1 === LEVELS.length ? LEVELS.length + ' 页全打穿' : '命中';
+    $('oText').textContent = used <= par
+      ? '只用了 ' + used + ' 颗核，跟标准答案一样省。'
+      : (idx + 1 === LEVELS.length
+        ? '记录本用完了。想再来一轮就从第一页重新摆，或者去「造关」写自己的页。'
+        : '过了。想拿满星就用 ' + par + ' 颗核以内再打一次。');
+    $('bNext').innerHTML = (idx + 1 === LEVELS.length ? '从头再来' : '下一关') + '<kbd>space</kbd>';
+  }
+  $('over').classList.add('on');
+  buildDots();
+  chime();
+}
+function miss(why){
+  keepTrace(false);
+  mode = 'aim'; ball = null;
+  toast(why === 'swallow'
+    ? '球被引力核吞了 —— 挪远点，或把体积调小'
+    : why === 'kill'
+    ? '撞上死墙了 —— 画红叉的墙一碰就碎，绕着走'
+    : '偏了。上一发的红线还留着，照着它改位置或体积');
+  if (L.tut) updateTut();
+  thud();
+}
+
+/* ------------------------- 粒子 / 光环 ------------------------- */
+function burst(x, y, n, color, sp){
+  sp = sp || 200;
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, s = sp * (.25 + Math.random());
+    parts.push({ x, y, vx:Math.cos(a) * s, vy:Math.sin(a) * s,
+      life:.4 + Math.random() * .7, t:0, c:color, s:1 + Math.random() * 2 });
+  }
+}
+function ring(x, y, r0, r1, life, color){
+  rings.push({ x, y, r0, r1, life, t:0, c:color });
+}
+
+/* ------------------------- 声音 ------------------------- */
+let ac = null;
+function tone(f, d, type, vol, slideTo){
+  try{
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine'; o.frequency.value = f;
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + d);
+    g.gain.value = vol == null ? .04 : vol;
+    g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02);
+  }catch(e){}
+}
+const click = () => tone(660, .05, 'triangle', .03);
+const whoosh = () => tone(200, .2, 'sawtooth', .022, 620);
+const thud = () => tone(130, .18, 'sine', .045, 78);
+function chime(){ tone(698, .14, 'sine', .045); setTimeout(() => tone(880, .2, 'sine', .04), 90); setTimeout(() => tone(1175, .28, 'sine', .028), 180); }
+
+/* =========================== 画 =========================== */
+function paper(){
+  if (!paperCv) buildPaper();
+  ctx.setTransform(field.dpr, 0, 0, field.dpr, 0, 0);
+  ctx.drawImage(paperCv, 0, 0, field.cw, field.ch);
+}
+
+function pageFrame(){
+  ink(rrectPts(6, 6, VW - 12, VH - 12, 10, 40), { w:2, amp:1.6, seed:3, color:'rgba(40,50,62,.78)' });
+  ink(rrectPts(13, 13, VW - 26, VH - 26, 8, 44), { w:1, amp:1.4, seed:9, color:'rgba(40,50,62,.22)' });
+}
+
+function drawWalls(){
+  for (const b of L.walls){
+    const kill = isKillWall(b);
+    const pts = rectPts(b.x, b.y, b.w, b.h, 26);
+    if (kill){
+      // 死墙：石头感更重，斜纹更密，通身红叉
+      fillShape(pts, 'rgba(150,140,124,.96)', 1.2, b.x * .07);
+      hatch(pts, 5, Math.PI / 4, 'rgba(32,38,46,.45)', .55, 1);
+      hatch(pts, 5, -Math.PI / 4, 'rgba(32,38,46,.34)', .55, 1);
+      ink(pts, { w:2.4, amp:1.4, seed:b.x + b.y, color:C.ink });
+      // 内圈再描一道红，像拿红笔圈过
+      ink(rectPts(b.x + 5, b.y + 5, b.w - 10, b.h - 10, 20),
+          { w:1.1, amp:1.8, seed:(b.x + b.y) * .5, color:'rgba(166,54,42,.45)' });
+      // 每隔一段画一个叉
+      const along = b.w >= b.h;
+      const len = along ? b.w : b.h, cross = along ? b.h : b.w;
+      const n = Math.max(1, Math.round(len / 54));
+      for (let i = 0; i < n; i++){
+        const t = (i + .5) / n;
+        const cx = along ? b.x + len * t : b.x + b.w / 2;
+        const cy = along ? b.y + b.h / 2 : b.y + len * t;
+        const s = Math.min(cross, 34) * .5;
+        ink(linePts(cx - s, cy - s, cx + s, cy + s, 8), { w:2, amp:1, seed:b.x + i * 17, color:'rgba(166,54,42,.85)', smooth:false });
+        ink(linePts(cx + s, cy - s, cx - s, cy + s, 8), { w:2, amp:1, seed:b.y + i * 23, color:'rgba(166,54,42,.85)', smooth:false });
+      }
+      ink(linePts(b.x + 2, b.y - 3.4, b.x + b.w - 2, b.y - 3.4, 30),
+          { w:1, amp:1.6, seed:b.x + 7, color:'rgba(40,50,62,.45)', smooth:false });
+      continue;
+    }
+    fillShape(pts, 'rgba(216,203,174,.96)', 1.2, b.x * .07);
+    hatch(pts, 7, Math.PI / 4, 'rgba(40,50,62,.5)', .40, 1);
+    hatch(pts, 13, -Math.PI / 4, 'rgba(40,50,62,.35)', .18, .8);
+    ink(pts, { w:2.1, amp:1.3, seed:b.x + b.y, color:C.ink });
+    // 右侧压一道暗边，看着有点厚度
+    ink(linePts(b.x + b.w - 4, b.y + 4, b.x + b.w - 4, b.y + b.h - 4, 30),
+        { w:1.6, amp:1.2, seed:b.x + 3, color:'rgba(40,50,62,.30)' });
+    ink(linePts(b.x + 2, b.y - 3.4, b.x + b.w - 2, b.y - 3.4, 30),
+        { w:1, amp:1.6, seed:b.x + 7, color:'rgba(40,50,62,.45)', smooth:false });
+  }
+}
+
+function drawLauncher(){
+  const { x, y, a } = L.launch;
+  const lim = aimLimit(L), base = aimBase(L);
+  // 可以微调朝向的关：先画一条铅笔扇面，标出能转到哪儿
+  if (lim > 0 && mode === 'aim'){
+    const R = 106;
+    const pts = [];
+    for (let i = 0; i <= 30; i++){
+      const t = base - lim + (2 * lim) * i / 30;
+      pts.push([x + Math.cos(t) * R, y + Math.sin(t) * R]);
+    }
+    ink(pts, { w:1.2, amp:.9, seed:880, color:'rgba(40,50,62,.20)' });
+    for (const t of [base - lim, base + lim]){
+      ink(linePts(x + Math.cos(t) * (R - 10), y + Math.sin(t) * (R - 10),
+                  x + Math.cos(t) * (R + 10), y + Math.sin(t) * (R + 10), 8),
+          { w:1, amp:.9, seed:884 + t * 10, color:'rgba(40,50,62,.20)', smooth:false });
+    }
+    // 筒口外侧那颗可以抓的红钮
+    const hx = x + Math.cos(a) * R, hy = y + Math.sin(a) * R;
+    fillShape(arcPts(hx, hy, 7, 14), 'rgba(242,233,213,.96)', 1, 890);
+    ink(arcPts(hx, hy, 7, 14), { w:1.6, amp:.8, seed:892, color:'rgba(166,54,42,.75)' });
+    handText(Math.round(a * DEG) + '°', hx + Math.cos(a) * 36, hy + Math.sin(a) * 36 + 5,
+             { size:13, color:'rgba(166,54,42,.85)', rot:-.03 });
+  }
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.32, 1.32); ctx.rotate(a);
+
+  // 炮管：等宽的筒，前端一个椭圆筒口
+  const barrel = [[-14, -16], [60, -14], [60, 14], [-14, 16]];
+  fillShape(barrel, 'rgba(233,223,199,.96)', .9, 31);
+  hatch(barrel, 6, Math.PI / 3, 'rgba(40,50,62,.55)', .20, .8);
+  ink(barrel, { w:2.1, amp:1.1, seed:41 });
+  // 筒口
+  const mouth = ellPts(60, 0, 8, 14, 18);
+  fillShape(mouth, 'rgba(226,214,188,.98)', .7, 45);
+  ink(mouth, { w:1.8, amp:.8, seed:47 });
+  ink(ellPts(60, 0, 3.8, 7.2, 14), { w:1.2, amp:.6, seed:49, color:'rgba(40,50,62,.5)' });
+  // 两节加强箍
+  for (const bx of [6, 28]){
+    ink([[bx, -15.4], [bx + 4, -15.4], [bx + 4, 15.4], [bx, 15.4]],
+        { w:1.2, amp:.9, seed:51 + bx, color:'rgba(40,50,62,.55)' });
+  }
+  // 铆钉
+  for (const bx of [16, 42]) for (const by of [-9, 9]){
+    ctx.beginPath(); ctx.arc(bx, by, 1.5, 0, 6.283);
+    ctx.fillStyle = 'rgba(40,50,62,.55)'; ctx.fill();
+  }
+
+  // 支架：一块带排线的梯形铁座
+  const mount = [[-26, 10], [-10, 30], [14, 30], [7, 10]];
+  fillShape(mount, 'rgba(238,230,208,.98)', .8, 61);
+  hatch(mount, 5.5, -Math.PI / 3, 'rgba(40,50,62,.5)', .22, .8);
+  ink(mount, { w:2, amp:1.1, seed:63 });
+  // 轴
+  ctx.beginPath(); ctx.arc(1, 8, 4.2, 0, 6.283);
+  ctx.fillStyle = 'rgba(238,230,208,1)'; ctx.fill();
+  ink(arcPts(1, 8, 4.2, 12), { w:1.4, amp:.6, seed:66 });
+  // 座上的两颗螺栓
+  for (const bx of [-14, 6]){
+    ctx.beginPath(); ctx.arc(bx, 24, 1.8, 0, 6.283);
+    ctx.fillStyle = 'rgba(40,50,62,.5)'; ctx.fill();
+  }
+  ctx.restore();
+
+  handText('发射筒', x - 6, y + 52, { size:13, color:'rgba(40,50,62,.48)', rot:-.02 });
+}
+
+function drawTarget(){
+  const t = targetPos(), R = L.target.r;
+  const pulse = .5 + .5 * Math.sin(tNow * 2.2);
+
+  ink(arcPts(t.x, t.y, R + pulse * 1.6, 30), { w:1.5, amp:1.5, seed:101, color:'rgba(40,50,62,.72)' });
+  ink(arcPts(t.x, t.y, R * .72, 26), { w:1.3, amp:1.4, seed:107, color:'rgba(40,50,62,.5)' });
+  ink(arcPts(t.x, t.y, R * .44, 22), { w:1.3, amp:1.2, seed:113, color:'rgba(40,50,62,.5)' });
+  // 红铅笔圈了一道，像是重点标记
+  ink(arcPts(t.x, t.y, R * 1.32 + pulse * 2, 34), { w:1.2, amp:2.6, seed:109, color:'rgba(166,54,42,.42)' });
+  fillShape(arcPts(t.x, t.y, R * .2, 16), 'rgba(166,54,42,.82)', .8, 117);
+  ink(arcPts(t.x, t.y, R * .2, 16), { w:1.2, amp:.9, seed:119, color:C.red });
+  for (const s of [-1, 1]){
+    ink(linePts(t.x + s * (R + 7), t.y, t.x + s * (R + 20), t.y, 10),
+        { w:1.4, amp:1, seed:130 + s, color:'rgba(40,50,62,.55)' });
+    ink(linePts(t.x, t.y + s * (R + 7), t.x, t.y + s * (R + 20), 10),
+        { w:1.4, amp:1, seed:140 + s, color:'rgba(40,50,62,.55)' });
+  }
+  handText('靶心', t.x, t.y + R + 32, { size:13, color:'rgba(166,54,42,.72)', rot:-.03 });
+}
+
+/* 教学关：一支红铅笔圈出来的"试试放这儿" */
+function drawGuide(){
+  const g = L.guide;
+  const pulse = .5 + .5 * Math.sin(tNow * 1.8);
+  ink(arcPts(g.x, g.y, g.r + pulse * 2, 30), { w:1.5, amp:3.4, seed:611, color:'rgba(166,54,42,.42)' });
+  ink(linePts(g.x - 10, g.y - g.r - 4, g.x + 8, g.y - g.r + 14, 8),
+      { w:1.1, amp:1.6, seed:612, color:'rgba(166,54,42,.35)', smooth:false });
+  handText('试试放这儿', g.x, g.y - g.r - 22, { size:17, color:'rgba(166,54,42,.62)', rot:-.04 });
+}
+
+function drawWell(w, i){
+  const on = i === sel;
+  const m = massOf(w);
+
+  ink(arcPts(w.x, w.y, w.r * 1.55, 34), { w:1, amp:2.4, seed:200 + i, color:'rgba(40,50,62,.26)' });
+  ink(arcPts(w.x, w.y, w.r * 2.15, 40), { w:1, amp:3.2, seed:220 + i, color:'rgba(40,50,62,.15)' });
+
+  const body = arcPts(w.x, w.y, w.r, 34);
+  fillShape(body, 'rgba(233,223,199,.9)', 1, 240 + i);
+
+  // 球面的明暗：手绘的几道弧线，右下密左上疏
+  ctx.save();
+  pathOf(body, true, .8, 240 + i, true); ctx.clip();
+  for (let k = 0; k < 8; k++){
+    const rr = w.r * (.50 + k * .095);
+    const a0 = Math.PI * (.62 + k * .03), a1 = Math.PI * (2.05 - k * .02);
+    ctx.beginPath();
+    ctx.arc(w.x - w.r * .18, w.y - w.r * .20, rr, a0, a1);
+    ctx.strokeStyle = 'rgba(40,50,62,' + (.30 - k * .016).toFixed(3) + ')';
+    ctx.lineWidth = .9 + (k % 2) * .25; ctx.stroke();
+  }
+  // 右下压深一点
+  for (let k = 0; k < 16; k++){
+    const a = Math.PI * (-0.15) + (k / 15) * Math.PI * .75;
+    const r0 = w.r * .56, r1 = w.r * .84;
+    ctx.beginPath();
+    ctx.moveTo(w.x + Math.cos(a) * r0, w.y + Math.sin(a) * r0);
+    ctx.lineTo(w.x + Math.cos(a) * r1, w.y + Math.sin(a) * r1);
+    ctx.strokeStyle = 'rgba(40,50,62,.18)'; ctx.lineWidth = .85; ctx.stroke();
+  }
+  // 左上留白当高光（月牙形，不像个洞）
+  ctx.beginPath();
+  ctx.arc(w.x - w.r * .28, w.y - w.r * .30, w.r * .50, Math.PI * .92, Math.PI * 1.86, false);
+  ctx.arc(w.x - w.r * .16, w.y - w.r * .18, w.r * .34, Math.PI * 1.86, Math.PI * .92, true);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(242,233,213,.95)'; ctx.fill();
+  ctx.restore();
+
+  ink(body, { w:2.1, amp:1.2, seed:260 + i });
+
+  // 排斥核：外面叉出去六根刺，一眼能看出是往外推的
+  if (w.sgn < 0){
+    for (let k = 0; k < 6; k++){
+      const a = Math.PI * 2 * k / 6 + .36;
+      const r0 = w.r * 1.08, r1 = w.r * 1.52 + (k % 2) * 3;
+      const x0 = w.x + Math.cos(a) * r0, y0 = w.y + Math.sin(a) * r0;
+      const x1 = w.x + Math.cos(a) * r1, y1 = w.y + Math.sin(a) * r1;
+      ink(linePts(x0, y0, x1, y1, 9), { w:1.4, amp:1.8, seed:270 + k + i * 7, color:'rgba(120,66,52,.55)', smooth:false });
+      ink([[x1 - Math.cos(a - .5) * 7, y1 - Math.sin(a - .5) * 7], [x1, y1],
+           [x1 - Math.cos(a + .5) * 7, y1 - Math.sin(a + .5) * 7]],
+          { w:1.4, amp:1.2, seed:290 + k + i * 7, color:'rgba(120,66,52,.55)', passes:1 });
+    }
+  }
+
+  if (on){
+    ink(arcPts(w.x, w.y, w.r + 5, 34), { w:1.2, amp:1.6, seed:280 + i, color:C.redSoft });
+    const lx = w.x + w.r + 26, ly = w.y - w.r - 30;
+    ink(linePts(w.x + w.r * .72, w.y - w.r * .72, lx - 12, ly + 8, 14),
+        { w:1, amp:1.6, seed:300 + i, color:C.redSoft, smooth:false });
+    handText((w.sgn < 0 ? '斥力 ' : '引力 ') + m.toFixed(1) + '×', lx + 14, ly, { size:19, color:C.red, rot:-.05 });
+    handText('拖我 · 滚轮改大小 · F 换极性 · 叉号删掉', w.x, w.y + w.r + 26, { size:13, color:'rgba(40,50,62,.5)', rot:.01 });
+
+    // 右下角红色「×」：点一下就把这颗核删掉
+    const b = delBadge(w);
+    fillShape(arcPts(b.x, b.y, b.r, 20), 'rgba(242,233,213,.96)', 1, 320 + i);
+    ink(arcPts(b.x, b.y, b.r, 20), { w:1.9, amp:1.1, seed:330 + i, color:C.red });
+    ink(linePts(b.x - b.r * .48, b.y - b.r * .48, b.x + b.r * .48, b.y + b.r * .48, 6),
+        { w:2.2, amp:1, seed:340 + i, color:C.red, smooth:false });
+    ink(linePts(b.x + b.r * .48, b.y - b.r * .48, b.x - b.r * .48, b.y + b.r * .48, 6),
+        { w:2.2, amp:1, seed:350 + i, color:C.red, smooth:false });
+  }
+}
+
+/* 传送门：任意多个漩涡，每个都连着自己指定的那一头 */
+function drawPortalLink(a, b){
+  // 从 A 弯到 B 的一条铅笔线，箭头指向出口；两头都留出门的半径
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d, uy = dy / d;
+  const s = { x: a.x + ux * (a.r + 8), y: a.y + uy * (a.r + 8) };
+  const e = { x: b.x - ux * (b.r + 14), y: b.y - uy * (b.r + 14) };
+  if (d < a.r + b.r + 34) return;   // 挨太近就不画了
+  const mx = (s.x + e.x) / 2, my = (s.y + e.y) / 2;
+  const bend = Math.min(64, d * .14);
+  const cx = mx - uy * bend, cy = my + ux * bend;
+  const pts = [];
+  for (let t = 0; t <= 1.0001; t += .1){
+    const v = 1 - t;
+    pts.push([v * v * s.x + 2 * v * t * cx + t * t * e.x, v * v * s.y + 2 * v * t * cy + t * t * e.y]);
+  }
+  ink(pts, { w:1.2, amp:1.2, seed:760 + Math.round(a.x), color:'rgba(58,74,110,.30)' });
+  const p1 = pts[pts.length - 2], ang = Math.atan2(e.y - p1[1], e.x - p1[0]);
+  ink([[e.x - Math.cos(ang - .48) * 11, e.y - Math.sin(ang - .48) * 11], [e.x, e.y],
+       [e.x - Math.cos(ang + .48) * 11, e.y - Math.sin(ang + .48) * 11]],
+      { w:1.3, amp:1, seed:766 + Math.round(a.y), color:'rgba(58,74,110,.40)', passes:1 });
+}
+function drawPortals(){
+  if (!L.portals) return;
+  // 先把连线画在门上
+  L.portals.forEach((p, i) => {
+    const ti = portalTarget(i);
+    if (ti < 0) return;
+    const back = (L.portals[ti] && L.portals[ti].to === i && ti < i);   // 互为出口只画一条
+    if (back) return;
+    drawPortalLink(p, L.portals[ti]);
+  });
+  L.portals.forEach((p, i) => {
+    const pulse = .5 + .5 * Math.sin(tNow * 2.2 + i * 1.9);
+    const selP = (screen === 'edit' && edit.selPortal === i);
+    ink(arcPts(p.x, p.y, p.r + pulse * 2, 28), { w:1.7, amp:2.8, seed:700 + i, color:'rgba(58,74,110,.60)' });
+    ink(arcPts(p.x, p.y, p.r * .70, 22), { w:1.2, amp:2.2, seed:710 + i, color:'rgba(58,74,110,.40)' });
+    for (let k = 0; k < 3; k++){
+      const a0 = tNow * 1.5 + k * 2.1 + i * 1.3;
+      const q = [];
+      for (let t = 0; t <= 1.001; t += .14){
+        const a = a0 + t * 2.1, rr = p.r * (.26 + .64 * t);
+        q.push([p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr]);
+      }
+      ink(q, { w:1.1, amp:1.5, seed:720 + k + i * 5, color:'rgba(58,74,110,.45)', passes:1 });
+    }
+    ink(arcPts(p.x, p.y, p.r + 6, 26), { w:1.6, amp:1.4, seed:730 + i,
+        color: selP ? 'rgba(166,54,42,.75)' : 'rgba(58,74,110,.30)' });
+    handText(portalName(i), p.x, p.y - p.r - 20, { size:18, color:'rgba(58,74,110,.72)', rot:-.04 });
+  });
+}
+
+function drawTrail(){
+  if (trail.length < 2) return;
+  for (let i = 1; i < trail.length; i++){
+    const k = i / trail.length;
+    ctx.beginPath();
+    ctx.moveTo(trail[i-1].x, trail[i-1].y);
+    ctx.lineTo(trail[i].x, trail[i].y);
+    ctx.strokeStyle = 'rgba(70,80,94,' + (.08 + k * .5).toFixed(3) + ')';
+    ctx.lineWidth = .5 + k * 1.7; ctx.lineCap = 'round'; ctx.stroke();
+  }
+}
+
+/* 预演虚线：用同一套物理先把这一发跑一遍，看它会不会撞墙、被吞、还是命中 */
+function previewSig(){
+  let s = (L.title || '') + '|' + L.launch.x + ',' + L.launch.y + ',' + L.launch.a + ',' + L.launch.speed;
+  for (const w of wells) s += '|' + Math.round(w.x) + ',' + Math.round(w.y) + ',' + w.r + ',' + (w.sgn < 0 ? -1 : 1);
+  return s;
+}
+function drawPreview(){
+  if (!preview || mode !== 'aim' || !L || !L.launch) return;
+  // 靶心会摆动的那一关依赖时间，不缓存；其余情况场地没变就直接用上次算的
+  const key = L.target.sway ? '' : previewSig();
+  let p;
+  if (key && key === prevKey && prevPath) p = prevPath;
+  else {
+    p = predictPath();
+    if (key){ prevKey = key; prevPath = p; }
+  }
+  if (!p || p.pts.length < 2) return;
+  const isWin = p.ev === 'win';
+  ctx.save();
+  ctx.setLineDash([6, 8]);
+  ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+  ctx.strokeStyle = isWin ? 'rgba(150,110,30,.58)' : 'rgba(74,94,140,.42)';
+  ctx.beginPath();
+  for (let i = 0; i < p.pts.length; i++){
+    const q = p.pts[i];
+    i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const e = p.pts[p.pts.length - 1];
+  const label = isWin ? '命中' : p.ev === 'swallow' ? '被吞' : p.ev === 'kill' ? '撞死墙' : p.ev === 'out' ? '出界' : '';
+  const col = isWin ? 'rgba(150,110,30,' : p.ev === 'kill' ? 'rgba(172,58,44,' : 'rgba(74,94,140,';
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, 5, 0, 6.283);
+  ctx.fillStyle = col + '.45)';
+  ctx.fill();
+  if (label && !isWin){
+    const fs = 13, w = label.length * fs + 2, hh = fs + 9;
+    const bx = Math.max(8, Math.min(VW - w - 10, e.x - w - 14));
+    const by = Math.max(8, Math.min(VH - hh - 8, e.y - fs - 16));
+    ctx.fillStyle = 'rgba(247,240,224,1)';
+    ctx.fillRect(bx - 5, by - 4, w + 10, hh);
+    ctx.strokeStyle = col + '.3)'; ctx.lineWidth = 1;
+    ctx.strokeRect(bx - 5, by - 4, w + 10, hh);
+    handText(label, bx, by + fs, { size:fs, color: col + '.9)', rot:-.02 });
+  }
+  ctx.restore();
+}
+
+/* 前几发的残影：淡淡几条，帮你看出趋势 */
+function drawGhosts(){
+  for (let g = 0; g < ghosts.length; g++){
+    const gh = ghosts[g], a = .16 - g * .06;
+    if (a <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+    ctx.strokeStyle = gh.hit ? 'rgba(150,118,38,1)' : 'rgba(96,106,118,1)';
+    ctx.beginPath();
+    for (let i = 0; i < gh.pts.length; i += 3){
+      const p = gh.pts[i];
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+}
+
+/* 上一发的真实轨迹：红铅笔记录线 */
+function drawLastTrace(dt){
+  if (!lastTrace) return;
+  lastTrace.t += dt;
+  const life = 5;
+  if (lastTrace.t > life){ lastTrace = null; return; }
+  const a = Math.max(.12, 1 - lastTrace.t / life);
+  const pts = lastTrace.pts;
+  ctx.save();
+  ctx.globalAlpha = .55 * a;
+  ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+  ctx.strokeStyle = lastTrace.hit ? 'rgba(150,118,38,.9)' : 'rgba(166,54,42,.85)';
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 3){
+    const p = pts[i];
+    i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+  }
+  ctx.stroke();
+  const e = pts[pts.length - 1];
+  ctx.globalAlpha = .62 * a; ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(166,54,42,.9)';
+  ctx.beginPath();
+  ctx.moveTo(e.x - 6, e.y - 6); ctx.lineTo(e.x + 6, e.y + 6);
+  ctx.moveTo(e.x + 6, e.y - 6); ctx.lineTo(e.x - 6, e.y + 6);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBall(){
+  if (!ball) return;
+  ctx.save();
+  ctx.globalAlpha = .16;
+  ctx.beginPath(); ctx.arc(ball.x + 1.5, ball.y + 2, BALL_R * 1.5, 0, 6.283);
+  ctx.fillStyle = '#4a4234'; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL_R * .8, 0, 6.283);
+  ctx.fillStyle = 'rgba(36,46,58,.95)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(ball.x - 1.7, ball.y - 1.9, BALL_R * .3, 0, 6.283);
+  ctx.fillStyle = 'rgba(250,244,228,.85)'; ctx.fill();
+  ink(arcPts(ball.x, ball.y, BALL_R + 1.4, 14), { w:1, amp:.8, seed:400, color:'rgba(40,50,62,.45)' });
+}
+
+function drawFx(dt){
+  for (let i = rings.length - 1; i >= 0; i--){
+    const r = rings[i]; r.t += dt;
+    if (r.t > r.life){ rings.splice(i, 1); continue; }
+    const k = r.t / r.life;
+    const rad = r.r0 + (r.r1 - r.r0) * k;
+    ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, 6.283);
+    ctx.strokeStyle = r.c; ctx.globalAlpha = (1 - k) * .65; ctx.lineWidth = 1.4;
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  for (let i = parts.length - 1; i >= 0; i--){
+    const p = parts[i];
+    p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .972; p.vy *= .972;
+    if (p.t > p.life){ parts.splice(i, 1); continue; }
+    const a = 1 - p.t / p.life;
+    ctx.globalAlpha = a * .8;
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.s * a + .4, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function marginNote(){
+  const txt = (L.note || '').trim();
+  if (!txt) return;
+  const x = 40, y = VH - 46;
+  handText('备注：' + txt, x, y, { size:16, color:'rgba(166,54,42,.78)', align:'left', rot:-.015 });
+  ink(linePts(x + 62, y + 13, x + 62 + txt.length * 14, y + 13, 30),
+      { w:.9, amp:2.6, seed:501, color:'rgba(166,54,42,.30)', passes:1 });
+}
+
+/* 造关时的：拖出来的墙、抓手 */
+function drawEditLayer(){
+  if (edit.drag){
+    const d = edit.drag;
+    const x = Math.min(d.x, d.x2), y = Math.min(d.y, d.y2);
+    const w = Math.abs(d.x2 - d.x), h = Math.abs(d.y2 - d.y);
+    const pts = rectPts(x, y, w, h, 22);
+    if (edit.tool === 'kill'){
+      fillShape(pts, 'rgba(96,92,86,.22)', .8, 905);
+      ink(pts, { w:1.8, amp:1.6, seed:906, color:'rgba(166,54,42,.75)' });
+      ink(linePts(x, y, x + w, y + h, 10), { w:1.2, amp:1.2, seed:921, color:'rgba(166,54,42,.4)', smooth:false });
+      ink(linePts(x + w, y, x, y + h, 10), { w:1.2, amp:1.2, seed:922, color:'rgba(166,54,42,.4)', smooth:false });
+      handText('死', x + w / 2, y + h / 2 + 6, { size:22, color:'rgba(166,54,42,.8)' });
+    } else {
+      fillShape(pts, 'rgba(166,54,42,.06)', .8, 905);
+      ink(pts, { w:1.5, amp:1.6, seed:906, color:'rgba(166,54,42,.55)' });
+    }
+    handText(Math.round(w) + ' × ' + Math.round(h), x + w / 2, y - 14,
+      { size:13, color:'rgba(166,54,42,.7)' });
+  }
+  // 靶心与发射筒的抓手圈
+  const t = L.target;
+  ink(arcPts(t.x, t.y, t.r + 10, 26), { w:1, amp:2, seed:907, color:'rgba(166,54,42,.22)' });
+  const lc = L.launch;
+  ink(arcPts(lc.x, lc.y, 26, 22), { w:1, amp:2, seed:908, color:'rgba(40,50,62,.22)' });
+  // 发射方向示意（造关时才画，玩的时候不画虚线）
+  ink(linePts(lc.x + 26, lc.y, lc.x + 92, lc.y, 14),
+      { w:1, amp:2.4, seed:909, color:'rgba(40,50,62,.20)', smooth:false });
+}
+
+/* ------------------------- 主循环 ------------------------- */
+let last = performance.now(), acc = 0;
+function loop(now){
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  tNow += dt;
+  acc += dt;
+  const b = Math.floor(tNow * 6);
+  if (b !== lastBoil){ lastBoil = b; boilSeed = b; }
+
+  while (acc >= STEP){
+    acc -= STEP;
+    const reps = (fast && mode === 'fly') ? 4 : 1;
+    for (let k = 0; k < reps; k++){
+      simT += STEP;
+      if (mode !== 'fly' || !ball) continue;
+      ball.st = simT;
+      const ev = advanceStep(ball, wells);
+      trail.push({ x:ball.x, y:ball.y });
+      if (trail.length > 280) trail.shift();
+
+      if (ev === 'kill'){
+        burst(ball.x, ball.y, 16, C.red, 200);
+        ring(ball.x, ball.y, 6, 60, .5, C.redSoft);
+        miss('kill');
+      } else if (ev === 'win'){ win(); }
+      else if (ev === 'swallow'){
+        burst(ball.x, ball.y, 18, 'rgba(40,50,62,.8)', 220);
+        ring(ball.x, ball.y, 6, 60, .45, C.ink2);
+        miss('swallow');
+      }
+      else if (ev === 'out'){ miss('out'); }
+    }
+  }
+  shake *= .86;
+  if (flash > 0) flash = Math.max(0, flash - dt * 2.2);
+
+  ctx.setTransform(field.dpr, 0, 0, field.dpr, 0, 0);
+  ctx.clearRect(0, 0, field.cw, field.ch);
+  paper();
+
+  ctx.save();
+  ctx.translate(field.x, field.y); ctx.scale(field.scale, field.scale);
+  pageFrame();
+  if (shake > .2) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  // 一切只画在纸上：墙、核、球都不许超出页框
+  pathOf(rrectPts(14, 14, VW - 28, VH - 28, 8, 44), true, 0, 9, true);
+  ctx.clip();
+
+  drawLastTrace(dt);
+  drawGhosts();
+  drawWalls();
+  marginNote();
+  drawTarget();
+  drawPortals();
+  if (screen === 'play' && L.guide && !wells.length) drawGuide();
+  if (screen === 'play') wells.forEach(drawWell);
+  drawLauncher();
+  if (screen === 'play'){ drawPreview(); drawTrail(); drawBall(); }
+  if (screen === 'edit') drawEditLayer();
+  drawFx(dt);
+  ctx.restore();
+
+  if (flash > 0){
+    ctx.fillStyle = 'rgba(255,250,230,' + (flash * .28).toFixed(3) + ')';
+    ctx.fillRect(0, 0, field.cw, field.ch);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ------------------------- 启动 ------------------------- */
+L = LEVELS[0];                 // 先摆一本合上的本子
+screen = 'menu';
+document.body.dataset.screen = 'menu';
+el('menu').classList.add('on');
+layout();
+updateMineSub();
+requestAnimationFrame(loop);
+
+/* 别人发的链接：带 #lvl= 就直接开那一关 */
+function openFromHash(){
+  const h = location.hash || '';
+  if (h.indexOf('lvl=') < 0) return false;
+  try {
+    const lv = unpackLevel(h);
+    enterLevel(lv, { backTo:'menu' });
+    toast('这是别人分享的关：' + (lv.by || '匿名') + ' 做的');
+    return true;
+  } catch(e){
+    toast('这个链接的关卡读不出来，可能没复制全');
+    return false;
+  }
+}
+window.addEventListener('hashchange', openFromHash);
+(function checkHash(){
+  if (openFromHash()) return;
+  setTimeout(() => toast('挑战 · 造关 · 我的关卡 —— 先挑一个'), 900);
+})();
+
+window.GW = {
+  levels:LEVELS,
+  load:i => loadLevel(i),
+  tut: () => enterLevel(TUT, { idx:-1, backTo:'list' }),
+  place:list => { wells = list.map(w => ({ x:w.x, y:w.y, r:w.r || 48, sgn:w.sgn || 1 })); sel = wells.length ? 0 : -1; syncPanel(); },
+  fire,
+  enter:enterLevel,
+  setScreen,
+  pack:packLevel,
+  unpack:unpackLevel,
+  get idx(){ return idx; },
+  get mode(){ return mode; },
+  get wells(){ return wells; },
+  get sel(){ return sel; },
+  get field(){ return field; },
+  get trail(){ return trail; },
+  get screen(){ return screen; },
+  get edit(){ return edit; },
+  get slowT(){ return slowT; },
+  setSlow:v => { slowT = v; },
+  setFast:v => { fast = !!v; },
+  /* 只用来做数值验证：不出画面，直接算一发的结局 */
+  sim:wl => {
+    const ws = (wl || wells).map(w => ({ x:w.x, y:w.y, r:w.r || 48, sgn:w.sgn }));
+    const b = { x:L.launch.x, y:L.launch.y,
+      vx:Math.cos(L.launch.a) * L.launch.speed, vy:Math.sin(L.launch.a) * L.launch.speed,
+      bounces:0, life:0, pcd:0 };
+    for (let i = 0; i < 180 * 12; i++){
+      const [ax, ay] = accelAt(b.x, b.y, ws);
+      b.vx += ax * STEP; b.vy += ay * STEP;
+      b.x += b.vx * STEP; b.y += b.vy * STEP; b.life += STEP;
+      for (const wl2 of L.walls){
+        if (!insideRect(b.x, b.y, BALL_R, wl2)) continue;
+        if (isKillWall(wl2)){ GW._sim = { r:'kill', bounces:b.bounces, life:b.life }; return 'kill'; }
+        bounceRect(wl2, b);
+      }
+      if (b.pcd > 0) b.pcd -= STEP;
+      if (L.portals && L.portals.length >= 2 && b.pcd <= 0) portalHop(b, true);
+      for (const w of ws) if (Math.hypot(b.x - w.x, b.y - w.y) < w.r * SWALLOW){
+        GW._sim = { r:'swallow', bounces:b.bounces, life:b.life }; return 'swallow'; }
+      const tp = L.target;
+      const dx = b.x - tp.x, dy = b.y - tp.y;
+      if (dx * dx + dy * dy < (tp.r + BALL_R) * (tp.r + BALL_R)){
+        GW._sim = { r:'win', bounces:b.bounces, life:b.life }; return 'win'; }
+      if (b.x < -160 || b.x > VW + 160 || b.y < -260 || b.y > VH + 260 ||
+          b.life > MAX_LIFE){ GW._sim = { r:'out', bounces:b.bounces, life:b.life }; return 'out'; }
+    }
+    GW._sim = { r:'timeout', bounces:b.bounces, life:b.life };
+    return 'timeout';
+  }
+};
+</script>
+</body>
+</html>
