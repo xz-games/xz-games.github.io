@@ -381,8 +381,8 @@
   // ═══════════════════ 九、选人页的入口（场景里封着的第二道门） ═══════════════════
   // 选人页右边本身就是一个石头房间：左边是试炼之门，右边墙上再有一道封死的拱门 = 残响塔。
   // 不在版面上另外挂浮条，门就长在墙里，跟场景一个质感。
-  const DOOR = { x: 624, y: 244, w: 120, h: 160 };
-  const PANEL = { x: 296, y: 142, w: 368, h: 262 };
+  const DOOR = { x: 838, y: 300, w: 56, h: 110 };
+  const PANEL = { x: 296, y: 120, w: 368, h: 330 };
   const MODES = [
     { k: 'normal', zh: '普通', en: 'NORMAL', d: '十二层，按自己的节奏走。死了从第一层重来。' },
     { k: 'timed', zh: '限时', en: 'TIMED', d: '每层 90 秒。超时削血上限，不重来。' },
@@ -419,83 +419,151 @@
     if (hitRect(mouse.x, mouse.y, DOOR)) { T.panel = true; mouse.clicked = false; }
   }
 
+  // 启动动画（标题）期间先别把门摆出来
+  function splashShowing() {
+    try { return typeof splash !== 'undefined' && splash.active; } catch (e) { return false; }
+  }
   function drawSelectStrip() {
     if (settingsOpen) return;
-    drawTowerDoor();
+    if (splashShowing()) return;
+    drawTowerDoorFront();
     if (T.panel) drawTowerPanel();
   }
 
-  // 墙上的拱门：石框 + 抠出来的拱形门洞 + 铁箍 + 红封
-  // 墙上的拱门：石框 + 抠出来的拱形门洞 + 铁箍 + 门内铜牌「残响塔」+ 朱封
-  function drawTowerDoor() {
-    const d = DOOR, en = settings.lang === 'en';
-    const hov = !T.panel && mouse.x > d.x - 8 && mouse.x < d.x + d.w + 8 && mouse.y > d.y - 8 && mouse.y < d.y + d.h + 8;
-    const pu = .5 + .5 * Math.sin(performance.now() / 430);
-    const cx = d.x + d.w / 2;
+  // 门分两截画：砖石/门洞/铜牌板先打进像素层，压在英雄身后；字和箭头最后盖在最上层
+  if (typeof drawPlayer === 'function') {
+    const baseDrawPlayer = drawPlayer;
+    drawPlayer = function (p) {
+      if (selecting && !T.on && !settingsOpen && !T.panel && !splashShowing()) {
+        try { drawTowerDoorBack(); } catch (e) { }
+      }
+      return baseDrawPlayer.apply(this, arguments);
+    };
+  }
+
+  function archOutline(inset, fresh) {
+    const d = DOOR, R = d.w / 2 + 7;
+    const x0 = d.x - 7 + inset, x1 = d.x + d.w + 7 - inset;
+    const rr = R - inset, topY = d.y - 7 + inset;
+    if (fresh !== false) ctx.beginPath();
+    ctx.moveTo(x0, d.y + d.h);
+    ctx.lineTo(x0, topY + rr);
+    ctx.quadraticCurveTo(x0, topY, x0 + rr, topY);
+    ctx.quadraticCurveTo(x1, topY, x1, topY + rr);
+    ctx.lineTo(x1, d.y + d.h);
+    ctx.closePath();
+  }
+  function doorHover() {
+    const d = DOOR;
+    return !T.panel && mouse.x > d.x - 8 && mouse.x < d.x + d.w + 8 && mouse.y > d.y - 8 && mouse.y < d.y + d.h + 8;
+  }
+
+  // 砖石那一层：拱券 + 门洞 + 铁箍 + 铜牌底 + 朱封 + 拱顶霜
+  function drawTowerDoorBack() {
+    const d = DOOR, hov = doorHover();
+    const cx = d.x + d.w / 2, R = d.w / 2 + 7;
     ctx.save();
-    // 门缝底下的落地影
-    ctx.fillStyle = 'rgba(3,5,9,.5)';
-    ctx.fillRect(d.x - 5, d.y + d.h - 5, d.w + 10, 7);
-    // 石框
-    ctx.fillStyle = hov ? '#3b4258' : '#2a2f42';
-    ctx.fillRect(d.x, d.y, d.w, d.h);
-    ctx.fillStyle = hov ? '#4e5771' : '#39405a';
-    ctx.fillRect(d.x, d.y, d.w, 3);
-    ctx.fillStyle = 'rgba(9,11,18,.6)';
-    ctx.fillRect(d.x, d.y + d.h - 3, d.w, 3);
-    // 石缝
-    ctx.fillStyle = 'rgba(14,17,26,.5)';
-    for (let i = 1; i < 4; i++) ctx.fillRect(d.x, d.y + i * 40, d.w, 1);
-    ctx.fillRect(d.x + 22, d.y, 1, d.h);
-    ctx.fillRect(d.x + d.w - 24, d.y, 1, d.h);
-    // 门洞：顶部几行逐级收窄，做出拱形
-    const ox = d.x + 8, oy = d.y + 6, ow = d.w - 16, oh = d.h - 11;
-    const arch = [24, 16, 11, 7, 4, 2, 0];
-    for (let r = 0; r * 4 < oh; r++) {
-      const ins = r < arch.length ? arch[r] : 0;
-      ctx.fillStyle = r < arch.length ? '#080b12' : '#0a0d15';
-      ctx.fillRect(ox + ins, oy + r * 4, ow - ins * 2, 4);
+    ctx.fillStyle = 'rgba(3,5,9,.45)';
+    ctx.fillRect(d.x - 10, d.y + d.h - 3, d.w + 20, 6);
+    ctx.beginPath();
+    archOutline(0, false); archOutline(8, false);
+    ctx.fillStyle = hov ? '#4b5574' : '#38405a';
+    ctx.fill('evenodd');
+    ctx.save();
+    ctx.beginPath();
+    archOutline(0, false); archOutline(8, false);
+    ctx.clip('evenodd');
+    ctx.fillStyle = 'rgba(10,13,20,.55)';
+    for (let i = 0; i <= 12; i++) {
+      const ang = Math.PI + (i / 12) * Math.PI;
+      const px = cx + Math.cos(ang) * R, py = d.y - 7 + R + Math.sin(ang) * R;
+      ctx.fillRect(px - .5, py - 14, 1, 28);
     }
-    // 门里透出来的一层暗红（封着的东西），压在最底下
-    const gb = oy + oh - 24;
-    ctx.fillStyle = 'rgba(166,54,42,.11)'; ctx.fillRect(ox + 9, gb, ow - 18, 24);
-    ctx.fillStyle = 'rgba(166,54,42,.07)'; ctx.fillRect(ox + 4, gb - 14, ow - 8, 14);
-    // 门内铜牌：竖排「残响塔」
-    const pl = { x: cx - 13, y: oy + 26, w: 26, h: 66 };
+    ctx.fillStyle = 'rgba(190,205,235,.10)';
+    ctx.fillRect(d.x - 7, d.y + d.h - 46, 7, 46);
+    ctx.fillRect(d.x + d.w + 1, d.y + d.h - 46, 6, 46);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(190,206,240,.30)';
+    ctx.lineWidth = 1.5;
+    archOutline(1); ctx.stroke();
+    // 门洞
+    ctx.save();
+    archOutline(8); ctx.clip();
+    ctx.fillStyle = '#080b12';
+    ctx.fillRect(d.x - 20, d.y - 20, d.w + 40, d.h + 30);
+    const gb = d.y + d.h - 40;
+    const rg = ctx.createLinearGradient(0, gb, 0, d.y + d.h);
+    rg.addColorStop(0, 'rgba(166,54,42,0)');
+    rg.addColorStop(1, 'rgba(166,54,42,.20)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(d.x - 20, gb, d.w + 40, 40);
+    // 两道铁箍 + 铆钉
+    for (const by of [d.y + Math.round(d.h * .46), d.y + Math.round(d.h * .72)]) {
+      ctx.fillStyle = '#1b2029'; ctx.fillRect(d.x + 2, by, d.w - 4, 5);
+      ctx.fillStyle = '#4a5164'; ctx.fillRect(d.x + 2, by, d.w - 4, 1);
+      ctx.fillStyle = '#333a49';
+      for (let i = d.x + 8; i < d.x + d.w - 8; i += 24) ctx.fillRect(i, by + 2, 2, 2);
+    }
+    ctx.restore();
+    // 门楣横铜牌：压在拱顶正中当券心石
+    const pl = { x: cx - 27, y: d.y - 30, w: 54, h: 19 };
     ctx.fillStyle = '#3a3226'; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
     ctx.fillStyle = '#6b5a3a'; ctx.fillRect(pl.x + 1, pl.y + 1, pl.w - 2, pl.h - 2);
     ctx.strokeStyle = 'rgba(28,24,18,.85)'; ctx.lineWidth = 1;
     ctx.strokeRect(pl.x + 1.5, pl.y + 1.5, pl.w - 3, pl.h - 3);
-    ctx.fillStyle = hov ? '#fff0cd' : '#e6d3a4';
-    ctx.font = '700 ' + (en ? 11 : 15) + 'px "Microsoft YaHei", system-ui';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const chars = en ? ['E', 'C', 'H', 'O'] : ['残', '响', '塔'];
-    const step = pl.h / (chars.length + 1);
-    chars.forEach((ch, i) => ctx.fillText(ch, cx, pl.y + step * (i + 1)));
-    // 两道铁箍 + 铆钉
-    for (const by of [oy + 100, oy + 130]) {
-      ctx.fillStyle = '#1b2029'; ctx.fillRect(ox + 5, by, ow - 10, 5);
-      ctx.fillStyle = '#4a5164'; ctx.fillRect(ox + 5, by, ow - 10, 1);
-      ctx.fillStyle = '#333a49';
-      for (let i = ox + 11; i < ox + ow - 11; i += 24) ctx.fillRect(i, by + 2, 2, 2);
-    }
-    // 朱封
-    const sx = cx - 10, sy = oy + 78;
-    ctx.fillStyle = '#7d2419'; ctx.fillRect(sx, sy, 20, 20);
-    ctx.fillStyle = '#b23a2c'; ctx.fillRect(sx + 1, sy + 1, 18, 18);
-    ctx.strokeStyle = 'rgba(255,214,196,.35)'; ctx.lineWidth = 1;
-    ctx.strokeRect(sx + 2.5, sy + 2.5, 15, 15);
-    // hover：描边 + 下方提示
-    if (hov) {
-      ctx.strokeStyle = 'rgba(255,224,150,' + (.45 + .55 * pu).toFixed(3) + ')';
-      ctx.lineWidth = 2; ctx.strokeRect(d.x - 1.5, d.y - 1.5, d.w + 3, d.h + 3);
-      ctx.fillStyle = 'rgba(255,232,170,.92)';
-      ctx.font = '700 11px "Microsoft YaHei", system-ui';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText(en ? 'CLICK TO ENTER' : '点击进入', cx, d.y + d.h + 14);
-    }
+    ctx.fillStyle = 'rgba(28,24,18,.7)';
+    ctx.fillRect(pl.x + 3, pl.y + 3, 2, 2); ctx.fillRect(pl.x + pl.w - 5, pl.y + 3, 2, 2);
+    ctx.fillRect(pl.x + 3, pl.y + pl.h - 5, 2, 2); ctx.fillRect(pl.x + pl.w - 5, pl.y + pl.h - 5, 2, 2);
+
+    // 门洞里沿一点反光，免得整扇像个黑洞
+    ctx.save();
+    archOutline(9); ctx.clip();
+    ctx.strokeStyle = 'rgba(126,158,196,.16)'; ctx.lineWidth = 3;
+    archOutline(10); ctx.stroke();
+    ctx.restore();
+    // 拱顶的霜
+    ctx.fillStyle = 'rgba(200,240,255,.55)';
+    ctx.fillRect(cx - 8, d.y - 8, 16, 2);
+    ctx.fillRect(cx - 3, d.y - 12, 2, 5);
+    ctx.fillRect(cx + 5, d.y - 10, 2, 4);
     ctx.restore();
   }
+
+  // 最上层的字与箭头：全分辨率，不跟着像素层一起发糊
+  function drawTowerDoorFront() {
+    const d = DOOR, en = settings.lang === 'en', hov = doorHover();
+    const cx = d.x + d.w / 2;
+    const pu = .5 + .5 * Math.sin(performance.now() / 430);
+    ctx.save();
+    // 门楣铜牌上的字（横排）
+    const pl = { x: cx - 27, y: d.y - 30, w: 54, h: 19 };
+    ctx.fillStyle = hov ? '#fff0cd' : '#e6d3a4';
+    ctx.font = '700 ' + (en ? 10 : 12) + 'px "Microsoft YaHei", system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(en ? 'ECHO' : '残响塔', cx, pl.y + pl.h / 2 + 1);
+    // 门上方漂着的箭头
+    const bob = Math.sin(performance.now() / 700) * 3;
+    const ay = d.y - 46 + bob;
+    ctx.globalAlpha = .55 + .45 * pu;
+    ctx.fillStyle = hov ? '#fff0cd' : '#d8c79a';
+    ctx.beginPath();
+    ctx.moveTo(cx, ay + 12);
+    ctx.lineTo(cx - 9, ay);
+    ctx.lineTo(cx - 4, ay);
+    ctx.lineTo(cx - 4, ay - 8);
+    ctx.lineTo(cx + 4, ay - 8);
+    ctx.lineTo(cx + 4, ay);
+    ctx.lineTo(cx + 9, ay);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = hov ? 'rgba(255,232,170,.95)' : 'rgba(214,198,160,.7)';
+    ctx.font = '700 11px "Microsoft YaHei", system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(en ? 'ENTER' : '点击进入', cx, d.y + d.h + 16);
+    ctx.restore();
+  }
+
   // 点门之后的模式面板
   function drawTowerPanel() {
     const en = settings.lang === 'en';
@@ -1768,7 +1836,7 @@
     const b = loadBest();
     if (!(b.floor > 0)) return;
     const cx = DOOR.x + DOOR.w / 2;
-    const y = DOOR.y + 6 + (DOOR.h - 11) - 16;
+    const y = DOOR.y + DOOR.h + 12;
     const txt = TR('最深 ' + b.floor + ' 层 · 誓约 ' + ['—', 'I', 'II', 'III'][b.vow || 0],
       'BEST ' + b.floor + ' · VOW ' + ['—', 'I', 'II', 'III'][b.vow || 0]);
     ctx.save();
@@ -1942,7 +2010,7 @@
   render = function () {
     baseRender2();
     if (T.on) drawPhaseTwo();
-    else if (selecting) drawDoorMark();
+    else if (selecting && false) drawDoorMark();
   };
 
   // ═══════════════════ 十四、调试钩子 ═══════════════════
