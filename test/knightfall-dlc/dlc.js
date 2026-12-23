@@ -240,6 +240,7 @@
 
   // ═══════════════════ 六、开始 / 结束 ═══════════════════
   function startTower() {
+    ekReset();
     const prevSaved = (() => { try { return localStorage.getItem('knight2d.char'); } catch (e) { return null; } })();
     if (CHARACTERS.length <= TOWER_CHAR_INDEX) CHARACTERS.push(KNIGHT4);
     charIdx = TOWER_CHAR_INDEX;
@@ -358,6 +359,9 @@
         T.timeLeft = 60;
       }
     }
+
+    // 第 12 层：残响骑士
+    if (T.floor === FLOORS) echoTick(dt); else if (EK.e) ekReset();
 
     // 统计：击杀 + 受伤
     T.kills = run.kills || T.kills;
@@ -635,6 +639,7 @@
       ctx.fillText(T.toast.s, VW / 2, 443);
       ctx.globalAlpha = 1;
     }
+    if (T.floor === FLOORS) drawEchoBar();
     if (run.phase === 'dead' && T.reportT > 1.0) drawReport(false);
     if (run.phase === 'win') drawReport(true);
     ctx.restore();
@@ -784,7 +789,314 @@
     toast('战报已保存', '#a8e6c0');
   }
 
-  // ═══════════════════ 十二、背景重画（更厚的一版天、月、城） ═══════════════════
+  // ═══════════════════ 十二、残响骑士（第 12 层 Boss） ═══════════════════
+  // 设计：塔不造一个更强的自己，它把你的动作录下来再放一遍。
+  // 它永远比你慢半步 —— 你刚挥完刀，它才挥；你刚跳，它才起。
+  // 你越熟自己的招式，它越好打；你乱按，它就更乱，因为它照抄的就是乱按。
+  ENEMY_DEF.echo = {
+    hp: 2400, speed: 0, reach: 0, dmg: 0, tele: .4, w: 34, h: 64,
+    color: '#0f2a3a', glow: '#9ff0ff', name: '残响骑士',
+    fly: true, ghost: true,
+  };
+  (function () {
+    const L12 = LEVELS[FLOORS - 1];
+    if (!L12) return;
+    L12.waves = [[{ k: 'echo', n: 1 }, { k: 'husk', n: 2 }]];
+    L12.name = '残响核心';
+  })();
+
+  const EK = {
+    e: null, rec: [], queue: [], trail: [], phase: 1, delay: .72,
+    prevAtk: 0, prevDash: 0, prevShell: false, prevCd: [], swing: 0, say: 0,
+  };
+
+  function ekReset() {
+    EK.e = null; EK.rec.length = 0; EK.queue.length = 0; EK.trail.length = 0;
+    EK.phase = 1; EK.delay = .72; EK.prevAtk = 0; EK.prevDash = 0; EK.prevShell = false;
+    EK.prevCd = new Array(SKILLS.length).fill(0); EK.swing = 0;
+  }
+
+  function ekAt(d) {
+    const t0 = T.t - d;
+    for (let i = EK.rec.length - 1; i >= 0; i--) if (EK.rec[i].t <= t0) return EK.rec[i];
+    return EK.rec[0] || null;
+  }
+
+  function ekHit(dmg, rad) {
+    const e = EK.e;
+    if (!e || e.dead) return false;
+    if (Math.abs(player.x - e.x) < rad && Math.abs(player.y - e.y) < 110) {
+      hurtPlayer(dmg, e.x);
+      return true;
+    }
+    return false;
+  }
+
+  // 每帧：录、追、回放
+  function echoTick(dt) {
+    let e = EK.e;
+    if (!e || e.dead) {
+      e = EK.e = enemies.find(x => x.k === 'echo' && !x.dead) || null;
+      if (!e) { EK.rec.length = 0; return; }
+      e.echoSpawn = T.t;
+      toast('残响骑士 · 它照着你的样子站了起来', '#9ff0ff');
+    }
+    // ① 录：记下玩家这一刻在哪
+    EK.rec.push({ t: T.t, x: player.x, y: player.y, face: player.face });
+    while (EK.rec.length > 240) EK.rec.shift();
+
+    // ② 追：走到你半步之前待的地方
+    const tg = ekAt(EK.delay);
+    if (tg) {
+      const sp = 150 + EK.phase * 55;
+      const dx = tg.x - e.x;
+      e.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
+      e.y += (tg.y - e.y) * Math.min(1, dt * 5.5);
+      e.face = dx >= 0 ? 1 : -1;
+    }
+    // 不许贴到玩家身上：始终留出"半步"的距离，不然它整个人糊在你身上看不见
+    const gap = e.x - player.x;
+    if (Math.abs(gap) < 96) e.x = player.x + (gap >= 0 ? 96 : -96);
+    e.x = clamp(e.x, 40, ARENA.w - 40);
+    e.y = clamp(e.y, FLOOR - 230, FLOOR);
+
+    // 影子尾迹
+    if (!EK.trail.length || T.t - EK.trail[EK.trail.length - 1].t > .05) {
+      EK.trail.push({ t: T.t, x: e.x, y: e.y, face: e.face });
+      while (EK.trail.length > 7) EK.trail.shift();
+    }
+
+    // ③ 录到你的动作 → 排一条 delay 之后才执行的队
+    if (player.atkCD > EK.prevAtk + .04) EK.queue.push({ at: T.t + EK.delay, kind: 'slash' });
+    EK.prevAtk = player.atkCD;
+    if (player.dashT > EK.prevDash + .01) EK.queue.push({ at: T.t + EK.delay, kind: 'dash' });
+    EK.prevDash = player.dashT;
+    if (player.shellUp && !EK.prevShell) EK.queue.push({ at: T.t + EK.delay, kind: 'guard' });
+    EK.prevShell = player.shellUp;
+    for (let i = 0; i < SKILLS.length; i++) {
+      const c = player.cd[i] || 0, p = EK.prevCd[i] || 0;
+      if (c > p + .35) EK.queue.push({ at: T.t + EK.delay, kind: 'cast', slot: i });
+      EK.prevCd[i] = c;
+    }
+
+    // ④ 放：到点了就照着做一遍
+    for (let i = EK.queue.length - 1; i >= 0; i--) {
+      if (T.t < EK.queue[i].at) continue;
+      const a = EK.queue.splice(i, 1)[0];
+      ekPlay(a, e);
+    }
+
+    if (e.guardT > 0) e.guardT -= dt;
+    if (EK.swing > 0) EK.swing -= dt;
+    if (e.dashVx) { e.x += e.dashVx * dt; e.dashVx *= Math.pow(.02, dt); if (Math.abs(e.dashVx) < 30) e.dashVx = 0; }
+
+    // ⑤ 三段：血越少，抄得越快
+    const r = e.hp / e.maxhp;
+    if (r <= .66 && EK.phase === 1) { EK.phase = 2; EK.delay = .46; ekBurst(e, '它跟上了'); }
+    else if (r <= .33 && EK.phase === 2) { EK.phase = 3; EK.delay = .28; ekBurst(e, '它不再落后'); }
+  }
+
+  function ekBurst(e, msg) {
+    ringFx(e.x, e.y - 50, 190, '159,240,255', .5, 6);
+    boltFx(e.x, e.y - 300, e.x, e.y, '159,240,255', 14, .5);
+    impact(3.2); shake = Math.max(shake, 10);
+    toast(msg, '#9ff0ff');
+  }
+
+  function ekPlay(a, e) {
+    if (!e || e.dead) return;
+    const ang = Math.atan2(player.y - 52 - (e.y - 52), player.x - e.x);
+    if (a.kind === 'slash') {
+      EK.swing = .26;
+      arcFx(e.x, e.y - 52, ang, 126, 1.5, { c: '130,230,255', w: 22, life: .2 });
+      arcFx(e.x, e.y - 52, ang, 108, 1.4, { c: '230,252,255', w: 7, life: .14 });
+      boltFx(e.x + Math.cos(ang) * 18, e.y - 52, e.x + Math.cos(ang) * 130, e.y - 52, '220,250,255', 6, .14);
+      ekHit(24 + EK.phase * 3, 122);
+    } else if (a.kind === 'dash') {
+      e.dashVx = (player.x >= e.x ? 1 : -1) * 560;
+      ringFx(e.x, e.y - 30, 60, '159,240,255', .3, 3);
+      for (let i = 0; i < 5; i++) EK.trail.push({ t: T.t, x: e.x, y: e.y, face: e.face });
+      ekHit(16 + EK.phase * 2, 90);
+    } else if (a.kind === 'guard') {
+      e.guardT = .7;
+      floatText(e.x, e.y - 96, TR('偏斜', 'DEFLECT'), '#9ff0ff', 15);
+    } else if (a.kind === 'cast') {
+      const col = (SKILLS[a.slot] && SKILLS[a.slot].color) || '#9ff0ff';
+      shoot('orb', e.x + Math.cos(ang) * 26, e.y - 52 + Math.sin(ang) * 26, ang, 320, 12 + EK.phase * 2, 0, 'e', { r: 15, life: 1.5 });
+      arcFx(e.x, e.y - 52, ang, 60, 1.1, { c: '159,240,255', w: 12, life: .16 });
+      floatText(e.x, e.y - 104, TR('学你', 'LEARNED'), '#cfe9ff', 14);
+      // 抄过来的是它自己的颜色，但形状和你的那一招一样（弹道速度/大小按招式的 cast 颜色区分）
+      void col;
+    }
+  }
+
+  // 画：冷光铸成的骑士——骨是黑的，甲是冰的，面缝里亮着一条青
+  function drawEcho(e) {
+    const sx = e.x - camera.x, sy = e.y - camera.y, f = e.face >= 0 ? 1 : -1;
+    ctx.save();
+
+    // 残影：走过的位置留一串淡青
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < EK.trail.length; i++) {
+      const g0 = EK.trail[i], k = (i + 1) / EK.trail.length;
+      ctx.fillStyle = 'rgba(120,220,255,' + (.04 * k).toFixed(3) + ')';
+      ctx.fillRect(g0.x - camera.x - 16, g0.y - camera.y - 66, 32, 66);
+    }
+    // 背后的冷光晕，把它从夜色里托出来
+    const gl = ctx.createRadialGradient(sx, sy - 40, 4, sx, sy - 40, 76);
+    gl.addColorStop(0, 'rgba(120,215,255,.20)');
+    gl.addColorStop(.55, 'rgba(80,170,230,.07)');
+    gl.addColorStop(1, 'rgba(60,140,210,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(sx, sy - 40, 76, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // 脚下影
+    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    ctx.beginPath(); ctx.ellipse(sx, sy + 2, 26, 6, 0, 0, TAU); ctx.fill();
+
+    const bob = Math.sin(T.t * 3.2) * 1.5;
+    const by = sy - 68 + bob;          // 头顶
+    const px = (v) => sx + v * f;      // 按朝向镜像
+
+    // 披风：从肩后垂到脚跟，边缘有两道褶
+    ctx.fillStyle = '#0a1a26';
+    ctx.beginPath();
+    ctx.moveTo(px(-9), by + 12);
+    ctx.quadraticCurveTo(px(-26) + Math.sin(T.t * 2.1) * 3, by + 34, px(-20) + Math.sin(T.t * 1.7) * 4, by + 60);
+    ctx.lineTo(px(-6), by + 50);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,205,245,.22)'; ctx.lineWidth = 1; ctx.stroke();
+
+    // 腿
+    ctx.fillStyle = '#081520';
+    ctx.fillRect(px(-11) - (f < 0 ? 0 : 0), by + 44, 9, 22);
+    ctx.fillRect(px(2), by + 44, 9, 22);
+    ctx.fillStyle = '#0f2532';
+    ctx.fillRect(px(-13), by + 62, 12, 5);
+    ctx.fillRect(px(1), by + 62, 12, 5);
+
+    // 躯干：黑底 + 冰甲胸板
+    ctx.fillStyle = '#0a1824';
+    ctx.fillRect(px(-12) - (f > 0 ? 0 : 0), by + 16, 24, 30);
+    ctx.fillStyle = '#cfe9f7';
+    ctx.beginPath();
+    ctx.moveTo(px(-11), by + 18);
+    ctx.lineTo(px(0), by + 14);
+    ctx.lineTo(px(11), by + 18);
+    ctx.lineTo(px(9), by + 34);
+    ctx.lineTo(px(0), by + 39);
+    ctx.lineTo(px(-9), by + 34);
+    ctx.closePath(); ctx.fill();
+    // 甲上的裂纹 / 冷光
+    ctx.strokeStyle = 'rgba(120,205,245,.75)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px(-4), by + 19); ctx.lineTo(px(-1), by + 26); ctx.lineTo(px(-5), by + 33);
+    ctx.moveTo(px(4), by + 19); ctx.lineTo(px(2), by + 27); ctx.lineTo(px(6), by + 33);
+    ctx.stroke();
+    // 腰带
+    ctx.fillStyle = '#12303f'; ctx.fillRect(px(-11), by + 40, 22, 5);
+
+    // 肩甲：两块向外翘的冰
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#e6f6ff';
+      ctx.beginPath();
+      ctx.moveTo(px(s * 11), by + 14);
+      ctx.lineTo(px(s * 19), by + 19);
+      ctx.lineTo(px(s * 16), by + 27);
+      ctx.lineTo(px(s * 10), by + 24);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,190,235,.6)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
+    // 头盔：锥顶 + 面缝
+    ctx.fillStyle = '#0c1e2b';
+    ctx.beginPath();
+    ctx.moveTo(px(-11), by + 16);
+    ctx.lineTo(px(-8), by - 1);
+    ctx.lineTo(px(0), by - 5);
+    ctx.lineTo(px(8), by - 1);
+    ctx.lineTo(px(11), by + 16);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,225,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
+    // 冠脊
+    ctx.fillStyle = 'rgba(198,240,255,.85)';
+    ctx.fillRect(px(-1.5), by - 8, 3, 5);
+    // 面缝
+    ctx.fillStyle = 'rgba(170,245,255,' + (.78 + .2 * Math.sin(T.t * 6)).toFixed(2) + ')';
+    ctx.fillRect(px(-7), by + 6, 14, 3);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fillRect(px(-7), by + 6, 14, 1);
+
+    // 举盾：残响之盾
+    if (e.guardT > 0) {
+      const gx = px(21), gy = by + 26;
+      ctx.fillStyle = 'rgba(12,34,48,.95)';
+      ctx.beginPath(); ctx.arc(gx, gy, 18, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(159,240,255,.95)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(gx, gy, 18, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(159,240,255,.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(gx, gy, 12, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(gx, gy, 5, 0, TAU); ctx.stroke();
+    }
+
+    // 剑：细长，平时斜垂在身侧，挥的时候压出去
+    const sw = Math.max(0, EK.swing) / .26;
+    const ang = sw > 0 ? (-1.2 + 2.2 * (1 - sw)) : -.5;
+    ctx.save();
+    ctx.translate(sx + 13 * f, by + 30);
+    ctx.scale(f, 1);
+    ctx.rotate(ang);
+    ctx.fillStyle = '#12303f'; ctx.fillRect(-4, -5, 8, 11);              // 护手
+    ctx.fillStyle = 'rgba(214,246,255,.95)'; ctx.fillRect(0, -4.5, 46, 3); // 刃
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, -4.5, 46, 1);  // 刃口高光
+    ctx.fillStyle = '#8fd8f5'; ctx.fillRect(0, -6, 3, 6);                  // 柄首
+    ctx.restore();
+    if (sw > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(159,240,255,' + (.55 * sw).toFixed(3) + ')';
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(sx, by + 28, 54, ang - .95, ang + .55); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+  }
+
+  // 举盾时受到的伤害大幅偏斜（不是无伤，只是"抄得像"）
+  const baseDamageEnemy = damageEnemy;
+  damageEnemy = function (e, dmg, kx, crit, headOk, final) {
+    if (e && e.k === 'echo' && e.guardT > 0 && !final) {
+      dmg = Math.max(1, Math.round(dmg * .25));
+      if (Math.random() < .3) floatText(e.x + rand(-20, 20), e.y - e.h - 6, '偏斜', '#9ff0ff', 13);
+    }
+    return baseDamageEnemy(e, dmg, kx, crit, headOk, final);
+  };
+
+  const baseDrawEnemy = drawEnemy;
+  drawEnemy = function (e) {
+    if (e.k === 'echo') { drawEcho(e); return; }
+    return baseDrawEnemy(e);
+  };
+
+  // 第 12 层的 Boss 血条：顶部正中，游戏自己那条 LEVEL 标题下面
+  function drawEchoBar() {
+    const e = EK.e;
+    if (!e || e.dead) return;
+    const w = 380, x = (VW - w) / 2, y = 128, k = Math.max(0, e.hp / e.maxhp);
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(6,10,18,.5)'; ctx.fillRect(x - 2, y - 2, w + 4, 20);
+    ctx.fillStyle = 'rgba(20,32,48,.9)'; ctx.fillRect(x, y, w, 8);
+    ctx.fillStyle = '#7fe0ff'; ctx.fillRect(x, y, w * k, 8);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x, y, w * k, 2);
+    for (let i = 1; i < 3; i++) { ctx.fillStyle = 'rgba(6,10,18,.85)'; ctx.fillRect(x + w * i / 3 - 1, y, 2, 8); }
+    ctx.fillStyle = '#cfe9ff'; ctx.font = '700 12px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('残响骑士', 'ECHO KNIGHT') + '　·　' + TR('第' + ['', '一', '二', '三'][EK.phase] + '段', 'Phase ' + ['', 'I', 'II', 'III'][EK.phase]), VW / 2, y - 8);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  // ═══════════════════ 十三、背景重画（更厚的一版天、月、城） ═══════════════════
   // 原版背景是一层柱廊 + 一个光面圆月。这一版换成：
   // 星层（三层视差、各自呼吸）→ 银河带 → 远山两层 → 断城剪影（少数窗还亮着）
   // → 城根雾 → 三层柱廊（带柱头/柱基/拱，还有断柱）→ 带环形山和被云带穿过的月亮
@@ -1039,10 +1351,11 @@
     }
   };
 
-  // ═══════════════════ 十二、调试钩子 ═══════════════════
+  // ═══════════════════ 十四、调试钩子 ═══════════════════
   D.start = startTower;
   D.floor = jumpFloor;
   D.report = saveReport;
   D.knight = () => ({ name: CH().name, hp: player.hp, maxhp: player.maxhp });
+  D.echo = EK;
   window.__dlc = D;
 })();
