@@ -1,0 +1,793 @@
+'use strict';
+/* ═══════════════════════════════════════════════════════════════
+   定罪之厅 · 霜冠残响 —— DLC 测试版 v0.1
+   在 main.js 之后加载。只做「追加」和「包裹」：
+   1) 追加 4 张新关卡 + 第 4 位骑士（守誓人，塔专属）
+   2) 包裹 update / render / drawHUD / drawSelect / restart / initSelect / shellHit / onFullClear
+   3) 新增：残响塔 12 层、剥夺、誓约刻度、完美格挡、战报、钟声
+   不改 main.js 一行原逻辑（原文件里只有 3 处极小的挂钩注释除外）
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  if (window.__noDLC) return;
+  const D = window.DLC = window.DLC || {};
+  D.version = '0.1.0';
+
+  // ═══════════════════ 一、4 张新关（塔的第 9~12 层）═══════════════════
+  const NEW_LEVELS = [
+    {
+      name: '霜蚀回廊', sub: 'THE FROST-EATEN GALLERY',
+      sky: ['#04070f', '#0b1a2e', '#02050b'], haze: '#1b3a5e', accent: '#9fe4ff', moon: '#cfeaff',
+      plats: [plat(0, 470, 340, 'ice'), plat(410, 436, 260, 'ice'), plat(740, 470, 300, 'ice'),
+              plat(1110, 434, 240, 'ice'), plat(1410, 470, 290, 'ice'),
+              plat(250, 342, 130, 'ice'), plat(700, 320, 150, 'ice'), plat(1180, 344, 140, 'ice')],
+      waves: [
+        [{ k: 'caster', n: 3 }, { k: 'wraith', n: 2 }, { k: 'imp', n: 2 }],
+        [{ k: 'charger', n: 3 }, { k: 'vigil', n: 2 }, { k: 'skyshot', n: 2 }, { k: 'husk', n: 3 }],
+        [{ k: 'frostfang', n: 1 }],
+      ],
+    },
+    {
+      name: '冥河栈道', sub: 'THE STYX BOARDWALK',
+      sky: ['#04060e', '#091426', '#01030a'], haze: '#172a4c', accent: '#8fb0ff', moon: '#a4b8ff',
+      water: true, void: true,
+      plats: [plat(0, 470, 260, 'ash'), plat(360, 452, 180, 'ash'), plat(640, 470, 210, 'ash'),
+              plat(950, 440, 170, 'ash'), plat(1220, 470, 200, 'ash'), plat(1500, 452, 200, 'ash'),
+              plat(300, 336, 120, 'ash'), plat(820, 352, 130, 'ash'), plat(1330, 330, 140, 'ash')],
+      waves: [
+        [{ k: 'wing', n: 2 }, { k: 'hex', n: 2 }, { k: 'wraith', n: 2 }],
+        [{ k: 'hex', n: 2 }, { k: 'wing', n: 3 }, { k: 'bell', n: 1 }, { k: 'mortar', n: 1 }],
+        [{ k: 'brute', n: 1 }, { k: 'wing', n: 3 }, { k: 'skyshot', n: 2 }, { k: 'wraith', n: 2 }],
+      ],
+    },
+    {
+      name: '钟楼', sub: 'THE BELL TOWER',
+      sky: ['#05070f', '#101a2c', '#02040a'], haze: '#233453', accent: '#ffd79a', moon: '#ffe6b8',
+      plats: [plat(0, 470, 380), plat(470, 412, 180), plat(760, 356, 170), plat(1060, 300, 170),
+              plat(1350, 396, 180), plat(1560, 470, 140),
+              plat(240, 302, 130), plat(620, 250, 140), plat(1000, 196, 150)],
+      waves: [
+        [{ k: 'vigil', n: 2 }, { k: 'bell', n: 2 }, { k: 'skyshot', n: 2 }],
+        [{ k: 'bell', n: 2 }, { k: 'vigil', n: 2 }, { k: 'charger', n: 2 }, { k: 'caster', n: 2 }],
+        [{ k: 'brute', n: 1 }, { k: 'bell', n: 2 }, { k: 'skyshot', n: 3 }, { k: 'limb', n: 2 }],
+      ],
+    },
+    {
+      name: '残响核心', sub: 'THE ECHO CORE',
+      sky: ['#03040b', '#0b0d22', '#010206'], haze: '#2a1d4e', accent: '#c9a8ff', moon: '#bda8ff',
+      sanctum: true,
+      plats: [plat(0, 470, 1700, 'holy'), plat(150, 386, 170, 'holy'), plat(1380, 386, 170, 'holy'),
+              plat(700, 348, 260, 'holy')],
+      waves: [
+        [{ k: 'wing', n: 3 }, { k: 'hex', n: 2 }, { k: 'skyshot', n: 2 }, { k: 'wraith', n: 2 }],
+        [{ k: 'frostfang', n: 1 }],
+        [{ k: 'boss2', n: 1 }],
+      ],
+    },
+  ];
+  for (const lv of NEW_LEVELS) LEVELS.push(lv);
+  const FLOORS = LEVELS.length;   // 12
+
+  // ═══════════════════ 二、守誓人（塔专属骑士）═══════════════════
+  const KNIGHT4 = {
+    name: '守誓人', sub: '峙守 · 冷钢',
+    hp: 190, dmg: .95, spd: .95, cd: 1.05,
+    trim: '#a8c0c8', glow: '170,210,215',
+    passive: '完美格挡（举盾 0.16s 内接住伤害）', pkey: 'dr',
+    bio: '举盾读招，格挡成功再打回去',
+    skin: {
+      style: 'crest', bw: 16, sw: 32,
+      armL: '#6d7f88', armM: '#41525c', armD: '#1a242b', hi: 'rgba(210,235,240,.5)',
+      trim: '#9fb6bd', trimD: '#5e7379', tabard: '#1d3a3d', emblem: '#b8c8a8',
+      boot: '#4a5b63', bootTop: '#2c3a41', cape: '#0a1416', capeIn: '150,200,205',
+      echo: '168,208,214', eye: '190,235,240',
+      blade: ['240,250,252', '150,205,212'],
+      helm: '#43545d', helmTop: '#6e838d', plume: '#2e6b64', plume2: '#7fc0b4',
+      guard: 160, regen: 18, blockK: .7,
+    },
+  };
+  const BASE_CHARS = CHARACTERS.length;   // 原版 6 位（characters-skins.js 已经加过三位）
+  const TOWER_CHAR_INDEX = BASE_CHARS;    // 守誓人固定追加在最后
+
+  // ═══════════════════ 三、塔的状态 ═══════════════════
+  const T = D.tower = {
+    on: false, floor: 0, floorT: 0,
+    mode: 'normal',            // normal | timed | iron
+    vow: 0, vowP: 0, perfect: 0,
+    parryT: 0,
+    locked: [],                // 被封的远程槽
+    noDashDelay: 0,            // 闪现延迟（秒）
+    hpCap: 1,                  // 血上限系数
+    lockMelee: null,           // 锁死的近战下标
+    deprive: [],               // 已经发生的剥夺
+    kills: 0, t: 0, startedAt: 0,
+    floorDamage: 0, cleanFloors: 0,
+    timeLeft: 0,
+    banner: null, toast: null,
+    prevShell: false,
+    reportT: 0, savedReport: false,
+    muted: false,
+  };
+
+  const TR = (zh, en) => (settings.lang === 'en' ? en : zh);   // 注意：不要把这里叫 T，T 是塔的状态对象
+  const SAVE_KEY = 'knight2d.dlc.best';
+  function loadBest() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveBest(o) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); } catch (e) { } }
+
+  // ═══════════════════ 四、音效（钟声）═══════════════════
+  let ac = null;
+  function bell(floor) {
+    if (T.muted) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ac) ac = new AC();
+      if (ac.state === 'suspended') ac.resume();
+      const t0 = ac.currentTime;
+      const f0 = 176 * Math.pow(0.945, Math.max(0, floor - 1));
+      const amps = [0.13, 0.055, 0.03, 0.016];
+      [1, 2.02, 3.01, 4.23].forEach((m, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f0 * m;
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(amps[i], t0 + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0008, t0 + 2.4 + i * 0.2);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0); o.stop(t0 + 3);
+      });
+    } catch (e) { }
+  }
+
+  // ═══════════════════ 五、塔的内部工具 ═══════════════════
+  function toast(s, col) { T.toast = { s, t: 1.9, col: col || '#ffd9a8' }; }
+  function banner(main, sub, col) { T.banner = { main, sub, t: 2.0, col: col || '#e8f2ff' }; }
+
+  function resetTower() {
+    T.floor = 0; T.floorT = 0; T.vow = 0; T.vowP = 0; T.perfect = 0;
+    T.parryT = 0; T.locked = []; T.noDashDelay = 0; T.hpCap = 1; T.lockMelee = null;
+    T.deprive = []; T.kills = 0; T.t = 0; T.startedAt = performance.now();
+    T.floorDamage = 0; T.cleanFloors = 0; T.banner = null; T.toast = null;
+    T.reportT = 0; T.savedReport = false;
+  }
+
+  function deprive(name) {
+    if (T.deprive.indexOf(name) < 0) T.deprive.push(name);
+    toast('残响夺走了 · ' + name, '#ff9db0');
+    banner('剥夺', name, '#ff9db0');
+  }
+
+  function applyFloor(f) {
+    T.floor = f; T.floorT = 0; T.floorDamage = 0;
+    const lv = LEVELS[clamp(f - 1, 0, LEVELS.length - 1)];
+    bell(f);                                    // 层名由游戏自己的过场卡播，这里不重复
+    if (T.mode === 'timed') T.timeLeft = (lv.waves.length >= 2 && /boss|golem|warden|oath|frostfang|brood|ferryman/.test(lv.waves[lv.waves.length - 1][0].k)) ? 150 : 90;
+    ensureDeprive(f);
+  }
+
+  // 剥夺是累加的：走到第 N 层，前面所有该收走的都已经收走了
+  function ensureDeprive(f) {
+    if (f >= 4 && !T.locked.some(v => v)) {          // ① 远程被封四格
+      const pool = [];
+      for (let i = 1; i < SKILLS.length; i++) pool.push(i);
+      let n = 0;
+      while (n < 4 && pool.length) {
+        const k = Math.floor(Math.random() * pool.length);
+        T.locked[pool[k]] = true; pool.splice(k, 1); n++;
+      }
+      if (T.locked[player.slot]) { let s = 0; while (s < SKILLS.length && T.locked[s]) s++; player.slot = s; }
+      deprive('远程 · 封四格');
+    }
+    if (f >= 7 && T.noDashDelay === 0) { T.noDashDelay = 1.0; deprive('闪现 · 延迟一秒'); }
+    if (f >= 10 && T.hpCap > .8) { T.hpCap = .8; applyHpCap(); deprive('生命上限 · −20%'); }
+    if (f >= 12 && T.lockMelee == null) {
+      T.lockMelee = Math.floor(Math.random() * MELEE.length);
+      meleeIdx = T.lockMelee; meleeStage = 0;
+      deprive('近战 · 只留一把「' + MELEE[T.lockMelee].name + '」');
+    }
+  }
+
+  function applyHpCap() {
+    const want = Math.max(40, Math.round(charMaxHp() * T.hpCap));
+    if (player.maxhp !== want) {
+      player.maxhp = want;
+      if (player.hp > want) player.hp = want;
+    }
+  }
+
+  function vowAdd(n) {
+    if (T.vow >= 3) return;
+    T.vowP += n;
+    while (T.vow < 3 && T.vowP >= (T.vow + 1) * 100) {
+      T.vow++;
+      banner('誓约 ' + ['', 'I', 'II', 'III'][T.vow], ['', '格挡回血翻倍 · 盾反冲击波', '冲击波伤敌 · 击退', '完美格挡 · 全技能冷却归零'][T.vow], '#ffe6a8');
+      impact(2.2); ringFx(player.x, player.y - 46, 210, '255,232,170', .5, 7);
+      floatText(player.x, player.y - 118, '誓约 ' + ['', 'I', 'II', 'III'][T.vow], '#ffe6a8', 20);
+    }
+  }
+
+  // 完美格挡结算
+  function doParry(dmg, x, y) {
+    T.parryT = 0;
+    T.perfect++;
+    player.invT = Math.max(player.invT, .18);
+    const heal = T.vow >= 1 ? 6 : 3;
+    player.hp = Math.min(player.maxhp, player.hp + heal);
+    hitstop = Math.max(hitstop, .07);
+    impact(1.8);
+    shake = Math.max(shake, 3.2);
+    chroma = Math.max(chroma, .5);
+    ringFx(x || player.x, y || player.y - 46, 92, '255,246,214', .22, 5);
+    ringFx(player.x, player.y - 46, 150, '190,240,255', .34, 3);
+    kick(player.x + player.face * 26, player.y - 48, 16, { c: '#fff0c0', sp0: 140, sp1: 420, grav: 120 });
+    floatText(player.x, player.y - 108, TR('完美格挡', 'PERFECT'), '#fff0c0', 18);
+    vowAdd(14);
+
+    // 誓约 I：盾反冲击波（推怪）
+    if (T.vow >= 1) {
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const dx = e.x - player.x;
+        if (Math.abs(dx) > 130 || Math.abs(e.y - player.y) > 90) continue;
+        e.vx += Math.sign(dx || 1) * 260;
+        if (T.vow >= 2) damageEnemy(e, 26, Math.sign(dx || 1) * 240, false, false, true);
+      }
+    }
+    // 誓约 III：冷却全清
+    if (T.vow >= 3) {
+      for (let i = 0; i < player.cd.length; i++) player.cd[i] = 0;
+      floatText(player.x, player.y - 132, TR('冷却归零', 'COOLDOWN PURGED'), '#bfe6ff', 15);
+    }
+  }
+
+  // ═══════════════════ 六、开始 / 结束 ═══════════════════
+  function startTower() {
+    const prevSaved = (() => { try { return localStorage.getItem('knight2d.char'); } catch (e) { return null; } })();
+    if (CHARACTERS.length <= TOWER_CHAR_INDEX) CHARACTERS.push(KNIGHT4);
+    charIdx = TOWER_CHAR_INDEX;
+    applyCharacter(TOWER_CHAR_INDEX);
+    try { if (prevSaved != null) localStorage.setItem('knight2d.char', prevSaved); } catch (e) { }
+    selecting = false;
+    T.on = true;
+    resetTower();
+    base.restart();
+    pressed.clear(); vpressed.clear();
+    mouse.clicked = mouse.down = mouse.right = mouse.mid = mouse.aiming = mouse.fireR = mouse.dash = mouse.next = false;
+    toast('残响塔 · 十二层 · ' + (T.mode === 'timed' ? '限时' : T.mode === 'iron' ? '一命' : '普通'), '#dfe9ff');
+  }
+
+  function jumpFloor(n) {
+    if (!T.on) { T.on = true; selecting = false; if (CHARACTERS.length <= TOWER_CHAR_INDEX) CHARACTERS.push(KNIGHT4); charIdx = TOWER_CHAR_INDEX; applyCharacter(TOWER_CHAR_INDEX); }
+    n = clamp(n | 0, 1, FLOORS);
+    run.level = n - 1; run.wave = 0; run.phase = 'intro'; run.t = 0;
+    enemies.length = 0; clearShots(); texts.length = 0; echoes.length = 0;
+    player.x = 280; player.y = LEVELS[run.level].plats[0].y; player.vy = 0; player.vx = 0;
+    player.maxhp = charMaxHp(); player.hp = player.maxhp;
+    camera.x = 0; camera.y = 0;
+    gateReset('left');
+    applyFloor(n);
+  }
+
+  // ═══════════════════ 七、包裹原函数 ═══════════════════
+  const base = {
+    update, render, drawHUD, drawSelect, initSelect, restart, shellHit, onFullClear, collectPick,
+  };
+
+  // 完美格挡：举盾 0.16s 内接住的伤害全部免掉（含重击破盾）
+  shellHit = function (dmg, x, y, r) {
+    if (T.on && T.parryT > 0) { doParry(dmg, x, y); return; }
+    return base.shellHit(dmg, x, y, r);
+  };
+
+  restart = function () {
+    if (T.on) resetTower();
+    base.restart();
+  };
+
+  onFullClear = function () {
+    if (T.on) return;              // 塔里不通关不改「轮回」
+    base.onFullClear();
+  };
+
+  initSelect = function () {
+    T.on = false; T.floor = 0;
+    if (CHARACTERS.length > BASE_CHARS) CHARACTERS.length = BASE_CHARS;   // 把守誓人收回，选人页只留原版 6 位
+    if (charIdx >= BASE_CHARS) charIdx = 0;
+    base.initSelect();
+  };
+
+  // 一命模式：爱心不回血（只算收集）
+  collectPick = function (it) {
+    if (T.on && T.mode === 'iron' && it && it.k === 'heart') it.k = 'crystal';
+    return base.collectPick(it);
+  };
+
+  update = function (dt) {
+    if (T.on) towerPre(dt);
+    if (selecting && !T.on) selectStripPre(dt);
+    base.update(dt);
+    if (T.on) towerPost(dt);
+  };
+
+  render = function () {
+    base.render();
+    if (T.on) drawTowerOverlay();
+    else if (selecting) drawSelectStrip();
+  };
+
+  drawHUD = function () {
+    base.drawHUD();
+    if (!T.on) return;
+    drawTowerHUD();
+  };
+
+  // ═══════════════════ 八、每帧逻辑 ═══════════════════
+  function towerPre(dt) {
+    // 举盾那一瞬间开格挡窗口
+    if (tapped('KeyF') && player.gLock <= 0) T.parryT = T.vow >= 3 ? 0.22 : 0.16;
+    if (T.parryT > 0) T.parryT = Math.max(0, T.parryT - dt);
+    if (tapped('KeyM')) { T.muted = !T.muted; toast(T.muted ? '钟声 关' : '钟声 开'); }
+  }
+
+  function towerPost(dt) {
+    // 层切换
+    if (run.level + 1 !== T.floor && run.phase !== 'dead') applyFloor(run.level + 1);
+
+    T.t += dt; T.floorT += dt;
+    if (T.toast) { T.toast.t -= dt; if (T.toast.t <= 0) T.toast = null; }
+    if (T.banner) { T.banner.t -= dt; if (T.banner.t <= 0) T.banner = null; }
+
+    // 剥夺：近战锁
+    if (T.lockMelee != null && meleeIdx !== T.lockMelee) meleeIdx = T.lockMelee;
+    // 剥夺：血上限
+    if (T.hpCap < 1) applyHpCap();
+
+    // 无伤清层：进 clear 那一刻结算
+    if (run.phase === 'clear' && !T._clearCounted) {
+      T._clearCounted = true;
+      if (T.floorDamage <= 0.01) { T.cleanFloors++; vowAdd(30); toast('无伤通过 · 誓约 +30', '#a8e6c0'); }
+      else vowAdd(8);
+    }
+    if (run.phase !== 'clear') T._clearCounted = false;
+
+    // 限时模式
+    if (T.mode === 'timed' && (run.phase === 'wave' || run.phase === 'intro') && T.timeLeft > 0) {
+      T.timeLeft -= dt;
+      if (T.timeLeft <= 0) {
+        T.hpCap = Math.max(.55, T.hpCap - .08);
+        applyHpCap();
+        floatText(player.x, player.y - 120, TR('超时 · 上限 −8%', 'TIME OUT · −8% MAX HP'), '#ff9db0', 18);
+        T.timeLeft = 60;
+      }
+    }
+
+    // 统计：击杀 + 受伤
+    T.kills = run.kills || T.kills;
+    if (player.hp < (T._lastHp == null ? player.hp : T._lastHp)) T.floorDamage += Math.max(0, (T._lastHp - player.hp));
+    T._lastHp = player.hp;
+
+    // 死亡：进战报
+    if (run.phase === 'dead') {
+      T.reportT += dt;
+      if (tapped('KeyS')) saveReport();
+    }
+    if (run.phase === 'win') {
+      if (tapped('KeyS')) saveReport();
+    }
+  }
+
+  // ═══════════════════ 九、选人页的入口（场景里封着的第二道门） ═══════════════════
+  // 选人页右边本身就是一个石头房间：左边是试炼之门，右边墙上再有一道封死的拱门 = 残响塔。
+  // 不在版面上另外挂浮条，门就长在墙里，跟场景一个质感。
+  const DOOR = { x: 624, y: 244, w: 120, h: 160 };
+  const PANEL = { x: 296, y: 142, w: 368, h: 262 };
+  const MODES = [
+    { k: 'normal', zh: '普通', en: 'NORMAL', d: '十二层，按自己的节奏走。死了从第一层重来。' },
+    { k: 'timed', zh: '限时', en: 'TIMED', d: '每层 90 秒。超时削血上限，不重来。' },
+    { k: 'iron', zh: '一命', en: 'IRON', d: '一次死亡结束全塔，爱心不回血。' },
+  ];
+
+  function hitRect(x, y, r) { return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h; }
+  function modeRect(i) { return { x: PANEL.x + 18, y: PANEL.y + 92 + i * 50, w: PANEL.w - 36, h: 42 }; }
+  function closeRect() { return { x: PANEL.x + PANEL.w - 30, y: PANEL.y + 12, w: 18, h: 18 }; }
+
+  function selectStripPre() {
+    if (settingsOpen || IPAD_HINT.on) return;
+    if (T.panel) {
+      if (tapped('Escape') || (mouse.clicked && hitRect(mouse.x, mouse.y, closeRect()))) {
+        T.panel = false; mouse.clicked = false; return;
+      }
+      for (let i = 0; i < MODES.length; i++) {
+        if (tapped('Digit' + (i + 1)) ||
+            (mouse.clicked && hitRect(mouse.x, mouse.y, modeRect(i)))) {
+          T.mode = MODES[i].k; T.panel = false; mouse.clicked = false; startTower(); return;
+        }
+      }
+      if (mouse.clicked) mouse.clicked = false;   // 面板开着：吞掉点击，别去误触别的按钮
+      return;
+    }
+    if (tapped('KeyT')) { startTower(); return; }
+    if (!mouse.clicked) return;
+    if (hitRect(mouse.x, mouse.y, DOOR)) { T.panel = true; mouse.clicked = false; }
+  }
+
+  function drawSelectStrip() {
+    if (settingsOpen) return;
+    drawTowerDoor();
+    if (T.panel) drawTowerPanel();
+  }
+
+  // 墙上的拱门：石框 + 抠出来的拱形门洞 + 铁箍 + 红封
+  // 墙上的拱门：石框 + 抠出来的拱形门洞 + 铁箍 + 门内铜牌「残响塔」+ 朱封
+  function drawTowerDoor() {
+    const d = DOOR, en = settings.lang === 'en';
+    const hov = !T.panel && mouse.x > d.x - 8 && mouse.x < d.x + d.w + 8 && mouse.y > d.y - 8 && mouse.y < d.y + d.h + 8;
+    const pu = .5 + .5 * Math.sin(performance.now() / 430);
+    const cx = d.x + d.w / 2;
+    ctx.save();
+    // 门缝底下的落地影
+    ctx.fillStyle = 'rgba(3,5,9,.5)';
+    ctx.fillRect(d.x - 5, d.y + d.h - 5, d.w + 10, 7);
+    // 石框
+    ctx.fillStyle = hov ? '#3b4258' : '#2a2f42';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.fillStyle = hov ? '#4e5771' : '#39405a';
+    ctx.fillRect(d.x, d.y, d.w, 3);
+    ctx.fillStyle = 'rgba(9,11,18,.6)';
+    ctx.fillRect(d.x, d.y + d.h - 3, d.w, 3);
+    // 石缝
+    ctx.fillStyle = 'rgba(14,17,26,.5)';
+    for (let i = 1; i < 4; i++) ctx.fillRect(d.x, d.y + i * 40, d.w, 1);
+    ctx.fillRect(d.x + 22, d.y, 1, d.h);
+    ctx.fillRect(d.x + d.w - 24, d.y, 1, d.h);
+    // 门洞：顶部几行逐级收窄，做出拱形
+    const ox = d.x + 8, oy = d.y + 6, ow = d.w - 16, oh = d.h - 11;
+    const arch = [24, 16, 11, 7, 4, 2, 0];
+    for (let r = 0; r * 4 < oh; r++) {
+      const ins = r < arch.length ? arch[r] : 0;
+      ctx.fillStyle = r < arch.length ? '#080b12' : '#0a0d15';
+      ctx.fillRect(ox + ins, oy + r * 4, ow - ins * 2, 4);
+    }
+    // 门里透出来的一层暗红（封着的东西），压在最底下
+    const gb = oy + oh - 24;
+    ctx.fillStyle = 'rgba(166,54,42,.11)'; ctx.fillRect(ox + 9, gb, ow - 18, 24);
+    ctx.fillStyle = 'rgba(166,54,42,.07)'; ctx.fillRect(ox + 4, gb - 14, ow - 8, 14);
+    // 门内铜牌：竖排「残响塔」
+    const pl = { x: cx - 13, y: oy + 26, w: 26, h: 66 };
+    ctx.fillStyle = '#3a3226'; ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+    ctx.fillStyle = '#6b5a3a'; ctx.fillRect(pl.x + 1, pl.y + 1, pl.w - 2, pl.h - 2);
+    ctx.strokeStyle = 'rgba(28,24,18,.85)'; ctx.lineWidth = 1;
+    ctx.strokeRect(pl.x + 1.5, pl.y + 1.5, pl.w - 3, pl.h - 3);
+    ctx.fillStyle = hov ? '#fff0cd' : '#e6d3a4';
+    ctx.font = '700 ' + (en ? 11 : 15) + 'px "Microsoft YaHei", system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const chars = en ? ['E', 'C', 'H', 'O'] : ['残', '响', '塔'];
+    const step = pl.h / (chars.length + 1);
+    chars.forEach((ch, i) => ctx.fillText(ch, cx, pl.y + step * (i + 1)));
+    // 两道铁箍 + 铆钉
+    for (const by of [oy + 100, oy + 130]) {
+      ctx.fillStyle = '#1b2029'; ctx.fillRect(ox + 5, by, ow - 10, 5);
+      ctx.fillStyle = '#4a5164'; ctx.fillRect(ox + 5, by, ow - 10, 1);
+      ctx.fillStyle = '#333a49';
+      for (let i = ox + 11; i < ox + ow - 11; i += 24) ctx.fillRect(i, by + 2, 2, 2);
+    }
+    // 朱封
+    const sx = cx - 10, sy = oy + 78;
+    ctx.fillStyle = '#7d2419'; ctx.fillRect(sx, sy, 20, 20);
+    ctx.fillStyle = '#b23a2c'; ctx.fillRect(sx + 1, sy + 1, 18, 18);
+    ctx.strokeStyle = 'rgba(255,214,196,.35)'; ctx.lineWidth = 1;
+    ctx.strokeRect(sx + 2.5, sy + 2.5, 15, 15);
+    // hover：描边 + 下方提示
+    if (hov) {
+      ctx.strokeStyle = 'rgba(255,224,150,' + (.45 + .55 * pu).toFixed(3) + ')';
+      ctx.lineWidth = 2; ctx.strokeRect(d.x - 1.5, d.y - 1.5, d.w + 3, d.h + 3);
+      ctx.fillStyle = 'rgba(255,232,170,.92)';
+      ctx.font = '700 11px "Microsoft YaHei", system-ui';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(en ? 'CLICK TO ENTER' : '点击进入', cx, d.y + d.h + 14);
+    }
+    ctx.restore();
+  }
+  // 点门之后的模式面板
+  function drawTowerPanel() {
+    const en = settings.lang === 'en';
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,6,11,.7)'; ctx.fillRect(0, 0, VW, VH);
+    const p = PANEL;
+    ctx.fillStyle = '#0d1120'; ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.strokeStyle = 'rgba(176,104,88,.8)'; ctx.lineWidth = 2;
+    ctx.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+    ctx.fillStyle = '#a6362a'; ctx.fillRect(p.x, p.y, 5, p.h);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f0cf92'; ctx.font = '700 20px "Microsoft YaHei", system-ui';
+    ctx.fillText(en ? 'Echo Tower' : '残响塔', p.x + 22, p.y + 36);
+    ctx.fillStyle = 'rgba(190,178,160,.78)'; ctx.font = '11px "Microsoft YaHei", system-ui';
+    ctx.fillText(en ? '12 floors · deprivations · vow · Oathkeeper' : '十二层 · 四段剥夺 · 誓约刻度 · 守誓人', p.x + 22, p.y + 58);
+    // 关闭
+    const c = closeRect();
+    ctx.strokeStyle = 'rgba(160,120,110,.55)'; ctx.lineWidth = 1;
+    ctx.strokeRect(c.x + .5, c.y + .5, c.w - 1, c.h - 1);
+    ctx.fillStyle = 'rgba(210,180,170,.8)'; ctx.font = '12px "Microsoft YaHei", system-ui';
+    ctx.textAlign = 'center'; ctx.fillText('×', c.x + c.w / 2, c.y + 13);
+    // 三个模式
+    for (let i = 0; i < MODES.length; i++) {
+      const m = MODES[i], r = modeRect(i);
+      const on = T.mode === m.k, h2 = mouse.x > r.x && mouse.x < r.x + r.w && mouse.y > r.y && mouse.y < r.y + r.h;
+      ctx.fillStyle = on ? 'rgba(140,44,34,.85)' : h2 ? 'rgba(48,29,30,.95)' : 'rgba(17,21,33,.9)';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = on ? 'rgba(255,200,180,.85)' : h2 ? 'rgba(190,130,115,.7)' : 'rgba(96,104,124,.45)';
+      ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = on ? '#ffeade' : '#e8dfcc';
+      ctx.font = '700 15px "Microsoft YaHei", system-ui';
+      ctx.fillText((i + 1) + '  ' + (en ? m.en : m.zh), r.x + 12, r.y + 19);
+      ctx.fillStyle = on ? 'rgba(255,225,210,.8)' : 'rgba(170,180,196,.72)';
+      ctx.font = '11px "Microsoft YaHei", system-ui';
+      const desc = en ? { normal: '12 floors at your own pace. Death restarts from floor 1.', timed: '90s per floor. Overtime cuts max HP — no restart.', iron: 'One death ends the run. Hearts do not heal.' }[m.k] : m.d;
+      ctx.fillText(desc, r.x + 12, r.y + 34);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(150,140,128,.75)'; ctx.font = '11px "Microsoft YaHei", system-ui';
+    ctx.fillText(en ? '1 / 2 / 3 or click · Esc to close' : '点一下选模式 · 数字键 1/2/3 · Esc 返回', p.x + 22, p.y + p.h - 14);
+    ctx.restore();
+  }
+
+  // ═══════════════════ 十、塔内 HUD ═══════════════════
+  // 位置：画面最下面那条空带。游戏的顶栏（血量/技能/金币）和地面以上的战斗区都不碰，
+  // 只占 y462–508 这一条，刚好在游戏自己的操作提示（y516）上面。
+  const HX = 24, HY = 460, HW = 500, HH = 48;
+  function drawTowerHUD() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,8,14,.70)';
+    ctx.fillRect(HX, HY, HW, HH);
+    ctx.fillStyle = 'rgba(166,54,42,.9)';
+    ctx.fillRect(HX, HY, 3, HH);
+    ctx.strokeStyle = 'rgba(140,152,175,.15)'; ctx.lineWidth = 1;
+    ctx.strokeRect(HX + .5, HY + .5, HW - 1, HH - 1);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+    // ── 第一行 y=HY+16：12 个层点 + 层名，右上角是模式/倒计时
+    const dw = 16, gap = 2, d0 = HX + 62, d1 = HY + 12;
+    for (let i = 0; i < FLOORS; i++) {
+      const bx = d0 + i * (dw + gap), on = i + 1 === T.floor, done = i + 1 < T.floor;
+      ctx.fillStyle = on ? '#ffd08a' : done ? 'rgba(128,158,198,.92)' : 'rgba(58,70,88,.9)';
+      ctx.fillRect(bx, d1, dw, 5);
+      if (on) { ctx.fillStyle = 'rgba(255,208,138,.30)'; ctx.fillRect(bx - 1, d1 - 3, dw + 2, 11); }
+      if (i + 1 === 4 || i + 1 === 7 || i + 1 === 10 || i + 1 === 12) {
+        ctx.fillStyle = on ? '#ffb0bc' : 'rgba(166,54,42,.95)';
+        ctx.fillRect(bx + dw / 2 - 1, d1 + 6, 2, 3);
+      }
+    }
+    ctx.font = '700 10px "Microsoft YaHei", system-ui';
+    ctx.fillStyle = '#e8c88d';
+    ctx.fillText('残响塔', HX + 13, d1 + 6);
+    ctx.fillStyle = '#eaf2ff';
+    ctx.fillText('第 ' + T.floor + ' / ' + FLOORS + ' 层', d0 + FLOORS * (dw + gap) + 8, d1 + 6);
+    if (T.mode !== 'normal') {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = T.mode === 'iron' ? '#ff9db0' : '#ffd08a';
+      ctx.fillText(T.mode === 'iron' ? '一命' : '限时 ' + Math.max(0, Math.ceil(T.timeLeft)) + 's', HX + HW - 10, d1 + 6);
+      ctx.textAlign = 'left';
+    }
+
+    // ── 第二行 y=HY+35：誓约刻度 + 完美 + 剥夺
+    const vy = HY + 35, vw = 78, seg = vw / 3, lx = HX + 13;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(lx, vy - 6, vw, 6);
+    const pAll = T.vow >= 3 ? 300 : T.vow * 100 + T.vowP;
+    for (let i = 0; i < 3; i++) {
+      const f = clamp((pAll - i * 100) / 100, 0, 1);
+      ctx.fillStyle = i < T.vow ? '#ffe0a0' : 'rgba(206,172,120,.92)';
+      ctx.fillRect(lx + i * seg + .5, vy - 5.5, (seg - 1) * f, 5);
+      if (i > 0) { ctx.fillStyle = 'rgba(4,7,12,.95)'; ctx.fillRect(lx + i * seg - .5, vy - 6, 1, 6); }
+    }
+    ctx.font = '10px "Microsoft YaHei", system-ui';
+    ctx.fillStyle = '#ffe0a0';
+    ctx.fillText('誓约 ' + ['—', 'I', 'II', 'III'][T.vow], lx + vw + 8, vy);
+    let tx = lx + vw + 64;
+    ctx.fillStyle = '#cfe4ff';
+    ctx.fillText('完美 ' + T.perfect, tx, vy); tx += 58;
+    if (T.deprive.length) {
+      ctx.fillStyle = 'rgba(255,140,150,.95)';
+      ctx.fillText('剥夺 ' + T.deprive.length + ' 项', tx, vy);
+    }
+    ctx.textAlign = 'left';
+
+    // 被封的技能格：盖一层暗罩 + 「封」
+    if (T.locked.some(v => v)) {
+      for (let i = 0; i < SKILLS.length; i++) {
+        if (!T.locked[i]) continue;
+        const r = rangeRect(i);
+        if (!r) continue;
+        ctx.fillStyle = 'rgba(12,7,9,.8)';
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeStyle = 'rgba(166,54,42,.95)'; ctx.lineWidth = 1;
+        ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+        ctx.fillStyle = 'rgba(255,170,160,.95)'; ctx.font = '700 15px "Microsoft YaHei", system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('封', r.x + r.w / 2, r.y + r.h / 2 + 6);
+      }
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+
+  // ═══════════════════ 十一、层横幅 / 提示 / 战报 / 结局 ═══════════════════
+  function drawTowerOverlay() {
+    ctx.save();
+    ctx.textAlign = 'center';
+    if (T.banner) {
+      const a = Math.min(1, T.banner.t / .5);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(6,8,14,.78)';
+      ctx.fillRect(VW / 2 - 200, 250, 400, 70);
+      ctx.strokeStyle = 'rgba(255,210,160,.45)'; ctx.lineWidth = 1;
+      ctx.strokeRect(VW / 2 - 199.5, 250.5, 399, 69);
+      ctx.fillStyle = T.banner.col; ctx.font = '700 12px "Microsoft YaHei", system-ui';
+      ctx.fillText(T.banner.main, VW / 2, 273);
+      ctx.fillStyle = '#f2ecdf'; ctx.font = '700 24px "Microsoft YaHei", system-ui';
+      ctx.fillText(T.banner.sub, VW / 2, 304);
+      ctx.globalAlpha = 1;
+    }
+    if (T.toast) {
+      const a = Math.min(1, T.toast.t / .4);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(6,8,14,.62)';
+      ctx.fillRect(VW / 2 - 170, 424, 340, 28);
+      ctx.fillStyle = T.toast.col; ctx.font = '700 13px "Microsoft YaHei", system-ui';
+      ctx.fillText(T.toast.s, VW / 2, 443);
+      ctx.globalAlpha = 1;
+    }
+    if (run.phase === 'dead' && T.reportT > 1.0) drawReport(false);
+    if (run.phase === 'win') drawReport(true);
+    ctx.restore();
+  }
+
+  function stats() {
+    const sec = Math.max(1, Math.round((performance.now() - T.startedAt) / 1000));
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0');
+    return {
+      floor: T.floor, vow: T.vow, perfect: T.perfect, kills: run.kills | 0,
+      clean: T.cleanFloors, time: mm + ':' + ss, depr: T.deprive.slice(),
+    };
+  }
+
+  function drawReport(win) {
+    const s = stats();
+    const w = 560, h = 330, x = (VW - w) / 2, y = (VH - h) / 2 - 10;
+    // 米纸底
+    ctx.fillStyle = 'rgba(6,7,12,.82)'; ctx.fillRect(0, 0, VW, VH);
+    ctx.fillStyle = '#f4eede'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(43,51,64,.35)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 10.5, y + 10.5, w - 21, h - 21);
+    // 网格
+    ctx.strokeStyle = 'rgba(120,130,140,.12)';
+    for (let i = 1; i < 9; i++) { ctx.beginPath(); ctx.moveTo(x + i * w / 9, y); ctx.lineTo(x + i * w / 9, y + h); ctx.stroke(); }
+    for (let i = 1; i < 7; i++) { ctx.beginPath(); ctx.moveTo(x, y + i * h / 7); ctx.lineTo(x + w, y + i * h / 7); ctx.stroke(); }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#2b3340';
+    ctx.font = '700 22px "Microsoft YaHei", system-ui';
+    ctx.fillText(win ? '塔塌了 · 你走了出去' : '止步于第 ' + s.floor + ' 层', x + 34, y + 58);
+    ctx.fillStyle = '#b3372c'; ctx.font = '700 12px "Microsoft YaHei", system-ui';
+    ctx.fillText('定罪之厅 · 霜冠残响　DLC 测试版 v' + D.version, x + 34, y + 82);
+
+    const rows = [
+      ['到达层数', s.floor + ' / ' + FLOORS],
+      ['誓约', ['—', 'I', 'II', 'III'][s.vow]],
+      ['完美格挡', s.perfect + ' 次'],
+      ['击杀', s.kills],
+      ['无伤通过', s.clean + ' 层'],
+      ['用时', s.time],
+    ];
+    ctx.font = '14px "Microsoft YaHei", system-ui';
+    rows.forEach((r, i) => {
+      const ry = y + 118 + i * 26;
+      ctx.fillStyle = '#5b6472'; ctx.fillText(r[0], x + 34, ry);
+      ctx.fillStyle = '#2b3340'; ctx.font = '700 14px "Microsoft YaHei", system-ui';
+      ctx.fillText(String(r[1]), x + 150, ry);
+      ctx.font = '14px "Microsoft YaHei", system-ui';
+    });
+    // 剥夺
+    ctx.fillStyle = '#b3372c'; ctx.font = '12px "Microsoft YaHei", system-ui';
+    ctx.fillText('被夺走的', x + 300, y + 118);
+    ctx.fillStyle = '#5b6472';
+    (s.depr.length ? s.depr : ['（一层都没被夺走）']).forEach((d, i) => {
+      ctx.fillText('· ' + d, x + 300, y + 142 + i * 20);
+    });
+
+    // 红章
+    ctx.save();
+    ctx.translate(x + w - 74, y + h - 74);
+    ctx.rotate(-.12);
+    ctx.strokeStyle = 'rgba(166,54,42,.85)'; ctx.lineWidth = 2;
+    ctx.strokeRect(-34, -22, 68, 44);
+    ctx.fillStyle = 'rgba(166,54,42,.9)'; ctx.textAlign = 'center';
+    ctx.font = '700 15px "Microsoft YaHei", system-ui';
+    ctx.fillText('XZ', 0, 2);
+    ctx.font = '9px "Microsoft YaHei", system-ui';
+    ctx.fillText('GAMES', 0, 15);
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#5b6472'; ctx.font = '12px "Microsoft YaHei", system-ui';
+    ctx.fillText('Enter 重来一遍　·　S 保存战报（PNG）　·　C 换角色', x + w / 2, y + h - 18);
+    ctx.textAlign = 'left';
+  }
+
+  // 战报 PNG（米纸底 + 网格 + 红章，站上一直用的那套）
+  function saveReport() {
+    const s = stats();
+    const W = 900, H = 1180;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4eede'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(120,130,140,.16)'; g.lineWidth = 1;
+    for (let x = 0; x < W; x += 60) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
+    for (let y = 0; y < H; y += 60) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+    g.strokeStyle = 'rgba(43,51,64,.35)'; g.strokeRect(30.5, 30.5, W - 61, H - 61);
+
+    g.fillStyle = '#2b3340'; g.textAlign = 'left';
+    g.font = '700 44px "Microsoft YaHei", system-ui';
+    g.fillText('定罪之厅 · 霜冠残响', 72, 132);
+    g.fillStyle = '#b3372c'; g.font = '700 20px "Microsoft YaHei", system-ui';
+    g.fillText('KNIGHTFALL · ECHO TOWER', 72, 172);
+    g.fillStyle = '#5b6472'; g.font = '18px "Microsoft YaHei", system-ui';
+    g.fillText('DLC 测试版 v' + D.version + '　' + new Date().toLocaleDateString(), 72, 204);
+
+    g.fillStyle = '#2b3340'; g.font = '700 150px "Microsoft YaHei", system-ui';
+    g.fillText(String(s.floor), 72, 380);
+    g.font = '700 30px "Microsoft YaHei", system-ui';
+    g.fillStyle = '#5b6472';
+    g.fillText('/ ' + FLOORS + ' 层', 72 + String(s.floor).length * 96, 380);
+
+    const rows = [
+      ['誓约等级', ['—', 'I', 'II', 'III'][s.vow]],
+      ['完美格挡', s.perfect + ' 次'],
+      ['击杀', String(s.kills)],
+      ['无伤通过', s.clean + ' 层'],
+      ['坚持', s.time],
+    ];
+    g.font = '22px "Microsoft YaHei", system-ui';
+    rows.forEach((r, i) => {
+      const y = 470 + i * 52;
+      g.fillStyle = '#8a9099'; g.fillText(r[0], 72, y);
+      g.fillStyle = '#2b3340'; g.font = '700 22px "Microsoft YaHei", system-ui';
+      g.fillText(r[1], 260, y);
+      g.font = '22px "Microsoft YaHei", system-ui';
+      g.strokeStyle = 'rgba(120,130,140,.2)';
+      g.beginPath(); g.moveTo(72, y + 18); g.lineTo(W - 72, y + 18); g.stroke();
+    });
+
+    g.fillStyle = '#b3372c'; g.font = '700 20px "Microsoft YaHei", system-ui';
+    g.fillText('被夺走的', 72, 780);
+    g.fillStyle = '#5b6472'; g.font = '20px "Microsoft YaHei", system-ui';
+    (s.depr.length ? s.depr : ['一层都没被夺走']).forEach((d, i) => g.fillText('· ' + d, 72, 816 + i * 30));
+
+    // 红章
+    g.save(); g.translate(W - 170, H - 170); g.rotate(-.12);
+    g.strokeStyle = 'rgba(166,54,42,.85)'; g.lineWidth = 4; g.strokeRect(-62, -40, 124, 80);
+    g.fillStyle = 'rgba(166,54,42,.9)'; g.textAlign = 'center';
+    g.font = '700 34px "Microsoft YaHei", system-ui'; g.fillText('XZ', 0, 6);
+    g.font = '15px "Microsoft YaHei", system-ui'; g.fillText('GAMES', 0, 28);
+    g.restore();
+
+    g.fillStyle = 'rgba(90,100,110,.8)'; g.font = '15px "Microsoft YaHei", system-ui'; g.textAlign = 'left';
+    g.fillText('xz-games.github.io', 72, H - 66);
+    g.textAlign = 'right';
+    g.fillText('想法和手感我定，代码和美术靠 ChatGPT，打磨和修 bug 靠豆包', W - 72, H - 66);
+
+    c.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '霜冠残响-战报-第' + s.floor + '层.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+    toast('战报已保存', '#a8e6c0');
+  }
+
+  // ═══════════════════ 十二、调试钩子 ═══════════════════
+  D.start = startTower;
+  D.floor = jumpFloor;
+  D.report = saveReport;
+  D.knight = () => ({ name: CH().name, hp: player.hp, maxhp: player.maxhp });
+  window.__dlc = D;
+})();
