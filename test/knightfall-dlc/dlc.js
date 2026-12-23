@@ -1865,11 +1865,11 @@
   function drawReportExtra(win) {
     const w = 560, h = 330, x = (VW - w) / 2, y = (VH - h) / 2 - 10;
     if (!win) {
-      drawSnap(x + w - 42 - 160, y + 244, 160, 55);
+      drawSnap(x + 34, y + 254, 152, 44);
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = '#8a9099'; ctx.font = '10px "Microsoft YaHei", system-ui';
-      ctx.fillText(TR('你倒下的那一瞬 · 第 ' + T.floor + ' 层', 'the moment you fell'), x + w - 42 - 160, y + 238);
+      ctx.fillText(TR('你倒下的那一瞬 · 第 ' + T.floor + ' 层', 'the moment you fell'), x + 198, y + 280);
       ctx.restore();
     } else {
       ctx.save();
