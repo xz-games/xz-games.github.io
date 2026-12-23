@@ -330,7 +330,7 @@
 
   function towerPost(dt) {
     // 层切换
-    if (run.level + 1 !== T.floor && run.phase !== 'dead') applyFloor(run.level + 1);
+    if (!T.inHidden && run.level + 1 !== T.floor && run.phase !== 'dead') applyFloor(run.level + 1);
 
     T.t += dt; T.floorT += dt;
     if (T.toast) { T.toast.t -= dt; if (T.toast.t <= 0) T.toast = null; }
@@ -404,6 +404,12 @@
             (mouse.clicked && hitRect(mouse.x, mouse.y, modeRect(i)))) {
           T.mode = MODES[i].k; T.panel = false; mouse.clicked = false; startTower(); return;
         }
+      }
+      // 第四行：双人 · 第二把剑（开关，不开面板）
+      if (tapped('Digit4') || (mouse.clicked && hitRect(mouse.x, mouse.y, modeRect(3)))) {
+        T.duo = !T.duo; mouse.clicked = false;
+        toast(T.duo ? '双人 · 第二把剑 开' : '双人 · 第二把剑 关', '#bfe6ff');
+        return;
       }
       if (mouse.clicked) mouse.clicked = false;   // 面板开着：吞掉点击，别去误触别的按钮
       return;
@@ -528,9 +534,26 @@
       const desc = en ? { normal: '12 floors at your own pace. Death restarts from floor 1.', timed: '90s per floor. Overtime cuts max HP — no restart.', iron: 'One death ends the run. Hearts do not heal.' }[m.k] : m.d;
       ctx.fillText(desc, r.x + 12, r.y + 34);
     }
+    // 第四行：双人 · 第二把剑（可选，默认关）
+    {
+      const r = modeRect(3);
+      const h3 = mouse.x > r.x && mouse.x < r.x + r.w && mouse.y > r.y && mouse.y < r.y + r.h;
+      ctx.fillStyle = T.duo ? 'rgba(30,72,86,.9)' : h3 ? 'rgba(26,34,48,.95)' : 'rgba(15,19,30,.9)';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = T.duo ? 'rgba(150,230,255,.85)' : h3 ? 'rgba(120,160,180,.6)' : 'rgba(84,96,116,.45)';
+      ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = T.duo ? '#d8f6ff' : '#c8d4dd';
+      ctx.font = '700 15px "Microsoft YaHei", system-ui';
+      ctx.fillText('4  ' + (en ? 'Second Blade (co-op)' : '双人 · 第二把剑'), r.x + 12, r.y + 19);
+      ctx.fillStyle = T.duo ? 'rgba(200,240,255,.85)' : 'rgba(150,168,186,.75)';
+      ctx.font = '11px "Microsoft YaHei", system-ui';
+      ctx.fillText(en ? 'a second knight on one screen · , . / P · off by default'
+        : '同屏第二个骑士 · 逗号/句号 走 · 斜杠 跳 · P 砍 · 默认关', r.x + 12, r.y + 34);
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(150,140,128,.75)'; ctx.font = '11px "Microsoft YaHei", system-ui';
-    ctx.fillText(en ? '1 / 2 / 3 or click · Esc to close' : '点一下选模式 · 数字键 1/2/3 · Esc 返回', p.x + 22, p.y + p.h - 14);
+    ctx.fillText(en ? '1 / 2 / 3 or click · 4 co-op · Esc to close' : '点一下选模式 · 1/2/3 · 4 双人 · Esc 返回', p.x + 22, p.y + p.h - 14);
     ctx.restore();
   }
 
@@ -539,6 +562,7 @@
   // 只占 y462–508 这一条，刚好在游戏自己的操作提示（y516）上面。
   const HX = 24, HY = 460, HW = 500, HH = 48;
   function drawTowerHUD() {
+    if (T.inHidden) return;
     ctx.save();
     ctx.fillStyle = 'rgba(5,8,14,.70)';
     ctx.fillRect(HX, HY, HW, HH);
@@ -1858,7 +1882,7 @@
   // ── ⑧ 画 ──
   function drawPhaseTwo() {
     drawStairIntro();
-    if (run.phase !== 'dead' && run.phase !== 'win' && !(run.phase === 'intro' && T.floorT < 1.45)) drawBell();
+    if (!T.inHidden && run.phase !== 'dead' && run.phase !== 'win' && !(run.phase === 'intro' && T.floorT < 1.45)) drawBell();
     if (run.phase === 'dead' && T.reportT > 1.0) drawReportExtra(false);
     if (run.phase === 'win') drawReportExtra(true);
   }
@@ -1909,5 +1933,10 @@
   D.knight = () => ({ name: CH().name, hp: player.hp, maxhp: player.maxhp });
   D.echo = EK;
   D.share = shareCard;
+  D.toast = (s, c) => toast(s, c);
+  D.banner = (a, b, c) => banner(a, b, c);
+  D.vowAdd = (n) => vowAdd(n);
+  D.FLOORS = FLOORS;
+  D.LEVELS = LEVELS;
   window.__dlc = D;
 })();
