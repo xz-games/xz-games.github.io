@@ -813,7 +813,7 @@
   function ekReset() {
     EK.e = null; EK.rec.length = 0; EK.queue.length = 0; EK.trail.length = 0;
     EK.phase = 1; EK.delay = .72; EK.prevAtk = 0; EK.prevDash = 0; EK.prevShell = false;
-    EK.prevCd = new Array(SKILLS.length).fill(0); EK.swing = 0;
+    EK.prevCd = new Array(SKILLS.length).fill(0); EK.swing = 0; EK.gy = undefined;
   }
 
   function ekAt(d) {
@@ -859,6 +859,10 @@
     if (Math.abs(gap) < 96) e.x = player.x + (gap >= 0 ? 96 : -96);
     e.x = clamp(e.x, 40, ARENA.w - 40);
     e.y = clamp(e.y, FLOOR - 230, FLOOR);
+
+    // 引擎对 ghost 类的 y 会强制吸到 player.y - 66：换成"脚底线"再平滑一次
+    const gyNow = e.y + 66;
+    EK.gy = EK.gy === undefined ? gyNow : EK.gy + (gyNow - EK.gy) * Math.min(1, dt * 12);
 
     // 影子尾迹
     if (!EK.trail.length || T.t - EK.trail[EK.trail.length - 1].t > .05) {
@@ -933,7 +937,9 @@
   // 画：和你同一副甲，只是甲缝里灌的是冷光
   // 骨架照玩家那套（BW13 / 躯干 −52~−16 / 头盔 −74 起），只换材质 —— 它才像"你的残响"，不是另一个物种。
   function drawEcho(e) {
-    const sx = e.x - camera.x, sy = e.y - camera.y, f = e.face >= 0 ? 1 : -1;
+    const sx = e.x - camera.x;
+    const sy = (EK.gy === undefined ? e.y + 66 : EK.gy) - camera.y;
+    const f = e.face >= 0 ? 1 : -1;
     const BW = 13, SW = 21, HY = sy - 74;
     const R = (dx, dy, w, h) => { ctx.fillRect(f > 0 ? sx + dx : sx - dx - w, sy + dy, w, h); };
     const P = (dx, dy) => [f > 0 ? sx + dx : sx - dx, sy + dy];
@@ -942,12 +948,14 @@
     // 塔顶的它比玩家大一号（以脚下为锚点放大，脚不离地）
     ctx.translate(sx, sy); ctx.scale(1.14, 1.14); ctx.translate(-sx, -sy);
 
-    // 残影
+    // 残影：只在真的在走的时候留，站着不动不画（否则会叠成一根光柱）
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < EK.trail.length; i++) {
       const g = EK.trail[i], k = (i + 1) / EK.trail.length;
-      ctx.fillStyle = 'rgba(120,215,255,' + (.04 * k).toFixed(3) + ')';
-      ctx.fillRect(g.x - camera.x - 14, g.y - camera.y - 74, 28, 74);
+      const dx = Math.abs(g.x - e.x);
+      if (dx < 3) continue;
+      ctx.fillStyle = 'rgba(120,215,255,' + (.016 * k + .004).toFixed(3) + ')';
+      ctx.fillRect(g.x - camera.x - 10, sy - 74, 20, 74);
     }
     ctx.globalCompositeOperation = 'source-over';
 
