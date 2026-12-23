@@ -447,13 +447,13 @@ const torusGeo = new THREE.TorusGeometry(1, 0.22, 8, 20);
    （不是一块挤出板；镜头在背后时看得到背、侧腰和肩的转折） */
 function trunkGeo() {
   const rings = [
-    [-0.52, 0.106, 0.070, -0.004],
-    [-0.42, 0.130, 0.086, 0.002],
-    [-0.22, 0.136, 0.092, 0.009],
-    [0.02, 0.144, 0.096, 0.012],
-    [0.24, 0.162, 0.100, 0.008],
-    [0.40, 0.178, 0.094, 0.000],
-    [0.50, 0.138, 0.068, -0.010]
+    [-0.52, 0.096, 0.074, -0.004],
+    [-0.42, 0.118, 0.090, 0.002],
+    [-0.22, 0.124, 0.097, 0.009],
+    [0.02, 0.132, 0.101, 0.012],
+    [0.24, 0.149, 0.106, 0.008],
+    [0.40, 0.163, 0.099, 0.000],
+    [0.50, 0.126, 0.072, -0.010]
   ];
   const N = 20, pos = [], uv = [], idx = [];
   for (let i = 0; i < rings.length; i++) {
@@ -654,19 +654,19 @@ function syncClimber(G) {
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
   seg(neck, neck.clone().addScaledVector(up, 0.072), 0.038, MAT.skin, torch);
-  const head = sh.clone().addScaledVector(up, 0.186).addScaledVector(TO_WALL, 0.01);
-  ball(head, 0.097, MAT.skin, 1.06, .94, 1.0);
+  const head = sh.clone().addScaledVector(up, 0.178).addScaledVector(TO_WALL, 0.01);
+  ball(head, 0.086, MAT.skin, 1.08, .94, 1.0);
   /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
-  ball(head.clone().addScaledVector(FROM_WALL, 0.012).addScaledVector(up, -0.052), 0.086, MAT.hair, .62, .99, 1.0);
+  ball(head.clone().addScaledVector(FROM_WALL, 0.01).addScaledVector(up, -0.046), 0.077, MAT.hair, .62, .99, 1.0);
   const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(head).addScaledVector(up, 0.012);
+  helm.position.copy(head).addScaledVector(up, 0.016);
   helm.quaternion.copy(basisQuat(up, TO_WALL));
-  helm.scale.set(0.106, 0.109, 0.111);
+  helm.scale.set(0.089, 0.093, 0.094);
   /* 盔沿：一圈很薄的裙边，不做成一个外凸的环，免得在脑后压出一道黑箍 */
   const helmRim = slot(torusGeo, MAT.helmet);
   helmRim.position.copy(head).addScaledVector(up, -0.008);
   helmRim.quaternion.copy(basisQuat(up, TO_WALL));
-  helmRim.scale.set(0.103, 0.103, 0.028);
+  helmRim.scale.set(0.087, 0.087, 0.022);
   /* 下颌带 */
   seg(head.clone().addScaledVector(side, -0.082).addScaledVector(up, -0.005),
     head.clone().addScaledVector(side, -0.05).addScaledVector(up, -0.085), 0.008, MAT.strap, torch);
@@ -696,12 +696,12 @@ function syncClimber(G) {
       ball(elbow, 0.05, MAT.jacket, .95);
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.03);
       seg(elbow, wrist, 0.047, MAT.jacket, limbG);
-      seg(wrist, C, 0.034, MAT.skin, limbG);
+      seg(wrist, C.clone().addScaledVector(TO_WALL, .012), 0.034, MAT.skin, limbG);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
       const fingerDir = dir.clone().multiplyScalar(.62).addScaledVector(TO_WALL, .62).add(new THREE.Vector3(0, -.12, 0)).normalize();
       const hnd = slot(handG, MAT.skin);
-      hnd.position.copy(C).addScaledVector(TO_WALL, 0.012);
+      hnd.position.copy(C).addScaledVector(TO_WALL, 0.004);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
       hnd.scale.set(.88, .88, .88);
     } else {
@@ -852,6 +852,8 @@ function fitCanvas() {
   el.style.zIndex = '1';
 }
 fitCanvas();
+
+
 
 
 
