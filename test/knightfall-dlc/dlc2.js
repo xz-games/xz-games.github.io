@@ -1223,6 +1223,178 @@
 
 
 
+  // ═══════════════════ 五·五 霜冠化：塔的前 3 层整片换掉 ═══════════════════
+  // 只在塔里生效（自由模式不受影响）。雪、垂冰、冰柱、冷雾 + 冰缚行者提前出现，
+  // 目的是一进门就能看出"这是买过的版本"，而不是同一张图换了个名字。
+  const frostOn = () => T.on && T.floor >= 1 && T.floor <= 3;
+  // 冷度：越往上越淡，避免第 3 层一过就突然变回原样
+  const frostAmt = () => {
+    if (!T.on) return 0;
+    const f = T.floor;
+    return f <= 2 ? 1 : f === 3 ? .78 : f === 4 ? .52 : f === 5 ? .3 : 0;
+  };
+
+  // 背景冰柱：一串高度不一的冰棱 + 冻住的瀑布，压在地形后面
+  const PILLARS = [96, 300, 520, 742, 962, 1180, 1390];
+  const FALLS = [{ x: 210, w: 74 }, { x: 680, w: 96 }, { x: 1120, w: 62 }];
+  function frostBack() {
+    const amt = frostAmt(); if (!amt) return;
+    const t = performance.now();
+    ctx.save(); ctx.globalAlpha = amt;
+    // 冻住的瀑布：从顶上垂下来的冰壁
+    for (let i = 0; i < FALLS.length; i++) {
+      const F = FALLS[i];
+      const sx = Math.round(F.x - camera.x * .78);
+      if (sx < -140 || sx > VW + 140) continue;
+      const g = ctx.createLinearGradient(0, FLOOR - 300, 0, FLOOR);
+      g.addColorStop(0, 'rgba(150,220,245,.16)');
+      g.addColorStop(.55, 'rgba(120,190,225,.10)');
+      g.addColorStop(1, 'rgba(90,150,195,.03)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, FLOOR - 300, F.w, 300);
+      // 冰壁里的竖棱
+      ctx.fillStyle = 'rgba(200,240,255,.10)';
+      for (let k = 8; k < F.w; k += 13) ctx.fillRect(sx + k, FLOOR - 300 + (k % 40), 2, 300 - (k % 40));
+      // 顶部的冰凌
+      ctx.fillStyle = 'rgba(214,246,255,.35)';
+      for (let k = 4; k < F.w; k += 11) ctx.fillRect(sx + k, FLOOR - 300, 3, 6 + (k % 9));
+      // 底部积冰
+      ctx.fillStyle = 'rgba(190,235,255,.14)';
+      ctx.fillRect(sx - 4, FLOOR - 20, F.w + 8, 20);
+    }
+    // 冰柱
+    for (let i = 0; i < PILLARS.length; i++) {
+      const wx = PILLARS[i] + Math.sin(i * 2.3) * 22;
+      const sx = Math.round(wx - camera.x * .86);
+      if (sx < -60 || sx > VW + 60) continue;
+      const hgt = 170 + ((i * 37) % 110);
+      const top = FLOOR - hgt;
+      ctx.fillStyle = 'rgba(72,126,158,.55)';
+      ctx.beginPath();
+      ctx.moveTo(sx - 11, FLOOR); ctx.lineTo(sx - 6, top + 26);
+      ctx.lineTo(sx, top); ctx.lineTo(sx + 6, top + 24); ctx.lineTo(sx + 11, FLOOR);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(160,225,248,.5)';
+      ctx.beginPath();
+      ctx.moveTo(sx - 7, FLOOR); ctx.lineTo(sx - 3, top + 28); ctx.lineTo(sx, top + 8);
+      ctx.lineTo(sx + 2, FLOOR); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(232,250,255,' + (.45 + .25 * Math.sin(t / 900 + i)).toFixed(2) + ')';
+      ctx.fillRect(sx - 1, top, 3, 12);
+      // 柱脚的冰堆
+      ctx.fillStyle = 'rgba(200,240,255,.16)';
+      ctx.fillRect(sx - 14, FLOOR - 6, 28, 6);
+    }
+    // 贴地的冷雾
+    const fg = ctx.createLinearGradient(0, FLOOR - 56, 0, FLOOR + 8);
+    fg.addColorStop(0, 'rgba(120,180,220,0)');
+    fg.addColorStop(1, 'rgba(130,195,235,.22)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, FLOOR - 56, VW, 64);
+    ctx.restore();
+  }
+
+  // 前景：平台顶上积雪、下沿垂冰
+  function frostFront() {
+    const amt = frostAmt(); if (!amt) return;
+    const lv = L();
+    ctx.save(); ctx.globalAlpha = amt;
+    for (const p of lv.plats) {
+      const sx = Math.round(p.x - camera.x), sy = Math.round(p.y - camera.y);
+      if (sx > VW + 100 || sx + p.w < -100) continue;
+      // 积雪
+      ctx.fillStyle = 'rgba(226,246,255,.82)';
+      ctx.fillRect(sx, sy - 3, p.w, 2);
+      for (let i = 0; i < p.w; i += 9) {
+        const hh = 1 + ((i * 7 + (p.x | 0)) % 3);
+        ctx.fillRect(sx + i, sy - 3 - hh, 5, hh);
+      }
+      ctx.fillStyle = 'rgba(150,210,240,.35)';
+      ctx.fillRect(sx, sy - 1, p.w, 1);
+      // 下沿垂冰
+      const bot = sy + (p.h > 60 ? 40 : p.h);
+      for (let i = 5; i < p.w - 3; i += 21) {
+        const hh = 3 + ((i * 11 + (p.x | 0)) % 6);
+        ctx.fillStyle = 'rgba(178,228,248,.8)';
+        ctx.fillRect(sx + i, bot, 2, hh);
+        ctx.fillStyle = 'rgba(238,252,255,.9)';
+        ctx.fillRect(sx + i, bot, 1, 2);
+      }
+      // 阳面结霜的冷光
+      ctx.fillStyle = 'rgba(190,235,255,.10)';
+      ctx.fillRect(sx, sy, 6, p.h > 60 ? 40 : p.h);
+    }
+    ctx.restore();
+  }
+
+  // 飘雪：铺在角色前面，会随镜头有视差
+  const SNOW = [];
+  for (let i = 0; i < 170; i++) {
+    SNOW.push({
+      x: Math.random() * VW, y: Math.random() * VH,
+      r: Math.random() < .3 ? 3 : Math.random() < .55 ? 2 : 1,
+      vy: 16 + Math.random() * 44,
+      ph: Math.random() * 6.28,
+      k: .25 + Math.random() * .8,
+    });
+  }
+  let snowLast = performance.now();
+  function frostSnow() {
+    const amt = frostAmt(); if (!amt) return;
+    const now = performance.now();
+    ctx.save(); ctx.globalAlpha = amt;
+    const dt = Math.min(.05, (now - snowLast) / 1000);
+    snowLast = now;
+    // 冷色调：整层压一点青蓝，跟自由模式一眼就分得开
+    ctx.fillStyle = 'rgba(92,168,214,.12)';
+    ctx.fillRect(0, 0, VW, VH);
+    // 蓝边暗角
+    const vg = ctx.createRadialGradient(VW * .5, VH * .45, VH * .42, VW * .5, VH * .45, VH * 1.05);
+    vg.addColorStop(0, 'rgba(10,30,56,0)');
+    vg.addColorStop(1, 'rgba(10,30,56,.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, VW, VH);
+    for (const f of SNOW) {
+      f.y += f.vy * dt;
+      f.x += Math.sin(now / 900 + f.ph) * 14 * dt + 8 * dt;
+      if (f.y > VH + 4) { f.y = -4; f.x = Math.random() * VW; }
+      if (f.x > VW + 4) f.x = -4;
+      ctx.fillStyle = f.r > 2 ? 'rgba(240,252,255,.9)' : f.r > 1 ? 'rgba(226,246,255,.7)' : 'rgba(200,232,250,.5)';
+      ctx.fillRect(Math.round(f.x - camera.x * .04 * f.k), Math.round(f.y), f.r, f.r);
+    }
+    ctx.restore();
+  }
+
+  const basePlats = drawPlats;
+  drawPlats = function () {
+    const amt = frostAmt();
+    if (amt) frostBack();
+    basePlats();
+    if (amt) frostFront();
+  };
+  const baseFx = drawFx;
+  drawFx = function () {
+    baseFx();
+    frostSnow();
+  };
+
+  // 前 3 层的波次里塞冰缚行者：一进门就有没见过的东西
+  const baseStartWave = startWave;
+  startWave = function () {
+    baseStartWave();
+    if (!frostOn()) return;
+    const fl = T.floor;
+    const n = fl === 1 ? 1 : 2;
+    const hp = fl === 1 ? 140 : fl === 2 ? 190 : 240;
+    const used = [];
+    for (let i = 0; i < n; i++) {
+      const sp = spawnPoint('frostbinder', used);
+      used.push(sp.x);
+      const e = spawnAt('frostbinder', sp.x, sp.y, sp.p, waveTune());
+      if (e) { e.hp = e.maxhp = Math.round(hp * (run.phase === 'wave' ? 1 : 1)); }
+    }
+
+  };
+
   // ═══════════════════ 六、挂到主循环上 ═══════════════════
   // 自由模式（不进塔）到第 8 关打完就收尾，9~12 层留给 DLC
   const baseNext = enterNextLevel;
