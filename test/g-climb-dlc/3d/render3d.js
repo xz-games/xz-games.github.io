@@ -1293,15 +1293,17 @@ function syncCamera(G, cam, zoom, W, H2) {
   camera.aspect = W / H2;
   const cx = cam.x - (cam.shakeX || 0) / k0;
   const cy = cam.y + (H2 * 0.08) / k0 - (cam.shakeY || 0) / k0;
+  /* 环视支点 = 人物自己（不平移画面，人物钉在画面这个位置，岩壁绕着转） */
+  const pvx = (G && G.body) ? G.body.x : cx;
   const yaw = state.yaw || 0, pitch = state.pitch || 0;
   if (Math.abs(yaw) < 1e-4 && Math.abs(pitch) < 1e-4) {
-    camera.position.set(cx, cy, d);
+    camera.position.set(pvx, cy, d);
   } else {
     /* 绕攀爬者做真正的球面环绕：能看见岩壁凸起、厚度和地面 */
     const cp = Math.cos(pitch);
-    camera.position.set(cx + d * cp * Math.sin(yaw), cy + d * Math.sin(pitch), d * cp * Math.cos(yaw));
+    camera.position.set(pvx + d * cp * Math.sin(yaw), cy + d * Math.sin(pitch), d * cp * Math.cos(yaw));
   }
-  camera.lookAt(cx, cy, 0);
+  camera.lookAt(pvx, cy, 0);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   /* 阴影相机跟着视野走 */
@@ -1322,7 +1324,7 @@ function frame(G, w, info) {
   if (!w) return false;
   if (!state.built || state.worldId !== (w.id + w.env + (w.def ? w.def.h : ''))) {
     state.worldId = w.id + w.env + (w.def ? w.def.h : '');
-    state.yaw = 0; state.pitch = 0;
+    state.yaw = 0; state.pitch = 0; state.vyaw = 0; state.vpitch = 0;
     if (!buildWorld3D(w)) { state.ready = false; return false; }
   }
   const W = info.W, H2 = info.H, dpr = info.DPR || 1;
@@ -1332,6 +1334,17 @@ function frame(G, w, info) {
     renderer.setSize(W, H2, false);
     canvas.style.width = W + 'px';
     canvas.style.height = H2 + 'px';
+  }
+  /* 环绕惯性：松手后余速衰减，别一停就硬刹车 */
+  if (performance.now() - (state.lastOrbitT || 0) > 90) {
+    if (Math.abs(state.vyaw || 0) > 6e-4) {
+      state.yaw = Math.max(-1.62, Math.min(1.62, (state.yaw || 0) + state.vyaw));
+      state.vyaw *= 0.90;
+    } else state.vyaw = 0;
+    if (Math.abs(state.vpitch || 0) > 6e-4) {
+      state.pitch = Math.max(-1.00, Math.min(1.00, (state.pitch || 0) + state.vpitch));
+      state.vpitch *= 0.90;
+    } else state.vpitch = 0;
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
@@ -1378,10 +1391,14 @@ window.__R3D = {
     const w = canvas.clientWidth || state.W, h = canvas.clientHeight || state.H2;
     return { x: (v.x * .5 + .5) * w, y: (-v.y * .5 + .5) * h };
   },
-  /* 拖空白：绕攀爬者转视角 */
+  /* 拖空白：绕攀爬者转视角（松手后带惯性） */
   orbitBy: (dx, dy) => {
-    state.yaw = Math.max(-1.42, Math.min(1.42, (state.yaw || 0) - dx * 0.006));
-    state.pitch = Math.max(-0.95, Math.min(0.95, (state.pitch || 0) + dy * 0.005));
+    const y0 = state.yaw || 0, p0 = state.pitch || 0;
+    state.yaw = Math.max(-1.62, Math.min(1.62, y0 - dx * 0.006));
+    state.pitch = Math.max(-1.00, Math.min(1.00, p0 + dy * 0.005));
+    state.vyaw = state.yaw - y0;
+    state.vpitch = state.pitch - p0;
+    state.lastOrbitT = performance.now();
   },
   resetOrbit: () => { state.yaw = 0; state.pitch = 0; },
   /* 调试：换个角度看岩壁厚度 */
