@@ -1067,7 +1067,7 @@
     ctx.closePath(); ctx.fill();
 
     // 手臂 + 剑（剑尖对着你）
-    const ang = Math.atan2((player.y - camera.y) - sy - 40, (player.x - camera.x) - sx);
+    const ang = Math.atan2((player.y - camera.y - 50) - (sy - 52), (player.x - camera.x) - sx);
     const hx = sx + Math.cos(ang) * 20, hy = sy - 52 + Math.sin(ang) * 20;
     ctx.strokeStyle = '#0b1c28'; ctx.lineWidth = 9; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(sx + f * 11, sy - 46); ctx.lineTo(hx, hy); ctx.stroke();
