@@ -1540,6 +1540,20 @@
       ctx.fillStyle=ramp(0,head-6,0,head+9,'#596469','#0e1319','#203046');
       ctx.fillRect(0,head-6,W,15);
     }
+    /* 玻璃墙透进来的光：顶部日晕 + 窗台上撞出的暖色反光（只加光，不改任何东西的位置） */
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    const bloom=ctx.createRadialGradient(W*.5,H*.04,0,W*.5,H*.04,Math.max(W*.66,H*.54));
+    bloom.addColorStop(0,'rgba(255,216,172,.16)');
+    bloom.addColorStop(.42,'rgba(255,198,150,.055)');
+    bloom.addColorStop(1,'rgba(255,180,130,0)');
+    ctx.fillStyle=bloom;ctx.fillRect(0,0,W,H);
+    const sillGlow=ctx.createLinearGradient(0,sill-k*.42,0,sill+k*.06);
+    sillGlow.addColorStop(0,'rgba(255,206,162,0)');
+    sillGlow.addColorStop(.70,'rgba(255,198,150,.085)');
+    sillGlow.addColorStop(1,'rgba(255,192,144,.19)');
+    ctx.fillStyle=sillGlow;ctx.fillRect(0,sill-k*.42,W,k*.48);
+    ctx.restore();
   }
 
   function drawSky(w) {
