@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="referrer" content="no-referrer">
+<title>工坊 · 未发布</title>
+<style>
+  :root{
+    --ink:#2b3340; --ink2:#4a5568; --red:#b3372c; --redSoft:#c4665a;
+    --paper:#f2e9d5; --paper2:#f7f0e0; --rule:rgba(90,120,160,.10); --pencil:#6d6252;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    background-color:var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, var(--rule) 0 1px, transparent 1px 27px),
+      repeating-linear-gradient(90deg, rgba(90,120,160,.075) 0 1px, transparent 1px 27px),
+      radial-gradient(520px 340px at 12% 10%, rgba(122,92,48,.07), transparent 62%),
+      radial-gradient(620px 420px at 88% 92%, rgba(122,92,48,.08), transparent 66%);
+    color:var(--ink);
+    font-family:"Songti SC","STSong","SimSun","Times New Roman",serif;
+    padding:clamp(16px,3.4vh,40px) clamp(14px,3.6vw,46px) clamp(30px,6vh,64px);
+    -webkit-text-size-adjust:100%;
+  }
+  .sheet{ position:relative; width:min(1080px,100%); margin:0 auto; }
+  header{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+  .brand{
+    font-family:"Kaiti SC","KaiTi","STKaiti","Songti SC",serif;
+    font-size:clamp(32px,5.6vw,50px); font-weight:700; letter-spacing:.06em; line-height:1; position:relative;
+  }
+  .brand::after{ content:""; position:absolute; left:-2px; right:8%; bottom:-8px; height:3px; background:var(--red); opacity:.5; border-radius:3px; transform:rotate(-.5deg); }
+  .brand small{ display:block; margin-top:10px; font-size:clamp(12px,1.5vw,15px); letter-spacing:.18em; color:var(--pencil); font-weight:400; }
+  .back{ font-family:"Kaiti SC","KaiTi",serif; font-size:14px; color:var(--red); text-decoration:none; border-bottom:1px solid rgba(179,55,44,.35); padding-bottom:2px; }
+
+  .note{
+    position:relative; margin:clamp(26px,4vh,40px) 0 clamp(20px,3.4vh,32px); max-width:66ch;
+    padding:20px 22px; background:#f7efd9; border:1.6px solid rgba(179,55,44,.55);
+    border-radius:4px 8px 5px 9px; transform:rotate(-.35deg); box-shadow:4px 5px 0 rgba(43,51,64,.12);
+    font-size:14.5px; line-height:1.85; color:#4c4436;
+  }
+  .note::before{ content:""; position:absolute; top:-11px; left:26px; width:78px; height:22px; background:rgba(206,186,142,.62); border:1px solid rgba(160,140,100,.35); transform:rotate(-3.5deg); }
+  .note b{ color:var(--red); }
+  .mono{ font-family:"Consolas","Menlo",monospace; font-size:13px; background:rgba(43,51,64,.06); padding:1px 5px; border-radius:3px; }
+
+  h2.sec{ font-family:"Kaiti SC","KaiTi",serif; font-size:clamp(20px,2.6vw,26px); letter-spacing:.04em; margin:clamp(26px,4vh,40px) 0 14px; padding-bottom:8px; border-bottom:1.4px dashed rgba(43,51,64,.32); }
+  h2.sec span{ font-family:"Songti SC",serif; font-size:13px; color:var(--pencil); letter-spacing:.06em; margin-left:10px; }
+
+  .cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:clamp(18px,2.6vw,28px); }
+  a.card{
+    display:flex; flex-direction:column; text-decoration:none; color:inherit; position:relative;
+    background:var(--paper2); border:1.7px solid var(--ink); border-radius:3px 9px 4px 10px;
+    box-shadow:4px 5px 0 rgba(43,51,64,.14); transition:transform .16s ease, box-shadow .16s ease;
+  }
+  a.card:nth-child(odd){ transform:rotate(-.45deg); }
+  a.card:nth-child(even){ transform:rotate(.4deg); }
+  a.card:hover{ transform:rotate(0) translateY(-4px); box-shadow:6px 9px 0 rgba(43,51,64,.18); }
+  a.card::before{ content:""; position:absolute; top:-9px; left:50%; margin-left:-34px; width:68px; height:18px; background:rgba(206,186,142,.6); border:1px solid rgba(160,140,100,.32); transform:rotate(-1.6deg); z-index:2; }
+  .shot{ position:relative; aspect-ratio:16/10; overflow:hidden; border-bottom:1.4px solid rgba(43,51,64,.55); background:#e7dcc4; }
+  .shot img{ width:100%; height:100%; object-fit:cover; display:block; filter:saturate(.95) contrast(.98); }
+  .stamp{ position:absolute; top:10px; left:10px; font-family:"Kaiti SC","KaiTi",serif; font-size:11.5px; letter-spacing:.12em; padding:3px 8px; background:rgba(247,240,224,.92); color:var(--red); border:1.3px solid var(--redSoft); border-radius:3px 6px 4px 5px; transform:rotate(-1.4deg); }
+  .txt{ padding:15px 17px 18px; flex:1; display:flex; flex-direction:column; }
+  .txt h3{ font-family:"Kaiti SC","KaiTi",serif; font-size:20px; line-height:1.35; }
+  .txt p{ margin:9px 0 14px; font-size:13.5px; line-height:1.75; color:#5b5344; }
+  .go{ display:inline-block; margin-top:auto; padding:11px 15px; align-self:flex-start; font-family:"Kaiti SC","KaiTi",serif; font-size:14px; letter-spacing:.06em; color:var(--red); border:1.5px solid var(--redSoft); border-radius:5px 9px 6px 10px; background:rgba(255,255,255,.35); }
+  a.card:hover .go{ background:rgba(179,55,44,.09); }
+
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th,td{ text-align:left; padding:10px 12px; border-bottom:1px dashed rgba(43,51,64,.25); vertical-align:top; line-height:1.65; }
+  th{ font-family:"Kaiti SC","KaiTi",serif; font-weight:400; color:var(--pencil); letter-spacing:.06em; font-size:13px; }
+  td.n{ font-family:"Kaiti SC","KaiTi",serif; font-size:16px; color:var(--ink); white-space:nowrap; }
+  .tag{ display:inline-block; padding:1px 8px; font-size:11.5px; letter-spacing:.08em; border-radius:3px 5px 3px 5px; border:1px solid; }
+  .t-wip{ color:#8a5a12; border-color:#bb8b3d; background:rgba(214,175,96,.16); }
+  .t-live{ color:#2f6b46; border-color:#5f9a75; background:rgba(95,154,117,.14); }
+  .t-tool{ color:#4a5568; border-color:#8a94a6; background:rgba(120,133,155,.14); }
+
+  footer{ margin-top:clamp(30px,6vh,60px); padding-top:16px; border-top:1.4px dashed rgba(43,51,64,.35); font-size:12.5px; line-height:1.95; color:var(--pencil); }
+  footer a{ color:var(--red); text-decoration:none; border-bottom:1px solid rgba(179,55,44,.35); }
+  @media (max-width:520px){ th:nth-child(3),td:nth-child(3){ display:none; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div class="brand">工坊 · 未发布<small>WORKBENCH — 只有拿到这个网址的人看得到</small></div>
+    <a class="back" href="../">回首页 ▸</a>
+  </div>
+
+  <div class="note">
+    这一页<b>没有从首页链过来</b>，也不给搜索引擎收录（<span class="mono">noindex</span>）。地址就是首页后面加 <span class="mono">/test/</span>。
+    里面都是还在做的东西，随时会变、会有 bug，别当正式版玩。
+  </div>
+
+  <h2 class="sec">现在能玩的<span>点开就是最新一版，跟着我本机的进度走</span></h2>
+  <div class="cards">
+    <a class="card" href="gravity/">
+      <div class="shot"><span class="stamp">2D · 物理解谜</span><img src="shot-gravity.png" alt="引力井"></div>
+      <div class="txt">
+        <h3>引力井 · 实验记录</h3>
+        <p>一本潦草的物理实验本。放核把球扳弯，让它砸在靶心上。教学关 + 11 关挑战；可以自己砌墙、放核、定靶心，做完存成链接发给别人玩。</p>
+        <span class="go">进去玩 ▸</span>
+      </div>
+    </a>
+    <a class="card" href="starwalker/">
+      <div class="shot"><span class="stamp">3D · 开放世界</span><img src="shot-starwalker.png" alt="星野行者"></div>
+      <div class="txt">
+        <h3>星野行者 · STARWALKER</h3>
+        <p>第一人称魔法世界。法杖、法术、风铃村和石塔，能骑游鳐飞。网上的目录还叫旧的“逆潮行者”，名字改过、文件夹没改。</p>
+        <span class="go">进去玩 ▸</span>
+      </div>
+    </a>
+  </div>
+
+  <h2 class="sec">手上全部的东西<span>按状态排</span></h2>
+  <table>
+    <tr><th>名字</th><th>是什么</th><th>状态</th></tr>
+    <tr>
+      <td class="n">引力井</td>
+      <td>2D 物理解谜，单文件，能造关和分享关卡</td>
+      <td><span class="tag t-wip">没上线 · 这里能玩</span></td>
+    </tr>
+    <tr>
+      <td class="n">星野行者 STARWALKER</td>
+      <td>3D 第一人称魔法开放世界（文件夹仍叫「逆潮行者」）</td>
+      <td><span class="tag t-wip">没上线 · 这里能玩</span></td>
+    </tr>
+    <tr>
+      <td class="n">Knightfall · 定罪之厅</td>
+      <td>2D 动作，六个骑士、八关、Boss 七技</td>
+      <td><span class="tag t-live">已上线</span></td>
+    </tr>
+    <tr>
+      <td class="n">雾钟群岛 Mistbell</td>
+      <td>3D 第一人称探索，敲钟解谜</td>
+      <td><span class="tag t-live">已上线</span></td>
+    </tr>
+    <tr>
+      <td class="n">裂隙线 · 一线天</td>
+      <td>2.5D 攀岩，30 条线路</td>
+      <td><span class="tag t-live">已上线</span></td>
+    </tr>
+    <tr>
+      <td class="n">Coco 本地 AI</td>
+      <td>本地跑的对话工具，不是游戏，不会放上来</td>
+      <td><span class="tag t-tool">工具</span></td>
+    </tr>
+  </table>
+
+  <footer>
+    想法和手感我定，代码和美术靠 ChatGPT，打磨和修 bug 靠豆包。<br>
+    <span style="font-family:'Kaiti SC','KaiTi',serif;color:#8a7c63">XIAOSHAN ZHONG · XZ GAMES</span>
+  </footer>
+</div>
+</body>
+</html>
