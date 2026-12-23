@@ -670,7 +670,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#2b3340';
     ctx.font = '700 22px "Microsoft YaHei", system-ui';
-    ctx.fillText(win ? '塔塌了 · 你走了出去' : '止步于第 ' + s.floor + ' 层', x + 34, y + 58);
+    ctx.fillText(win ? (T.vow >= 3 ? '钟声响了 · 你走了出去' : '塔塌了 · 你走了出去') : '止步于第 ' + s.floor + ' 层', x + 34, y + 58);
     ctx.fillStyle = '#b3372c'; ctx.font = '700 12px "Microsoft YaHei", system-ui';
     ctx.fillText('定罪之厅 · 霜冠残响　DLC 测试版 v' + D.version, x + 34, y + 82);
 
@@ -713,7 +713,7 @@
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#5b6472'; ctx.font = '12px "Microsoft YaHei", system-ui';
-    ctx.fillText('Enter 重来一遍　·　S 保存战报（PNG）　·　C 换角色', x + w / 2, y + h - 18);
+    ctx.fillText('Enter 重来一遍　·　S 保存战报（PNG）　·　N 生成塔志　·　C 换角色', x + w / 2, y + h - 18);
     ctx.textAlign = 'left';
   }
 
@@ -1263,6 +1263,29 @@
       ctx.fillStyle = fg; ctx.fillRect(0, baseY - 70, VW, 110);
     }
 
+    // ④¾ 被夺走的每一样，都在城墙上点亮一扇窗（画在近景柱廊之后，才不会被挡掉）
+    if (T.on) {
+      const lit = Math.min(4, T.deprive.length);
+      const spots = [[132, 258], [356, 300], [596, 244], [812, 286]];
+      for (let i = 0; i < lit; i++) {
+        const sxw = spots[i][0] + rb * .6, syw = 436 - spots[i][1] + (cam.y * .06);
+        if (sxw < 6 || sxw > VW - 6) continue;
+        const pu = .74 + .26 * Math.sin(performance.now() / 820 + i * 1.7);
+        ctx.globalCompositeOperation = 'lighter';
+        const wg = ctx.createRadialGradient(sxw, syw, 1, sxw, syw, 34);
+        wg.addColorStop(0, 'rgba(255,208,142,' + (.30 * pu).toFixed(3) + ')');
+        wg.addColorStop(.45, 'rgba(255,186,116,' + (.11 * pu).toFixed(3) + ')');
+        wg.addColorStop(1, 'rgba(255,170,100,0)');
+        ctx.fillStyle = wg; ctx.fillRect(sxw - 34, syw - 34, 68, 68);
+        ctx.fillStyle = 'rgba(255,222,168,' + (.9 * pu).toFixed(3) + ')';
+        ctx.fillRect(sxw - 4, syw - 6, 8, 12);
+        ctx.fillStyle = 'rgba(120,66,26,.85)';
+        ctx.fillRect(sxw - 1, syw - 6, 2, 12);
+        ctx.fillRect(sxw - 4, syw + 1, 8, 2);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+
     // ⑥ 月：晕三环 + 月盘 + 月海 + 环形山 + 明暗交界 + 云带穿过
     const mx = VW * .74 - cam.x * .04, my = 118 - cam.y * .06, R = 47;
     ctx.globalCompositeOperation = 'lighter';
@@ -1399,11 +1422,492 @@
     }
   };
 
+  // ═══════════════════ 十五、二期：钟 / 石阶 / 结局 / 环境音 / 关键帧 / 刻字 / 塔志 ═══════════════════
+
+  // ── ① 听钟：每层一口钟，敲了换一波更狠的，但回一格血 ──
+  function bellReset(f) {
+    const lv = LEVELS[clamp(f - 1, 0, LEVELS.length - 1)];
+    const p = lv.plats[0];
+    T.bell = { x: Math.min(ARENA.w - 120, 720), y: p.y, rung: false, t: 0, swing: 0 };
+  }
+  function ringBell() {
+    const b = T.bell;
+    if (!b || b.rung) return;
+    b.rung = true; b.swing = 1;
+    bell(T.floor);
+    player.hp = Math.min(player.maxhp, player.hp + 22);
+    floatText(player.x, player.y - 120, TR('回了一格血', 'ONE CHUNK BACK'), '#a8e6c0', 15);
+    vowAdd(6);
+    // 换一波更狠的：按当前波次里已有的怪，多塞两只
+    const w = L().waves[run.wave] || L().waves[0];
+    if (w && (run.phase === 'wave' || run.phase === 'intro')) {
+      for (let i = 0; i < 2; i++) {
+        const kind = w[i % w.length].k;
+        const s = spawnPoint(kind, []);
+        spawnAt(kind, s.x, s.y, s.p, (typeof waveTune === 'function' ? waveTune() : 1) * 1.1);
+      }
+      toast(TR('钟一响，它们听见了', 'THEY HEARD IT'), '#ffd9a8');
+      banner(TR('听钟', 'BELL'), TR('多来两只 · 但你回了血', 'two more came'), '#ffd9a8');
+    }
+    shake = Math.max(shake, 5);
+  }
+  function drawBell() {
+    const b = T.bell;
+    if (!b) return;
+    const x = b.x - camera.x, y = b.y - camera.y;
+    const near = Math.abs(player.x - b.x) < 76 && Math.abs(player.y - b.y) < 110;
+    ctx.save();
+    // 柱子
+    ctx.fillStyle = '#2b2117'; ctx.fillRect(x - 26, y - 96, 7, 96);
+    ctx.fillStyle = '#3a2c1e'; ctx.fillRect(x - 30, y - 100, 60, 7);
+    ctx.fillStyle = 'rgba(120,96,66,.6)'; ctx.fillRect(x - 30, y - 100, 60, 2);
+    // 链
+    ctx.strokeStyle = '#6d6a5c'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y - 84 + i * 7, 2.4, 3.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 钟身（梯形 + 下摆外翻），敲过之后带一点残余摆动
+    const sw = Math.sin(performance.now() / 130) * b.swing * 5;
+    ctx.save();
+    ctx.translate(x + 2, y - 60);
+    ctx.rotate(sw * .012);
+    const warm = b.rung ? '#a8883f' : '#6b5a3a';
+    ctx.fillStyle = warm;
+    ctx.beginPath();
+    ctx.moveTo(-9, 6); ctx.lineTo(9, 6);
+    ctx.lineTo(13, 24); ctx.lineTo(-13, 24);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,236,190,.35)';
+    ctx.fillRect(-9, 8, 3, 14);
+    ctx.fillStyle = '#4a3d26';
+    ctx.fillRect(-13, 24, 26, 3);
+    ctx.fillStyle = '#8d7b4e';
+    ctx.beginPath(); ctx.arc(0, 27, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (b.rung) {
+      ctx.globalCompositeOperation = 'lighter';
+      const gg = ctx.createRadialGradient(x + 2, y - 48, 2, x + 2, y - 48, 46);
+      gg.addColorStop(0, 'rgba(255,214,140,.22)');
+      gg.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.fillStyle = gg; ctx.fillRect(x - 46, y - 96, 92, 96);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (near && !b.rung) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,232,170,' + (.7 + .3 * Math.sin(performance.now() / 220)).toFixed(2) + ')';
+      ctx.font = '700 11px "Microsoft YaHei", system-ui';
+      ctx.fillText(TR('E · 敲钟', 'E · RING'), x, y - 108);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+
+  // ── ② 中世纪石塔：换层时那一段盘旋石阶 ──
+  function drawStairIntro() {
+    if (run.phase !== 'intro') return;
+    const T0 = T.floorT;
+    const a = clamp(Math.min(T0 / .28, (1.45 - T0) / .40), 0, 1);
+    if (a <= .01) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+    // 石壁
+    ctx.fillStyle = '#0a0c12'; ctx.fillRect(0, 0, VW, VH);
+    for (let r = 0; r < 14; r++) {
+      const yy = (r * 42 + (T0 * 26) % 42);
+      ctx.fillStyle = r % 2 ? '#0e1119' : '#0b0e15';
+      ctx.fillRect(0, yy, VW, 40);
+      ctx.fillStyle = 'rgba(40,46,60,.5)';
+      ctx.fillRect(0, yy + 40, VW, 2);
+      for (let c = 0; c < 7; c++) {
+        const xx = ((c * 150 + r * 47) % (VW + 150)) - 60;
+        ctx.fillStyle = 'rgba(30,35,48,.65)';
+        ctx.fillRect(xx, yy, 2, 40);
+      }
+    }
+    // 一条石阶往上收，尽头是一道亮着暖光的拱门（正面全景，居中对称）
+    const cxs = VW / 2;
+    // 拱门：石头一圈圈垒起来的券石，门里是上一层的光
+    const spY = 177, rr = 86, cyA = spY;
+    const doorPath = (rad) => {
+      ctx.beginPath();
+      ctx.arc(cxs, cyA, rad, Math.PI, Math.PI * 2);
+      ctx.lineTo(cxs + rad, spY);
+      ctx.lineTo(cxs - rad, spY);
+      ctx.closePath();
+    };
+    // 门洞里的光
+    ctx.save();
+    doorPath(rr);
+    const og = ctx.createRadialGradient(cxs, spY - rr * .45, 6, cxs, spY - rr * .45, rr * 1.35);
+    og.addColorStop(0, 'rgba(255,234,190,.95)');
+    og.addColorStop(.42, 'rgba(255,198,132,.52)');
+    og.addColorStop(1, 'rgba(176,116,58,.12)');
+    ctx.fillStyle = og; ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(96,62,30,.26)';                 // 门里往上的台阶影
+    for (let k = 0; k < 5; k++) ctx.fillRect(cxs - rr, spY - 6 - k * 15, rr * 2, 6);
+    ctx.restore();
+    // 券石一圈
+    for (let q = 0; q <= 10; q++) {
+      const a0 = Math.PI + (q / 11) * Math.PI, a1 = Math.PI + ((q + 1) / 11) * Math.PI;
+      ctx.beginPath();
+      ctx.arc(cxs, cyA, rr + 17, a0, a1);
+      ctx.arc(cxs, cyA, rr, a1, a0, true);
+      ctx.closePath();
+      ctx.fillStyle = q % 2 ? '#232b3b' : '#2b3446';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6,9,15,.8)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // 两侧门柱 + 门槛
+    for (const sd of [-1, 1]) {
+      const px = sd < 0 ? cxs - rr - 17 : cxs + rr;
+      ctx.fillStyle = '#232b3b'; ctx.fillRect(px, cyA - 2, 17, spY - cyA + 8);
+      ctx.fillStyle = 'rgba(150,168,198,.16)'; ctx.fillRect(sd < 0 ? px : px + 15, cyA - 2, 2, spY - cyA + 8);
+    }
+    ctx.fillStyle = '#39435a'; ctx.fillRect(cxs - rr - 19, spY, rr * 2 + 38, 5);
+
+    // 石阶：从远（窄）到近（宽），一级一级带踏面、踢面、前缘
+    for (let i = 8; i >= 0; i--) {
+      const w = 668 - i * 48, y = VH - 28 - i * 41;
+      const x = cxs - w / 2;
+      ctx.fillStyle = i % 2 ? '#0f141f' : '#121826';        // 踢面
+      ctx.fillRect(x, y, w, 42);
+      ctx.fillStyle = '#1c2434';                            // 踏面
+      ctx.fillRect(x, y - 7, w, 7);
+      ctx.fillStyle = 'rgba(150,168,198,' + (.22 - i * .015).toFixed(2) + ')';  // 前缘
+      ctx.fillRect(x, y - 7, w, 1.6);
+      ctx.fillStyle = 'rgba(0,0,0,.42)';                    // 踏面与踢面的交界
+      ctx.fillRect(x, y - .5, w, 1.6);
+      ctx.fillStyle = 'rgba(0,0,0,.30)';                     // 两侧向内收的暗边
+      ctx.fillRect(x, y, 10, 42); ctx.fillRect(x + w - 10, y, 10, 42);
+      // 石头错缝
+      ctx.fillStyle = 'rgba(8,11,18,.55)';
+      for (let k = 1; k < 6; k++) ctx.fillRect(x + (w / 6) * k + (i % 2 ? 15 : -15), y + 2, 1.6, 38);
+    }
+
+    // 拱门的光落在台阶上
+    ctx.globalCompositeOperation = 'lighter';
+    const fall = ctx.createRadialGradient(cxs, spY, 8, cxs, spY, 210);
+    fall.addColorStop(0, 'rgba(255,196,128,.20)');
+    fall.addColorStop(.55, 'rgba(255,170,100,.07)');
+    fall.addColorStop(1, 'rgba(255,160,90,0)');
+    ctx.fillStyle = fall; ctx.fillRect(cxs - 220, spY - 60, 440, 260);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // 两支火把 + 铁栅
+    for (const tx of [VW * .18, VW * .82]) {
+      ctx.fillStyle = '#3b2c1c'; ctx.fillRect(tx - 3, VH * .46, 6, 54);
+      ctx.fillStyle = '#4a3a26'; ctx.fillRect(tx - 9, VH * .46 - 4, 18, 6);
+      const fl = .78 + .22 * Math.sin(performance.now() / 90 + tx);
+      ctx.globalCompositeOperation = 'lighter';
+      const fg = ctx.createRadialGradient(tx, VH * .46 - 6, 2, tx, VH * .46 - 6, 74 * fl);
+      fg.addColorStop(0, 'rgba(255,186,96,.5)');
+      fg.addColorStop(.5, 'rgba(255,140,60,.16)');
+      fg.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = fg; ctx.fillRect(tx - 80, VH * .46 - 86, 160, 160);
+      ctx.fillStyle = 'rgba(255,226,160,' + (.85 * fl).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(tx - 4, VH * .46);
+      ctx.quadraticCurveTo(tx, VH * .46 - 20 * fl - 6, tx + 4, VH * .46);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // 铁链从顶上垂下来（升降笼的链）
+    ctx.strokeStyle = 'rgba(120,118,104,.55)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 26; i++) {
+      ctx.beginPath();
+      ctx.ellipse(VW * .30 + Math.sin(i * .7) * 2, 20 + i * 13 - (T0 * 40) % 13, 3.4, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 层数
+    ctx.textAlign = 'center';
+    const sg = ctx.createLinearGradient(0, VH * .46, 0, VH * .62);
+    sg.addColorStop(0, 'rgba(6,8,13,0)');
+    sg.addColorStop(.35, 'rgba(6,8,13,.82)');
+    sg.addColorStop(.75, 'rgba(6,8,13,.82)');
+    sg.addColorStop(1, 'rgba(6,8,13,0)');
+    ctx.fillStyle = sg; ctx.fillRect(0, VH * .46, VW, VH * .16);
+    ctx.fillStyle = 'rgba(6,8,13,.35)'; ctx.fillRect(0, VH * .50 - 34, VW, 78);
+    ctx.fillStyle = '#e6dcc6'; ctx.font = '700 30px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('第 ' + T.floor + ' 层', 'FLOOR ' + T.floor), VW / 2, VH * .5 + 8);
+    ctx.fillStyle = 'rgba(190,178,158,.8)'; ctx.font = '12px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('石阶还在往上 · 铁链一节节绷紧', 'the stair keeps going'), VW / 2, VH * .5 + 26);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  // ── ③ 环境音：风 / 铁链 / 越往上越空 ──
+  function ambStart() {
+    if (T.muted || T.amb) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ac) ac = new AC();
+      if (ac.state === 'suspended') ac.resume();
+      const len = Math.floor(ac.sampleRate * 2);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = (last + (Math.random() * 2 - 1) * .08) * .996; d[i] = last; }
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+      const g = ac.createGain(); g.gain.value = 0;
+      src.connect(lp); lp.connect(g); g.connect(ac.destination);
+      src.start();
+      g.gain.linearRampToValueAtTime(.05, ac.currentTime + 2);
+      T.amb = { src, lp, g, next: 3 };
+    } catch (e) { T.amb = null; }
+  }
+  function ambStop() {
+    if (!T.amb) return;
+    try { T.amb.g.gain.value = 0; T.amb.src.stop(); } catch (e) { }
+    T.amb = null;
+  }
+  function chainClink() {
+    try {
+      if (!ac) return;
+      const t0 = ac.currentTime;
+      for (const fr of [1180, 1720, 2410]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'triangle'; o.frequency.value = fr * (0.94 + Math.random() * .12);
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(.012, t0 + .006);
+        g.gain.exponentialRampToValueAtTime(.0004, t0 + .45);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0); o.stop(t0 + .5);
+      }
+    } catch (e) { }
+  }
+  function ambTick(dt) {
+    if (T.muted) { ambStop(); return; }
+    if (!T.amb) { ambStart(); if (!T.amb) return; }
+    const dep = clamp((T.floor - 1) / Math.max(1, FLOORS - 1), 0, 1);
+    T.amb.g.gain.value = .040 + dep * .028;
+    T.amb.lp.frequency.value = 320 + dep * 300;
+    T.amb.next -= dt;
+    if (T.amb.next <= 0) { chainClink(); T.amb.next = 4 + Math.random() * 7; }
+  }
+
+  // ── ④ 死亡关键帧：把死那一瞬留下来 ──
+  function snapShot() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = ctx.canvas.width; c.height = ctx.canvas.height;
+      c.getContext('2d').drawImage(ctx.canvas, 0, 0);
+      T.snap = c;
+      T.snapAt = { fx: clamp((player.x - camera.x) / VW, .06, .94), fy: clamp((player.y - camera.y - 40) / VH, .1, .9) };
+    } catch (e) { T.snap = null; }
+  }
+  function drawSnap(x, y, w, h) {
+    if (!T.snap || !T.snapAt) return;
+    const c = T.snap;
+    const sh = c.height * .34, sw = sh * (w / h);
+    let sx = c.width * T.snapAt.fx - sw / 2, sy = c.height * T.snapAt.fy - sh / 2;
+    if (sx < 0) sx = 0; if (sy < 0) sy = 0;
+    if (sx + sw > c.width) sx = c.width - sw;
+    if (sy + sh > c.height) sy = c.height - sh;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.drawImage(c, sx, sy, sw, sh, x, y, w, h);
+    ctx.fillStyle = 'rgba(120,74,36,.20)'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(244,238,222,.14)'; ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(43,51,64,.45)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+  }
+
+  // ── ⑤ 门上的刻字：最深第几层、誓约几级 ──
+  function drawDoorMark() {
+    const b = loadBest();
+    if (!(b.floor > 0)) return;
+    const cx = DOOR.x + DOOR.w / 2;
+    const y = DOOR.y + 6 + (DOOR.h - 11) - 16;
+    const txt = TR('最深 ' + b.floor + ' 层 · 誓约 ' + ['—', 'I', 'II', 'III'][b.vow || 0],
+      'BEST ' + b.floor + ' · VOW ' + ['—', 'I', 'II', 'III'][b.vow || 0]);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = '700 9px "Microsoft YaHei", system-ui';
+    ctx.fillStyle = 'rgba(0,0,0,.85)'; ctx.fillText(txt, cx, y + 1);
+    ctx.fillStyle = 'rgba(214,198,164,.72)'; ctx.fillText(txt, cx, y);
+    ctx.restore();
+  }
+
+  // ── ⑥ 塔志：让玩家写自己的名字 ──
+  function shareCard() {
+    const s = stats();
+    let name = '';
+    try { name = (window.prompt(TR('留下你的名字，会印在塔志上（最多 12 字）', 'Your name for the record')) || '').trim().slice(0, 12); } catch (e) { name = ''; }
+    if (!name) name = TR('无名', 'ANONYMOUS');
+    const W = 1000, H = 1320;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4eede'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(120,130,140,.16)'; g.lineWidth = 1;
+    for (let x = 0; x < W; x += 56) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
+    for (let y = 0; y < H; y += 56) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+    g.strokeStyle = 'rgba(43,51,64,.35)'; g.strokeRect(34.5, 34.5, W - 69, H - 69);
+
+    g.fillStyle = '#2b3340'; g.textAlign = 'left';
+    g.font = '700 52px "Microsoft YaHei", system-ui';
+    g.fillText('塔　志', 76, 138);
+    g.fillStyle = '#b3372c'; g.font = '700 18px "Microsoft YaHei", system-ui';
+    g.fillText('KNIGHTFALL · ECHO TOWER · RECORD', 76, 172);
+
+    // 名字
+    g.fillStyle = '#5b6472'; g.font = '18px "Microsoft YaHei", system-ui';
+    g.fillText('爬塔的人', 76, 246);
+    g.fillStyle = '#2b3340'; g.font = '700 46px "Microsoft YaHei", system-ui';
+    g.fillText(name, 76, 300);
+    g.strokeStyle = 'rgba(43,51,64,.28)';
+    g.beginPath(); g.moveTo(76, 320); g.lineTo(W - 76, 320); g.stroke();
+
+    // 数字
+    g.fillStyle = '#2b3340'; g.font = '700 170px "Microsoft YaHei", system-ui';
+    g.fillText(String(s.floor), 76, 500);
+    g.fillStyle = '#5b6472'; g.font = '700 34px "Microsoft YaHei", system-ui';
+    g.fillText('/ ' + FLOORS + ' 层', 76 + String(s.floor).length * 108, 500);
+
+    const rows = [
+      ['誓约等级', ['—', 'I', 'II', 'III'][s.vow]],
+      ['完美格挡', s.perfect + ' 次'],
+      ['击杀', String(s.kills)],
+      ['无伤通过', s.clean + ' 层'],
+      ['用时', s.time],
+    ];
+    g.font = '24px "Microsoft YaHei", system-ui';
+    rows.forEach((r, i) => {
+      const y = 590 + i * 58;
+      g.fillStyle = '#8a9099'; g.fillText(r[0], 76, y);
+      g.fillStyle = '#2b3340'; g.font = '700 24px "Microsoft YaHei", system-ui';
+      g.fillText(r[1], 300, y);
+      g.font = '24px "Microsoft YaHei", system-ui';
+      g.strokeStyle = 'rgba(120,130,140,.18)';
+      g.beginPath(); g.moveTo(76, y + 20); g.lineTo(W - 76, y + 20); g.stroke();
+    });
+
+    g.fillStyle = '#b3372c'; g.font = '700 20px "Microsoft YaHei", system-ui';
+    g.fillText('被夺走的', 76, 930);
+    g.fillStyle = '#5b6472'; g.font = '20px "Microsoft YaHei", system-ui';
+    (s.depr.length ? s.depr : ['一层都没被夺走']).forEach((d, i) => g.fillText('· ' + d, 76, 966 + i * 32));
+
+    // 红章
+    g.save(); g.translate(W - 168, H - 210); g.rotate(-.12);
+    g.strokeStyle = 'rgba(166,54,42,.85)'; g.lineWidth = 4; g.strokeRect(-64, -42, 128, 84);
+    g.fillStyle = 'rgba(166,54,42,.9)'; g.textAlign = 'center';
+    g.font = '700 34px "Microsoft YaHei", system-ui'; g.fillText('XZ', 0, 6);
+    g.font = '15px "Microsoft YaHei", system-ui'; g.fillText('GAMES', 0, 30);
+    g.restore();
+
+    g.textAlign = 'right'; g.fillStyle = 'rgba(120,110,98,.85)'; g.font = '20px "Microsoft YaHei", system-ui';
+    g.fillText(s.floor >= FLOORS ? '塔顶的风很静' : '塔还在那儿', W - 76, 972);
+    g.font = '17px "Microsoft YaHei", system-ui';
+    g.fillText(s.floor >= FLOORS ? '你把该拿的都拿回来了' : ('上面还有 ' + (FLOORS - s.floor) + ' 层'), W - 76, 1000);
+    g.fillStyle = 'rgba(90,100,110,.8)'; g.font = '16px "Microsoft YaHei", system-ui'; g.textAlign = 'left';
+    g.fillText('xz-games.github.io', 76, H - 70);
+    g.textAlign = 'right';
+    g.fillText(new Date().toLocaleDateString(), W - 76, H - 70);
+
+    c.toBlob(blob => {
+      const a2 = document.createElement('a');
+      a2.href = URL.createObjectURL(blob);
+      a2.download = '塔志-' + name + '.png';
+      document.body.appendChild(a2); a2.click(); a2.remove();
+      setTimeout(() => URL.revokeObjectURL(a2.href), 4000);
+    }, 'image/png');
+    toast(TR('塔志已生成', 'RECORD SAVED'), '#a8e6c0');
+  }
+
+  // 自己判边沿：主循环末尾会清 pressed，包在外面的 tick2 读不到 tapped()
+  function keyEdge(code) {
+    if (!T._edge) T._edge = {};
+    const on = keys.has(code);
+    const was = !!T._edge[code];
+    T._edge[code] = on;
+    return on && !was;
+  }
+  // ── ⑦ 每帧 ──
+  function tick2(dt) {
+    // 换层：重置钟，记一下最好成绩
+    if (T.bellFloor !== T.floor) { T.bellFloor = T.floor; bellReset(T.floor); T.snap = null; }
+    // 钟
+    if (T.bell && !T.bell.rung && Math.abs(player.x - T.bell.x) < 76 && Math.abs(player.y - T.bell.y) < 110 && keyEdge('KeyE')) ringBell();
+    // 环境音
+    if (run.phase === 'wave' || run.phase === 'intro') ambTick(dt); else ambStop();
+    // 死亡：留一张关键帧 + 记成绩
+    if (run.phase === 'dead') {
+      if (!T.snap) snapShot();
+      if (!T._bestDead) { T._bestDead = true; noteBest2(); }
+      if (keyEdge('KeyN')) shareCard();
+    } else T._bestDead = false;
+    if (run.phase === 'win') {
+      if (!T._bestWin) { T._bestWin = true; noteBest2(); }
+      if (keyEdge('KeyN')) shareCard();
+    } else T._bestWin = false;
+  }
+  function noteBest2() {
+    const b = loadBest();
+    const floor = Math.max(b.floor || 0, T.floor);
+    const vow = Math.max(b.vow || 0, T.vow);
+    if (floor !== (b.floor || 0) || vow !== (b.vow || 0)) saveBest({ floor, vow, at: Date.now() });
+  }
+
+  // ── ⑧ 画 ──
+  function drawPhaseTwo() {
+    drawStairIntro();
+    if (run.phase !== 'dead' && run.phase !== 'win' && !(run.phase === 'intro' && T.floorT < 1.45)) drawBell();
+    if (run.phase === 'dead' && T.reportT > 1.0) drawReportExtra(false);
+    if (run.phase === 'win') drawReportExtra(true);
+  }
+  function drawReportExtra(win) {
+    const w = 560, h = 330, x = (VW - w) / 2, y = (VH - h) / 2 - 10;
+    if (!win) {
+      drawSnap(x + w - 42 - 176, y + 218, 176, 60);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#8a9099'; ctx.font = '10px "Microsoft YaHei", system-ui';
+      ctx.fillText(TR('你倒下的那一瞬 · 第 ' + T.floor + ' 层', 'the moment you fell'), x + w - 42 - 176, y + 212);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = T.vow >= 3 ? '#a6362a' : '#5b6472';
+      ctx.font = '700 13px "Microsoft YaHei", system-ui';
+      ctx.fillText(T.vow >= 3
+        ? TR('钟声长鸣 · 城墙上每一扇窗都亮了', 'THE BELLS RANG · EVERY WINDOW LIT')
+        : TR('塔塌了 · 只有你一个人的脚步声', 'ONLY YOUR FOOTSTEPS'), x + w / 2, y + 262);
+      ctx.restore();
+    }
+    // 塔志提示
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(160,150,136,.85)'; ctx.font = '11px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('N · 生成塔志（写上你的名字）', 'N · RECORD CARD (write your name)'), x + w / 2, y + h + 20);
+    ctx.restore();
+  }
+
+  // 挂进帧循环
+  const baseUpdate2 = update;
+  update = function (dt) {
+    baseUpdate2(dt);
+    if (T.on) tick2(dt);
+  };
+  const baseRender2 = render;
+  render = function () {
+    baseRender2();
+    if (T.on) drawPhaseTwo();
+    else if (selecting) drawDoorMark();
+  };
+
   // ═══════════════════ 十四、调试钩子 ═══════════════════
   D.start = startTower;
   D.floor = jumpFloor;
   D.report = saveReport;
   D.knight = () => ({ name: CH().name, hp: player.hp, maxhp: player.maxhp });
   D.echo = EK;
+  D.share = shareCard;
   window.__dlc = D;
 })();
