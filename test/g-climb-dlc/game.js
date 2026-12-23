@@ -1061,7 +1061,7 @@
   /* =================================================================
      DLC 扩展：起跳 / 单手 / 站立 / 坡度   （原版玩法一行没动，全是新增）
      ================================================================= */
-  var DLC = { jumpCost: 50, armFactor: 4 };
+  var DLC = { jumpCost: 5, armFactor: 2.2 };
 
   /* 当前高度所在的坡度系数：竖直 1、仰角 2、天花板 5、缓坡 0.5 */
   function tiltBandsOf(w) {
@@ -1144,7 +1144,8 @@
     G.oneHand = false;
     for (var k = 0; k < G.limbs.length; k++) { G.limbs[k].hold = null; G.limbs[k].drag = false; }
     G.dragging = -1;
-    G.dyno = { t: 0, dur: 0.72, x0: G.body.x, y0: G.body.y, tx: target.x, ty: target.y, target: target };
+    G.dyno = { t: 0, dur: 0.78, x0: G.body.x, y0: G.body.y, tx: target.x, ty: target.y, target: target };
+    G.dynoTarget = target; G.dynoGraceUntil = 0;
     beep(320, 0.09, 'square', 0.045);
     ui.hint('飞起来了 — 现在点一下上面的点，单手合上');
   }
@@ -1156,28 +1157,33 @@
     var rise = Math.min(1, p * 1.12);
     G.body.x = lerp(d.x0, d.tx, p);
     G.body.y = d.y0 + (d.ty - d.y0) * rise + Math.sin(p * Math.PI) * 0.12;
-    if (p >= 1) { G.dyno = null; G.falling = true; G.fallV = 0.2; G.oneHand = false; }
+    if (p >= 1) { G.dynoGraceUntil = performance.now() + 650; G.dyno = null; G.falling = true; G.fallV = 0.2; G.oneHand = false; }
   }
 
   /* 空中出手：必须点在飞过头顶那个点附近，合上才算接住 */
   function tryDynoCatch(p) {
     var d = G.dyno;
-    if (!d) return;
+    var fallback = d ? d.target
+      : (G.dynoTarget && performance.now() < (G.dynoGraceUntil || 0) ? G.dynoTarget : null);
+    if (!d && !fallback) return;
     var wp = unproj(p.x - G.cam.shakeX, p.y - G.cam.shakeY, 0);
     var best = null, bd = 1e9;
     for (var i = 0; i < G.world.holds.length; i++) {
       var h = G.world.holds[i];
       if (!G.world.surface.accepts(h) || !canGrip(h)) continue;
       var dx = h.x - wp.x, dy = h.y - wp.y;
-      if (Math.abs(dx) > 0.62 || Math.abs(dy) > 0.62) continue;
+      if (Math.abs(dx) > 0.98 || Math.abs(dy) > 0.98) continue;
       var dd = Math.hypot(dx, dy);
       if (dd < bd) { bd = dd; best = h; }
     }
-    if (!best) { ui.toast('抓空了', 'bad'); return; }
+    /* 点到哪儿都算出手：够不到别的点就抓起跳时锁定的那个点 */
+    if (!best) best = fallback;
+    if (!best) return;
     var above = best.y - G.body.y, side = Math.abs(best.x - G.body.x);
-    if (above < 0.1 || above > 1.2 || side > 1.0) { ui.toast('够不着那个点', 'bad'); return; }
+    if (above < -0.15 || above > 1.3 || side > 1.15) best = fallback;
+    if (!best) return;
     var li = best.x < G.body.x ? 0 : 1;
-    G.dyno = null; G.falling = false; G.fallV = 0;
+    G.dyno = null; G.dynoGraceUntil = 0; G.falling = false; G.fallV = 0;
     G.limbs[0].hold = null; G.limbs[1].hold = null;
     G.limbs[2].hold = null; G.limbs[3].hold = null;
     G.limbs[li].hold = best;
@@ -1393,6 +1399,8 @@
     if (G.state !== 'play' || G.frozen || ptr.id!==null) return;
     /* DLC：飞在半空时，点屏幕 = 出手去抓 */
     if (G.dyno) { tryDynoCatch(canvasPos(e)); e.preventDefault(); return; }
+    /* DLC：刚飞过头还没落地，补抓窗口内再点一下也认 */
+    if (G.falling && G.dynoTarget && performance.now() < (G.dynoGraceUntil || 0)) { tryDynoCatch(canvasPos(e)); e.preventDefault(); return; }
     ptr.touch=e.pointerType==='touch';
     if (!AC && P.sfx) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { } }
     var p = canvasPos(e);
@@ -2218,6 +2226,7 @@
   // Solve in centimetres, including distance from the rock. The projected
   // elbow can come forward without changing either bone length or the grip.
   function limbRig(L){
+    if(G.dyno)return dynoRig(L);
     const joint=socket(L),end=limbEndPos(L),bp=proj(G.body.x,G.body.y,0);
     const side=L.side,hand=L.kind==='hand';
     const x=(joint.x-G.body.x)*100,y=(G.body.y-joint.y)*100,z=hand?19:25;
@@ -2240,6 +2249,38 @@
     }
     return {hand,side,held:!!L.hold,bone,a:[x,y,z],
       b:[(x+ex)*.5+bend*ax,(y+ey)*.5+bend*ay,z*.5+bend*az],c:[ex,ey,0]};
+  }
+
+  /* DLC：空中那一瞬间的姿态 —— 前手向上够、后手往下拉，一条腿蹬直、一条腿收起来 */
+  function dynoRig(L){
+    const joint=socket(L);
+    const side=L.side,hand=L.kind==='hand';
+    const x=(joint.x-G.body.x)*100,y=(G.body.y-joint.y)*100,z=hand?19:25;
+    const t=(G.dyno&&G.dyno.target)||{x:G.body.x,y:G.body.y+1};
+    const leadSign=(t.x-G.body.x)<0?-1:1;
+    const lead=(side<0)===(leadSign<0);
+    let dx,dy,dz;
+    if(hand){
+      if(lead){dx=leadSign*.3;dy=-.93;dz=.18;}       /* 前手朝上、略微向目标侧够 */
+      else{dx=-leadSign*.3;dy=.74;dz=.5;}            /* 后手往下拉、往外让开 */
+    }else{
+      if(lead){dx=leadSign*.12;dy=.96;dz=.18;}       /* 前腿往下蹬直 */
+      else{dx=-leadSign*.08;dy=.42;dz=.88;}          /* 后腿收起来，不横穿身体 */
+    }
+    const l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
+    let reach=Math.min(L.reach*100*.9,hand?64:86);
+    if(!hand&&!lead)reach*=.58;          /* 收起来的那条腿贴近身体 */
+    else if(hand&&!lead)reach*=.82;      /* 后手不用甩太远 */
+    const ex=x+dx*reach,ey=y+dy*reach,ez=Math.max(-3,z+dz*reach*.45);
+    const ddx=ex-x,ddy=ey-y,ddz=ez-z,dd=Math.hypot(ddx,ddy,ddz)||1;
+    const bone=Math.hypot(L.reach*100,z)*.5;
+    const bend=Math.sqrt(Math.max(0,bone*bone-dd*dd*.25));
+    let ax=side*(hand?.95:.9),ay=hand?.3:.1,az=hand?1:1.15;
+    const dot=(ddx*ax+ddy*ay+ddz*az)/(dd*dd);
+    ax-=ddx*dot;ay-=ddy*dot;az-=ddz*dot;
+    const al=Math.hypot(ax,ay,az)||1;
+    return {hand,side,held:false,lead,bone,a:[x,y,z],
+      b:[(x+ex)*.5+bend*ax/al,(y+ey)*.5+bend*ay/al,z*.5+bend*az/al],c:[ex,ey,ez]};
   }
 
   /* ---------------- 浮尘：近处大、远处小，相机一动就产生视差 ---------------- */
@@ -2519,6 +2560,38 @@
     ctx.restore();
   }
 
+  /* DLC：飞起来之后在目标点上方标「可以抓住」，点一下就抓上去 */
+  function drawDynoHint(){
+    if(!G.dyno||!G.dyno.target)return;
+    var t=G.dyno.target,s=projS(t.x,t.y,0);
+    var ph=(performance.now()%1100)/1100;
+    var pul=.5+.5*Math.sin(ph*Math.PI*2);
+    var R=(15+7*pul)*(Math.min(1.3,Math.max(.8,G.zoomSp||1)));
+    ctx.save();
+    ctx.lineWidth=2;
+    ctx.strokeStyle='rgba(120,232,178,'+(0.34+0.4*pul).toFixed(3)+')';
+    ctx.beginPath();ctx.arc(s.x,s.y,R,0,6.2832);ctx.stroke();
+    ctx.strokeStyle='rgba(120,232,178,'+(0.2+0.3*pul).toFixed(3)+')';
+    ctx.beginPath();ctx.arc(s.x,s.y,R+9,0,6.2832);ctx.stroke();
+    ctx.lineWidth=2.4;
+    ctx.strokeStyle='rgba(120,232,178,.9)';
+    ctx.beginPath();
+    ctx.moveTo(s.x-R*.28,s.y);ctx.lineTo(s.x+R*.28,s.y);
+    ctx.moveTo(s.x,s.y-R*.28);ctx.lineTo(s.x,s.y+R*.28);
+    ctx.stroke();
+    ctx.font='700 12px ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    var tw=ctx.measureText('可以抓住').width;
+    ctx.fillStyle='rgba(10,18,16,.72)';
+    var bw=tw+16,bx=s.x-bw/2,by=s.y-R-30;
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(bx,by,bw,21,10);else ctx.rect(bx,by,bw,21);
+    ctx.fill();
+    ctx.fillStyle='rgba(150,240,190,'+(0.82+0.18*pul).toFixed(3)+')';
+    ctx.fillText('可以抓住',s.x,by+11);
+    ctx.restore();
+  }
+
   function drawOverlay() {
     /* 暗角 */
     var g = ctx.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.32, W / 2, H * 0.5, Math.max(W, H) * 0.78);
@@ -2561,7 +2634,7 @@
       ambientLight(G.world);
     }
     drawFx();
-    if (G.state === 'play') drawTiltBands();
+    if (G.state === 'play') { drawTiltBands(); drawDynoHint(); }
     ctx.restore();
     drawOverlay();
     /* 缓存肢体屏幕坐标用于拾取 */
@@ -2634,7 +2707,7 @@
     if (G.state !== 'play') { if (_dlcTxt) { el.classList.add('hidden'); _dlcTxt = ''; } return; }
     var parts = [];
     if (G.dyno) parts.push('<b>空中出手</b>');
-    else if (G.oneHand) parts.push('<b>单手 ×4</b>');
+    else if (G.oneHand) parts.push('<b>单手 ×' + DLC.armFactor + '</b>');
     else if (G.standing) parts.push('<i>站立 · 回体力</i>');
     if (G.tiltMul && G.tiltMul !== 1) parts.push('坡度 <b>×' + G.tiltMul + '</b>' + (G.tiltName ? ' ' + G.tiltName : ''));
     var txt = parts.join('　');
