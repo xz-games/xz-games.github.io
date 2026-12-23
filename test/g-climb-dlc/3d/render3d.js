@@ -167,7 +167,11 @@ function buildWorld3D(w, forced) {
     if (o.geometry) o.geometry.dispose();
   }
   const hook = H();
-  const bake = hook.bakeWall(2048);
+  /* 贴图分辨率按岩壁实际宽度算：宽壁才不会被拉糊；
+     同时卡住总像素——高壁上超 4096 就没法上传成一张贴图了 */
+  const wantPx = Math.round(w.width * 200);
+  const capPx = Math.floor(4096 * w.width / w.height);
+  const bake = hook.bakeWall(Math.max(1024, Math.min(3072, wantPx, capPx)));
   if (!bake) return false;
 
   wallTex = new THREE.CanvasTexture(bake.canvas);
@@ -315,33 +319,216 @@ function buildWorld3D(w, forced) {
 /* ---------- 攀爬者 ---------- */
 const climber = new THREE.Group();
 scene.add(climber);
-const MAT = {
-  jacket: new THREE.MeshStandardMaterial({ color: 0xff872e, roughness: .82 }),
-  pants: new THREE.MeshStandardMaterial({ color: 0x3e5b71, roughness: .88 }),
-  skin: new THREE.MeshStandardMaterial({ color: 0xffd9ab, roughness: .75 }),
-  helmet: new THREE.MeshStandardMaterial({ color: 0xf4f1e4, roughness: .45 }),
-  harness: new THREE.MeshStandardMaterial({ color: 0x4e9c98, roughness: .7 }),
-  chalk: new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 1 })
-};
-const torch = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
-const sph = new THREE.SphereGeometry(1, 10, 8);
-const helmGeo = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
-const torusGeo = new THREE.TorusGeometry(1, 0.22, 6, 16);
 
-/* 外套轮廓：肩宽、腰窄，挤出一个有厚度的壳 —— 比一个球更像原版那个小人 */
-function jacketGeo() {
-  const s = new THREE.Shape();
-  const P = [[-.10, -.5], [-.115, -.16], [-.152, .06], [-.188, .30], [-.163, .455],
-  [-.062, .5], [.062, .5], [.163, .455], [.188, .30], [.152, .06], [.115, -.16], [.10, -.5]];
-  s.moveTo(P[0][0], P[0][1]);
-  for (let i = 1; i < P.length; i++) s.lineTo(P[i][0], P[i][1]);
-  s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: .30, bevelEnabled: true, bevelSize: .026, bevelThickness: .026, bevelSegments: 2, curveSegments: 2 });
-  g.translate(0, 0, -.15);
+/* 贴壁的柔和接触影：一层径向渐变，压在壁面上，人就不会像贴纸浮着 */
+const aoQuad = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  rg.addColorStop(0, 'rgba(0,0,0,.52)');
+  rg.addColorStop(.55, 'rgba(0,0,0,.22)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9, 2.2),
+    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: .85 })
+  );
+  m.renderOrder = -1;
+  climber.add(m);
+  return m;
+})();
+/* 贴图：衣服、裤子、头盔、皮肤各有一张画出来的布面／漆面贴图，
+   近看是织纹、缝线、褶皱和反光条，不再是纯色塑料块 */
+function texCanvas(S, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  draw(g, S);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function grain(g, S, n, a) {
+  for (let i = 0; i < n; i++) {
+    const v = Math.random() < .5 ? 0 : 255;
+    g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',' + (a * Math.random()).toFixed(3) + ')';
+    const w = .8 + Math.random() * 1.8;
+    g.fillRect(Math.random() * S, Math.random() * S, w, w);
+  }
+}
+function weave(g, S, step, a) {
+  g.fillStyle = 'rgba(255,255,255,' + a + ')';
+  for (let y = 0; y < S; y += step) g.fillRect(0, y, S, 1);
+  g.fillStyle = 'rgba(0,0,0,' + (a * .8) + ')';
+  for (let x = 0; x < S; x += step) g.fillRect(x, 0, 1, S);
+}
+
+const TEX = {
+  jacket: texCanvas(256, (g, S) => {
+    g.fillStyle = '#ef7c28'; g.fillRect(0, 0, S, S);
+    weave(g, S, 4, .018);
+    grain(g, S, 3200, .07);
+    g.strokeStyle = 'rgba(120,48,8,.30)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
+    g.strokeStyle = 'rgba(120,48,8,.20)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, S * .24); g.lineTo(S, S * .26); g.stroke();
+    g.fillStyle = 'rgba(212,224,230,.5)'; g.fillRect(0, S * .86, S, S * .04);
+    g.fillStyle = 'rgba(70,32,10,.30)'; g.fillRect(0, S * .90, S, 2);
+    g.fillStyle = '#c9541a'; g.fillRect(S * .44, S * .42, S * .12, S * .07);
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(S * .455, S * .445, S * .09, 2);
+    for (let i = 0; i < 12; i++) {
+      g.strokeStyle = 'rgba(90,36,6,' + (0.05 + Math.random() * 0.06).toFixed(3) + ')';
+      g.lineWidth = 2 + Math.random() * 5;
+      const y0 = Math.random() * S;
+      g.beginPath(); g.moveTo(0, y0);
+      g.bezierCurveTo(S * .3, y0 + (Math.random() - .5) * 26, S * .7, y0 + (Math.random() - .5) * 26, S, y0 + (Math.random() - .5) * 14);
+      g.stroke();
+    }
+  }),
+  pants: texCanvas(256, (g, S) => {
+    g.fillStyle = '#3b5770'; g.fillRect(0, 0, S, S);
+    weave(g, S, 4, .026);
+    grain(g, S, 3200, .09);
+    g.strokeStyle = 'rgba(18,30,42,.30)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
+    for (let i = 0; i < 16; i++) {
+      g.strokeStyle = 'rgba(12,20,30,' + (0.05 + Math.random() * 0.08).toFixed(3) + ')';
+      g.lineWidth = 2 + Math.random() * 6;
+      const y0 = Math.random() * S;
+      g.beginPath(); g.moveTo(0, y0); g.lineTo(S, y0 + (Math.random() - .5) * 18); g.stroke();
+    }
+  }),
+  helmet: texCanvas(256, (g, S) => {
+    g.fillStyle = '#f2eee0'; g.fillRect(0, 0, S, S);
+    grain(g, S, 1200, .05);
+    g.fillStyle = 'rgba(28,30,34,.5)';
+    for (let k = 0; k < 6; k++) {
+      g.beginPath();
+      g.ellipse(k / 6 * S + S * .06, S * .32, S * .026, S * .07, 0, 0, 6.3);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(20,22,26,.28)';
+    g.fillRect(0, S * .47, S, S * .025);
+    g.fillStyle = 'rgba(255,255,255,.22)';
+    g.fillRect(0, S * .06, S, S * .03);
+  }),
+  skin: texCanvas(128, (g, S) => {
+    g.fillStyle = '#eec49b'; g.fillRect(0, 0, S, S);
+    grain(g, S, 900, .05);
+  })
+};
+
+function stdMat(color, rough, map) {
+  return new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: .02, map: map || null });
+}
+const MAT = {
+  jacket: stdMat(0xffffff, .88, TEX.jacket),
+  pants: stdMat(0xffffff, .92, TEX.pants),
+  skin: stdMat(0xffffff, .74, TEX.skin),
+  helmet: stdMat(0xffffff, .42, TEX.helmet),
+  harness: stdMat(0x4e9c98, .68),
+  strap: stdMat(0x2f6f6b, .72),
+  chalk: stdMat(0xe9e6dc, 1),
+  shoe: stdMat(0x3a4048, .82),
+  rubber: stdMat(0x1b1f25, .95),
+  hair: stdMat(0x8a6a52, .85)
+};
+const torch = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+const limbG = new THREE.CylinderGeometry(0.88, 1, 1, 12, 1, true);
+const sph = new THREE.SphereGeometry(1, 16, 12);
+const helmGeo = new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.72);
+const torusGeo = new THREE.TorusGeometry(1, 0.22, 8, 20);
+
+/* 躯干：一圈一圈的截面拉出来，有胸、有腰、有胯的体块
+   （不是一块挤出板；镜头在背后时看得到背、侧腰和肩的转折） */
+function trunkGeo() {
+  const rings = [
+    [-0.52, 0.106, 0.070, -0.004],
+    [-0.42, 0.130, 0.086, 0.002],
+    [-0.22, 0.136, 0.092, 0.009],
+    [0.02, 0.144, 0.096, 0.012],
+    [0.24, 0.162, 0.100, 0.008],
+    [0.40, 0.178, 0.094, 0.000],
+    [0.50, 0.138, 0.068, -0.010]
+  ];
+  const N = 20, pos = [], uv = [], idx = [];
+  for (let i = 0; i < rings.length; i++) {
+    const r = rings[i], y = r[0], hw = r[1], hd = r[2], zo = r[3];
+    for (let j = 0; j < N; j++) {
+      const t = j / N * Math.PI * 2;
+      pos.push(Math.sin(t) * hw, y, Math.cos(t) * hd + zo);
+      uv.push(j / N, i / (rings.length - 1));
+    }
+  }
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < N; j++) {
+    const a = i * N + j, b = i * N + (j + 1) % N, c = (i + 1) * N + j, d = (i + 1) * N + (j + 1) % N;
+    idx.push(a, c, b, b, c, d);
+  }
+  const cap = (y, hw, hd, zo, flip) => {
+    const base = pos.length / 3;
+    pos.push(0, y, zo); uv.push(.5, flip ? 0 : 1);
+    for (let j = 0; j < N; j++) {
+      const t = j / N * Math.PI * 2;
+      pos.push(Math.sin(t) * hw, y, Math.cos(t) * hd + zo);
+      uv.push(j / N, flip ? 0 : 1);
+    }
+    for (let j = 0; j < N; j++) {
+      const a = base, b = base + 1 + j, c = base + 1 + (j + 1) % N;
+      if (flip) idx.push(a, c, b); else idx.push(a, b, c);
+    }
+  };
+  cap(0.50, 0.112, 0.058, -0.010, false);
+  cap(-0.52, 0.086, 0.058, -0.004, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
-const jacketG = jacketGeo();
+const trunkG = trunkGeo();
+
+/* 合并几个 Box 成一只手：掌心 + 四根扣在点上的指头 + 拇指 */
+function mergeGeos(list) {
+  let vc = 0, ic = 0;
+  for (const g of list) { vc += g.attributes.position.count; ic += g.index.count; }
+  const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), uv = new Float32Array(vc * 2);
+  const idx = new Uint16Array(ic);
+  let vo = 0, io = 0;
+  for (const g of list) {
+    pos.set(g.attributes.position.array, vo * 3);
+    nor.set(g.attributes.normal.array, vo * 3);
+    uv.set(g.attributes.uv.array, vo * 2);
+    const ix = g.index.array;
+    for (let i = 0; i < ix.length; i++) idx[io + i] = ix[i] + vo;
+    vo += g.attributes.position.count; io += ix.length;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+function handGeo() {
+  const parts = [];
+  const add = (g, x, y, z, rx, ry, rz) => {
+    g.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)),
+      new THREE.Vector3(1, 1, 1)));
+    parts.push(g);
+  };
+  add(new THREE.BoxGeometry(.072, .084, .034), 0, .042, 0, 0, 0, 0);
+  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(.0155, .054, .026), -.0255 + i * .017, .100, -.012, -0.9, 0, 0);
+  add(new THREE.BoxGeometry(.019, .046, .024), -.042, .054, -.004, -.3, 0, .85);
+  return mergeGeos(parts);
+}
+const handG = handGeo();
 
 /* 网格池：每帧复用同一批 mesh，避免每帧 new/dispose 造成卡顿与 GC */
 const pool = [];
@@ -354,8 +541,8 @@ function slot(geo, mat) {
   poolI++;
   return m;
 }
-function seg(a, b, r, mat) {
-  const m = slot(torch, mat);
+function seg(a, b, r, mat, geo) {
+  const m = slot(geo || torch, mat);
   const v = new THREE.Vector3().subVectors(b, a);
   const len = v.length() || 1e-4;
   m.position.copy(a).addScaledVector(v, .5);
@@ -370,19 +557,49 @@ function ball(p, r, mat, sy, sx, sz) {
   return m;
 }
 const UP = new THREE.Vector3(0, 1, 0);
+const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
+const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion();
+const _mBasis = new THREE.Matrix4();
+const _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vector3();
+
+/* 用“某个轴朝哪、某个面朝哪”算朝向：四肢、手、鞋都靠它摆正 */
+function basisQuat(yDir, zHint) {
+  _bY.copy(yDir).normalize();
+  _bZ.copy(zHint).addScaledVector(_bY, -zHint.dot(_bY));
+  if (_bZ.lengthSq() < 1e-6) _bZ.set(0, 0, 1).addScaledVector(_bY, -_bY.z);
+  _bZ.normalize();
+  _bX.crossVectors(_bY, _bZ).normalize();
+  _mBasis.makeBasis(_bX, _bY, _bZ);
+  return _q1.setFromRotationMatrix(_mBasis);
+}
+
+function ikJoint(A, C, L1, L2, poleDir, out) {
+  const dir = new THREE.Vector3().subVectors(C, A);
+  const d = Math.max(1e-4, dir.length());
+  dir.multiplyScalar(1 / d);
+  const a = (d * d + L1 * L1 - L2 * L2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const pole = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir));
+  if (pole.lengthSq() < 1e-8) pole.set(0, -1, 0);
+  pole.normalize();
+  return out.copy(A).addScaledVector(dir, a).addScaledVector(pole, h);
+}
 
 function syncClimber(G) {
   const hook = H();
   poolI = 0;
   if (!G || !G.body || !G.limbs || !G.limbs.length) {
     for (const m of pool) m.visible = false;
+    if (aoQuad) aoQuad.visible = false;
     return;
   }
 
   const b = G.body;
-  /* 岩壁在 z=0，凸起会顶到正 z；人贴着壁上，别被吃掉也别浮太远 */
-  climber.position.z = -depthAt(b.x, b.y) + 0.28;
+  /* rig 给的 z 本身就是“离壁多少厘米”（肩 19cm / 髋 25cm），
+     所以整个人直接贴在壁面上 —— 之前多顶出去的 28cm 就是“浮在墙前”的元凶 */
+  climber.position.z = -depthAt(b.x, b.y);
 
   /* 先把四条肢体的骨骼点解出来（和 2.5D 用的是同一个 limbRig） */
   const rigs = [];
@@ -394,61 +611,133 @@ function syncClimber(G) {
   }
   const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100);
 
-  /* 肩 = 两只手上端点；髋 = 两只脚下端点 */
-  let sh = new THREE.Vector3(b.x, b.y + 0.26, 0.15);
-  let hip = new THREE.Vector3(b.x, b.y - 0.16, 0.14);
+  /* 肩 = 两只手根部；髋 = 两只脚根部 */
+  let sh = new THREE.Vector3(b.x, b.y + 0.26, 0.19);
+  let hip = new THREE.Vector3(b.x, b.y - 0.16, 0.25);
   if (rigs[0] && rigs[1]) sh = V(rigs[0], 'a').add(V(rigs[1], 'a')).multiplyScalar(.5);
   if (rigs[2] && rigs[3]) hip = V(rigs[2], 'a').add(V(rigs[3], 'a')).multiplyScalar(.5);
-  const chest = sh.clone().lerp(hip, .34);
-  const neck = sh.clone().add(new THREE.Vector3(0, .06, .01));
 
-  /* 躯干：挤出的橙色外套壳，沿 髋→肩 立起来 */
-  const torso = slot(jacketG, MAT.jacket);
-  const tv = _v1.subVectors(sh, hip);
-  const tlen = tv.length() || .45;
-  torso.position.copy(hip).addScaledVector(tv, .5);
-  torso.quaternion.setFromUnitVectors(UP, _v2.copy(tv).normalize());
-  /* 外套横截面按身高微调，别显得像根柱子 */
-  torso.scale.set(.95, tlen * .94, .95);
-  /* 脖子 */
-  ball(neck, 0.048, MAT.skin, 1.1, 1, 1);
-  /* 肩窝 */
-  if (rigs[0]) ball(V(rigs[0], 'a'), 0.068, MAT.jacket, 1, .95, .95);
-  if (rigs[1]) ball(V(rigs[1], 'a'), 0.068, MAT.jacket, 1, .95, .95);
-  /* 髋 / 裤腰 */
-  ball(hip, 0.1, MAT.pants, .78, 1.2, .62);
-  /* 粉袋 */
-  ball(hip.clone().add(new THREE.Vector3(0.105, 0.012, 0.1)), 0.062, MAT.chalk, .82);
-  /* 头 + 盔 */
-  const head = neck.clone().add(new THREE.Vector3(0, 0.108, 0.006));
-  ball(head, 0.09, MAT.skin, 1.04, 1, 1);
-  const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(head).add(new THREE.Vector3(0, 0.012, 0));
-  helm.scale.set(0.107, 0.107, 0.107);
-  const brim = slot(torusGeo, MAT.helmet);
-  brim.position.copy(head).add(new THREE.Vector3(0, 0.002, 0.014));
-  brim.rotation.x = Math.PI / 2 - 0.16;
-  brim.scale.set(0.1, 0.1, 0.07);
-  /* 安全带 */
+  const axis = new THREE.Vector3().subVectors(sh, hip);
+  const tlen = Math.max(0.26, axis.length());
+  const up = axis.clone().normalize();
+  const side = new THREE.Vector3().crossVectors(up, TO_WALL).normalize();
+
+  /* ---- 躯干：有胸、有腰、有胯的体块，外套贴图带背中缝、育克和反光条 ---- */
+  const torso = slot(trunkG, MAT.jacket);
+  torso.position.copy(hip).addScaledVector(up, tlen * 0.51);
+  torso.quaternion.copy(basisQuat(up, TO_WALL));
+  torso.scale.set(1, tlen / 1.02, 1);
+
+  /* ---- 骨盆 ---- */
+  ball(hip.clone().addScaledVector(up, -0.005), 0.104, MAT.pants, .9, 1.12, .82);
+
+  /* ---- 安全带：腰带 + 两条腿环（贴着腿，不是套一圈呼啦圈） ---- */
   const belt = slot(torusGeo, MAT.harness);
-  belt.position.copy(hip).add(new THREE.Vector3(0, 0.024, 0));
-  belt.rotation.x = Math.PI / 2;
-  belt.scale.set(0.088, 0.088, 0.1);
+  belt.position.copy(hip).addScaledVector(up, 0.035);
+  belt.quaternion.setFromUnitVectors(FROM_WALL, up);
+  belt.scale.set(0.112, 0.112, 0.05);
+  for (let i = 2; i < 4; i++) {
+    if (!rigs[i]) continue;
+    const A = V(rigs[i], 'a'), C0 = V(rigs[i], 'c');
+    const d = new THREE.Vector3().subVectors(C0, A).normalize();
+    const lp = slot(torusGeo, MAT.harness);
+    lp.position.copy(A).addScaledVector(d, 0.10);
+    lp.quaternion.setFromUnitVectors(FROM_WALL, d);
+    lp.scale.set(0.086, 0.086, 0.045);
+  }
 
-  /* 四肢 */
+  /* ---- 粉袋（挂在腰侧后下方，不挡裆） ---- */
+  const bagP = hip.clone().addScaledVector(up, -0.11).addScaledVector(side, 0.155).addScaledVector(FROM_WALL, 0.02);
+  ball(bagP, 0.037, MAT.chalk, 1.3, 1, .95);
+  ball(bagP.clone().addScaledVector(up, 0.052), 0.028, MAT.strap, 1.6, 1, 1);
+
+  /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
+  const neck = sh.clone().addScaledVector(up, 0.01);
+  seg(neck, neck.clone().addScaledVector(up, 0.072), 0.038, MAT.skin, torch);
+  const head = sh.clone().addScaledVector(up, 0.186).addScaledVector(TO_WALL, 0.01);
+  ball(head, 0.097, MAT.skin, 1.06, .94, 1.0);
+  /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
+  ball(head.clone().addScaledVector(FROM_WALL, 0.012).addScaledVector(up, -0.052), 0.086, MAT.hair, .62, .99, 1.0);
+  const helm = slot(helmGeo, MAT.helmet);
+  helm.position.copy(head).addScaledVector(up, 0.012);
+  helm.quaternion.copy(basisQuat(up, TO_WALL));
+  helm.scale.set(0.106, 0.109, 0.111);
+  /* 盔沿：一圈很薄的裙边，不做成一个外凸的环，免得在脑后压出一道黑箍 */
+  const helmRim = slot(torusGeo, MAT.helmet);
+  helmRim.position.copy(head).addScaledVector(up, -0.008);
+  helmRim.quaternion.copy(basisQuat(up, TO_WALL));
+  helmRim.scale.set(0.103, 0.103, 0.028);
+  /* 下颌带 */
+  seg(head.clone().addScaledVector(side, -0.082).addScaledVector(up, -0.005),
+    head.clone().addScaledVector(side, -0.05).addScaledVector(up, -0.085), 0.008, MAT.strap, torch);
+  seg(head.clone().addScaledVector(side, 0.082).addScaledVector(up, -0.005),
+    head.clone().addScaledVector(side, 0.05).addScaledVector(up, -0.085), 0.008, MAT.strap, torch);
+
+  /* ---- 肩窝 ---- */
+  for (let i = 0; i < 2; i++) if (rigs[i]) ball(V(rigs[i], 'a'), 0.067, MAT.jacket, 1, 1, .98);
+
+  /* ---- 四肢 ---- */
   for (let i = 0; i < 4; i++) {
     const L = G.limbs[i], rig = rigs[i];
     if (!L || !rig) continue;
     const hand = L.kind === 'hand';
-    const mat = hand ? MAT.jacket : MAT.pants;
     const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
     const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
     C.z = Math.max(C.z, -wz + 0.045);
-    seg(A, B, hand ? 0.05 : 0.064, mat);
-    seg(B, C, hand ? 0.041 : 0.053, mat);
-    ball(C, hand ? 0.045 : 0.052, hand ? MAT.skin : MAT.pants, .9);
-    ball(B, hand ? 0.046 : 0.055, mat, .95);
+
+    if (hand) {
+      /* 肘按解剖重解：向外、向下、离壁一点，不再做成“横向撑开的鸡翅” */
+      const L1 = A.distanceTo(B), L2 = B.distanceTo(C);
+      const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
+      const pole = outward.clone().multiplyScalar(.55)
+        .add(new THREE.Vector3(0, -.55, 0)).addScaledVector(FROM_WALL, .62);
+      const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
+      seg(A, elbow, 0.058, MAT.jacket, limbG);
+      ball(elbow, 0.05, MAT.jacket, .95);
+      const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.03);
+      seg(elbow, wrist, 0.047, MAT.jacket, limbG);
+      seg(wrist, C, 0.034, MAT.skin, limbG);
+      const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
+      /* 手掌顺着手臂的方向扣上去，只往里压一点 */
+      const fingerDir = dir.clone().multiplyScalar(.62).addScaledVector(TO_WALL, .62).add(new THREE.Vector3(0, -.12, 0)).normalize();
+      const hnd = slot(handG, MAT.skin);
+      hnd.position.copy(C).addScaledVector(TO_WALL, 0.012);
+      hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
+      hnd.scale.set(.88, .88, .88);
+    } else {
+      /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
+      const legLen = A.distanceTo(C);
+      const dirAC = new THREE.Vector3().subVectors(C, A).normalize();
+      const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
+      const bendDir = outward.clone().multiplyScalar(.5).addScaledVector(FROM_WALL, .62).normalize();
+      const knee = A.clone().addScaledVector(dirAC, legLen * .5)
+        .addScaledVector(bendDir, Math.min(.028, legLen * .035));
+      seg(A, knee, 0.082, MAT.pants, limbG);
+      ball(knee, 0.068, MAT.pants, .96);
+      seg(knee, C, 0.055, MAT.pants, limbG);
+      ball(C, 0.046, MAT.pants, .95);
+      /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
+      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize().multiplyScalar(.78)
+        .addScaledVector(TO_WALL, .42).normalize();
+      const shoe = slot(sph, MAT.shoe);
+      shoe.position.copy(C).addScaledVector(toeDir, 0.075);
+      shoe.quaternion.copy(basisQuat(toeDir, FROM_WALL));
+      shoe.scale.set(0.052, 0.112, 0.048);
+      const toe = slot(sph, MAT.rubber);
+      toe.position.copy(C).addScaledVector(toeDir, 0.162);
+      toe.quaternion.copy(shoe.quaternion);
+      toe.scale.set(0.049, 0.045, 0.044);
+      /* 后跟的橡胶围条 */
+      ball(C.clone().addScaledVector(toeDir, -0.012), 0.05, MAT.rubber, .8, 1, 1);
+    }
   }
+
+  /* 贴壁的柔和落影：让人真的压在墙上，而不是飘着 */
+  if (aoQuad) {
+    aoQuad.visible = true;
+    aoQuad.position.set(b.x, b.y - 0.02, 0.014);
+  }
+
   /* 多余的网格收起来 */
   for (let i = poolI; i < pool.length; i++) pool[i].visible = false;
 }
@@ -563,3 +852,12 @@ function fitCanvas() {
   el.style.zIndex = '1';
 }
 fitCanvas();
+
+
+
+
+
+
+
+
+
