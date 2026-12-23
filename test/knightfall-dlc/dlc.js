@@ -992,6 +992,30 @@
     ctx.fillStyle = 'rgba(180,235,255,.65)';
     R(-BW - 2, -6, 15, 2); R(BW - 13, -6, 15, 2);
 
+    // 肩甲：冰片压着暗钢，只留一道高光
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#0e2434';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 2), -55));
+      ctx.lineTo(...P(s * SW, -49));
+      ctx.lineTo(...P(s * (SW - 2), -38));
+      ctx.lineTo(...P(s * (BW - 2), -42));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#9fc9dd';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 3), -55));
+      ctx.lineTo(...P(s * SW, -50));
+      ctx.lineTo(...P(s * (SW - 2), -46));
+      ctx.lineTo(...P(s * (BW - 3), -50));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 3), -55));
+      ctx.lineTo(...P(s * SW, -50));
+      ctx.lineTo(...P(s * (SW - 2), -49));
+      ctx.closePath(); ctx.fill();
+    }
+
     // 躯干：深青钢，正面一条亮边
     ctx.fillStyle = '#17384b'; R(-BW, -52, BW * 2, 36);
     ctx.fillStyle = 'rgba(255,255,255,.10)'; R(-BW + 1, -52, 9, 36);
@@ -1013,30 +1037,6 @@
     ctx.lineTo(...P(BW - 7, -1)); ctx.lineTo(...P(-BW + 7, -1));
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(150,220,255,.4)'; ctx.lineWidth = 1; ctx.stroke();
-
-    // 肩甲：冰片压着暗钢，只留一道高光
-    for (const s of [-1, 1]) {
-      ctx.fillStyle = '#0e2434';
-      ctx.beginPath();
-      ctx.moveTo(...P(s * (BW - 2), -55));
-      ctx.lineTo(...P(s * SW, -49));
-      ctx.lineTo(...P(s * (SW - 2), -38));
-      ctx.lineTo(...P(s * (BW - 2), -42));
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#cfe6f2';
-      ctx.beginPath();
-      ctx.moveTo(...P(s * (BW - 3), -55));
-      ctx.lineTo(...P(s * SW, -50));
-      ctx.lineTo(...P(s * (SW - 2), -46));
-      ctx.lineTo(...P(s * (BW - 3), -50));
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.75)';
-      ctx.beginPath();
-      ctx.moveTo(...P(s * (BW - 3), -55));
-      ctx.lineTo(...P(s * SW, -50));
-      ctx.lineTo(...P(s * (SW - 2), -49));
-      ctx.closePath(); ctx.fill();
-    }
 
     // 头盔
     ctx.fillStyle = '#173c50'; ctx.fillRect(sx - 12, HY, 24, 21);
