@@ -1664,8 +1664,26 @@ function paper(){
 }
 
 function pageFrame(){
+  /* 纸页先在纸上落一层影子，页框就「浮」起来了，不再是贴住的一块白 */
+  ctx.save();
+  ctx.shadowColor = 'rgba(64,54,38,.16)';
+  ctx.shadowBlur = 22; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = 'rgba(242,233,213,.55)';
+  ctx.beginPath();
+  ctx.rect(12, 12, VW - 24, VH - 24);
+  ctx.fill();
+  ctx.restore();
   ink(rrectPts(6, 6, VW - 12, VH - 12, 10, 40), { w:2, amp:1.6, seed:3, color:'rgba(40,50,62,.78)' });
   ink(rrectPts(13, 13, VW - 26, VH - 26, 8, 44), { w:1, amp:1.4, seed:9, color:'rgba(40,50,62,.22)' });
+}
+
+/* 页边的红格线 + 装订压痕 + 右下角页脚：让整页更像一页真的实验记录纸 */
+function pageMarks(){
+  const x = 76;
+  ink(linePts(x, 24, x, VH - 24, 40), { w:1.15, amp:2.4, seed:611, color:'rgba(166,54,42,.32)' });
+  ink(linePts(x - 13, 24, x - 13, VH - 24, 40), { w:.8, amp:1.8, seed:612, color:'rgba(120,102,74,.14)' });
+  ink(linePts(x - 20, 24, x - 20, VH - 24, 40), { w:.7, amp:1.4, seed:613, color:'rgba(120,102,74,.08)' });
+  handText('GRAVITY · 01', VW - 40, VH - 26, { size:12, color:'rgba(120,102,74,.34)', rot:.015, align:'right' });
 }
 
 function drawWalls(){
@@ -2160,6 +2178,7 @@ function loop(now){
   pathOf(rrectPts(14, 14, VW - 28, VH - 28, 8, 44), true, 0, 9, true);
   ctx.clip();
 
+  pageMarks();
   drawLastTrace(dt);
   drawGhosts();
   drawWalls();
