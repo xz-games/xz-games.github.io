@@ -1284,7 +1284,7 @@ function syncClimber(G) {
   const brim = slot(sph, MAT.helmet);
   brim.position.copy(head).addScaledVector(up, 0.012).addScaledVector(TO_WALL, 0.002);
   brim.quaternion.copy(basisQuat(up, FROM_WALL));
-  brim.scale.set(0.086, 0.058, 0.089);
+  brim.scale.set(0.084, 0.050, 0.087);
   /* 下颌带 */
   seg(head.clone().addScaledVector(side, -0.082).addScaledVector(up, -0.005),
     head.clone().addScaledVector(side, -0.05).addScaledVector(up, -0.085), 0.008, MAT.strap, torch);
@@ -1300,7 +1300,7 @@ function syncClimber(G) {
     o.material = occlMat;
   }
   for (let i = 2; i < 4; i++) if (rigs[i]) {
-    occl(V(rigs[i], 'a').addScaledVector(FROM_WALL, 0.075), 0.30);
+    occl(V(rigs[i], 'a').addScaledVector(FROM_WALL, 0.075), 0.19);
   }
 
   /* ---- 四肢 ---- */
@@ -1349,9 +1349,9 @@ function syncClimber(G) {
         .addScaledVector(TO_WALL, tucked ? .12 : .42)
         .addScaledVector(up, tucked ? -.45 : 0).normalize();
       const shoe = slot(FIG.shoe, MAT.shoe);
-      shoe.position.copy(C).addScaledVector(toeDir, -0.012);
+      shoe.position.copy(C).addScaledVector(toeDir, -0.024);
       shoe.quaternion.copy(basisQuat(toeDir, FROM_WALL));
-      shoe.scale.set(1, 0.94, 1);
+      shoe.scale.set(1, 1.0, 1);
     }
   }
 
