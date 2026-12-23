@@ -74,6 +74,12 @@
   .t-wip{ color:#8a5a12; border-color:#bb8b3d; background:rgba(214,175,96,.16); }
   .t-live{ color:#2f6b46; border-color:#5f9a75; background:rgba(95,154,117,.14); }
   .t-tool{ color:#4a5568; border-color:#8a94a6; background:rgba(120,133,155,.14); }
+  .t-dlc{ color:#8c2b21; border-color:#b3372c; background:rgba(179,55,44,.12); }
+  .dlcchip{
+    display:inline-block; margin-left:7px; padding:1px 6px 2px; vertical-align:3px;
+    font-family:"Consolas","Menlo",monospace; font-size:10.5px; letter-spacing:.16em;
+    color:#fff; background:var(--red); border-radius:3px 5px 3px 5px;
+  }
 
   footer{ margin-top:clamp(30px,6vh,60px); padding-top:16px; border-top:1.4px dashed rgba(43,51,64,.35); font-size:12.5px; line-height:1.95; color:var(--pencil); }
   footer a{ color:var(--red); text-decoration:none; border-bottom:1px solid rgba(179,55,44,.35); }
@@ -89,7 +95,8 @@
 
   <div class="note">
     这一页<b>没有从首页链过来</b>，也不给搜索引擎收录（<span class="mono">noindex</span>）。地址就是首页后面加 <span class="mono">/test/</span>。
-    里面都是还在做的东西，随时会变、会有 bug，别当正式版玩。
+    里面都是还在做的东西，随时会变、会有 bug，别当正式版玩。<br>
+    标题后面带 <span class="dlcchip">DLC</span> 角标的是 DLC 版；原版还在各自原来的地址，没有被替换。
   </div>
 
   <h2 class="sec">现在能玩的<span>点开就是最新一版，跟着我本机的进度走</span></h2>
@@ -105,8 +112,16 @@
     <a class="card" href="knightfall-dlc/">
       <div class="shot"><span class="stamp">2D · 动作 · DLC 试玩</span><img src="shot-knightfall-dlc.png" alt="定罪之厅 · 霜冠残响"></div>
       <div class="txt">
-        <h3>定罪之厅 · 霜冠残响</h3>
+        <h3>定罪之厅 · 霜冠残响<span class="dlcchip">DLC</span></h3>
         <p>塔模式：十二层，不给你选增益——只有四段剥夺，第 4、7、10、12 层各收走一样东西。誓约刻度靠完美格挡和零伤过关自己长。第七位骑士「守誓人」带盾，三档难度。这里免费开着，正式版要一美元。</p>
+        <span class="go">进去玩 ▸</span>
+      </div>
+    </a>
+    <a class="card" href="g-climb-dlc/">
+      <div class="shot"><span class="stamp">攀岩 · DLC 试玩</span><img src="shot-g-climb-dlc.png" alt="裂隙线 · 岩壁扩展"></div>
+      <div class="txt">
+        <h3>裂隙线 · 岩壁扩展<span class="dlcchip">DLC</span></h3>
+        <p>攀岩的扩展包：多出 DLC 专有线（屋檐三段），另有一版真 3D 大岩壁——能绕到侧面看墙，体力按岩面倾角算。原版 /g-climb/ 一个字没动，这里是 DLC 版。</p>
         <span class="go">进去玩 ▸</span>
       </div>
     </a>
@@ -152,6 +167,11 @@
       <td class="n">裂隙线 · 一线天</td>
       <td>2.5D 攀岩，30 条线路</td>
       <td><span class="tag t-live">已上线</span></td>
+    </tr>
+    <tr>
+      <td class="n">裂隙线 · 岩壁扩展 DLC</td>
+      <td>攀岩的付费扩展：DLC 专有线 + 真 3D 大岩壁版（可绕侧面看墙）</td>
+      <td><span class="tag t-dlc">DLC · 这里免费玩</span></td>
     </tr>
     <tr>
       <td class="n">Coco 本地 AI</td>
