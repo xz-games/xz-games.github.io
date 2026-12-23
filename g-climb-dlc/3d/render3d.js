@@ -1284,6 +1284,23 @@ function syncClimber(G) {
   for (let i = occlI; i < occlPool.length; i++) occlPool[i].visible = false;
 }
 
+/* 环绕状态指示：左下角一枚小药丸，实时显示偏航/俯仰角 */
+const orbitTag = (function () {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:10px;bottom:calc(96px + env(safe-area-inset-bottom,0px));padding:4px 9px;border-radius:999px;' +
+    'background:rgba(10,15,20,.55);color:#cfe3ea;font:11px/1.45 system-ui,-apple-system,"PingFang SC",sans-serif;' +
+    'letter-spacing:.04em;opacity:0;transition:opacity .16s;pointer-events:none;z-index:30;white-space:nowrap';
+  document.body.appendChild(d);
+  return d;
+})();
+const buildTag = (function () {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
+  d.textContent = '3D v18';
+  document.body.appendChild(d);
+  return d;
+})();
+
 /* ---------- 相机：与 2.5D 的 proj/scaleAt 严格对齐 ---------- */
 function syncCamera(G, cam, zoom, W, H2) {
   const d = (H() && H().CAM_D) || 6.2;
@@ -1304,6 +1321,17 @@ function syncCamera(G, cam, zoom, W, H2) {
     camera.position.set(pvx + d * cp * Math.sin(yaw), cy + d * Math.sin(pitch), d * cp * Math.cos(yaw));
   }
   camera.lookAt(pvx, cy, 0);
+  /* 角度指示 */
+  const yawDeg = Math.round((state.yaw || 0) * 57.2958);
+  const pitDeg = Math.round((state.pitch || 0) * 57.2958);
+  const looking = Math.abs(state.yaw || 0) > 0.012 || Math.abs(state.pitch || 0) > 0.012 || window.__R3D && window.__R3D.look;
+  orbitTag.style.opacity = looking ? '1' : '0';
+  if (looking) {
+    orbitTag.style.color = (window.__R3D && window.__R3D.look) ? '#ffd9a0' : '#cfe3ea';
+    orbitTag.textContent = (window.__R3D && window.__R3D.look ? '视角模式 · ' : '环绕 ') +
+      '左右 ' + (yawDeg > 0 ? '+' : '') + yawDeg + '°' +
+      (Math.abs(pitDeg) > 2 ? ' · 俯仰 ' + (pitDeg > 0 ? '+' : '') + pitDeg + '°' : '');
+  }
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   /* 阴影相机跟着视野走 */
@@ -1338,11 +1366,11 @@ function frame(G, w, info) {
   /* 环绕惯性：松手后余速衰减，别一停就硬刹车 */
   if (performance.now() - (state.lastOrbitT || 0) > 90) {
     if (Math.abs(state.vyaw || 0) > 6e-4) {
-      state.yaw = Math.max(-1.62, Math.min(1.62, (state.yaw || 0) + state.vyaw));
+      state.yaw = Math.max(-1.08, Math.min(1.08, (state.yaw || 0) + state.vyaw));
       state.vyaw *= 0.90;
     } else state.vyaw = 0;
     if (Math.abs(state.vpitch || 0) > 6e-4) {
-      state.pitch = Math.max(-1.00, Math.min(1.00, (state.pitch || 0) + state.vpitch));
+      state.pitch = Math.max(-0.62, Math.min(0.62, (state.pitch || 0) + state.vpitch));
       state.vpitch *= 0.90;
     } else state.vpitch = 0;
   }
@@ -1394,8 +1422,8 @@ window.__R3D = {
   /* 拖空白：绕攀爬者转视角（松手后带惯性） */
   orbitBy: (dx, dy) => {
     const y0 = state.yaw || 0, p0 = state.pitch || 0;
-    state.yaw = Math.max(-1.62, Math.min(1.62, y0 - dx * 0.006));
-    state.pitch = Math.max(-1.00, Math.min(1.00, p0 + dy * 0.005));
+    state.yaw = Math.max(-1.08, Math.min(1.08, y0 - dx * 0.006));
+    state.pitch = Math.max(-0.62, Math.min(0.62, p0 + dy * 0.005));
     state.vyaw = state.yaw - y0;
     state.vpitch = state.pitch - p0;
     state.lastOrbitT = performance.now();
