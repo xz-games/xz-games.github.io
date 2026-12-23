@@ -36,6 +36,16 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1;
 
+// ── 渐变缓存 ──────────────────────────────────────────────
+// 地砖/墙面的渐变只由格子坐标和固定颜色决定，每帧重建几百个对象纯属浪费（掉帧主因）。
+// 同一个 key 只建一次，之后复用，视觉完全不变。
+const _gcache = new Map();
+function grad(key, make) {
+  let g = _gcache.get(key);
+  if (g === undefined) { g = make(); _gcache.set(key, g); }
+  return g;
+}
+
 // ── 地图构建 ──────────────────────────────────────────────
 const T = 48;
 const WH = 22;   // 2.5D 墙体挤出高度（屏幕像素）
@@ -852,9 +862,12 @@ function drawWorld(c, camx, camy, live) {
       c.beginPath(); c.arc(sx + T * .5, sy + T * .5, T * .34, 0, TAU); c.fill();
     }
     // 地板反光（越靠上越亮，制造俯视立体感）
-    const gl = c.createLinearGradient(0, sy, 0, sy + T);
-    gl.addColorStop(0, 'rgba(128,168,218,.075)'); gl.addColorStop(1, 'rgba(0,0,0,.14)');
-    c.fillStyle = gl; c.fillRect(sx, sy, T, T);
+    c.fillStyle = grad('gl' + sy, function () {
+      const gl = c.createLinearGradient(0, sy, 0, sy + T);
+      gl.addColorStop(0, 'rgba(128,168,218,.075)'); gl.addColorStop(1, 'rgba(0,0,0,.14)');
+      return gl;
+    });
+    c.fillRect(sx, sy, T, T);
   }
   // 墙（2.5D 挤压块）——分两遍：先铺投影 + 顶面，再单独补南侧立面（否则立面会被下一行的顶面盖掉）
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -862,14 +875,20 @@ function drawWorld(c, camx, camy, live) {
     const sx = x * T, sy = y * T;
     if (!(cell.solid && !(cell.door && cell.open))) continue;
     // 地面上往右下甩的投影
-    const sh = c.createLinearGradient(sx + 6, sy + T - 6, sx + T + 10, sy + T + 12);
-    sh.addColorStop(0, 'rgba(0,0,0,.50)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = sh; c.fillRect(sx + 6, sy + T - 4, T + 10, 13);
+    c.fillStyle = grad('sh' + sx + '_' + sy, function () {
+      const sh = c.createLinearGradient(sx + 6, sy + T - 6, sx + T + 10, sy + T + 12);
+      sh.addColorStop(0, 'rgba(0,0,0,.50)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      return sh;
+    });
+    c.fillRect(sx + 6, sy + T - 4, T + 10, 13);
     // 顶面（整体上抬 WH）
     const ty = sy - WH;
-    const gt = c.createLinearGradient(sx, ty, sx + T, ty + T);
-    gt.addColorStop(0, '#5f6b8b'); gt.addColorStop(.4, '#3d4862'); gt.addColorStop(1, '#232a3d');
-    c.fillStyle = gt; c.fillRect(sx, ty, T, T);
+    c.fillStyle = grad('gt' + sx + '_' + sy, function () {
+      const gt = c.createLinearGradient(sx, ty, sx + T, ty + T);
+      gt.addColorStop(0, '#5f6b8b'); gt.addColorStop(.4, '#3d4862'); gt.addColorStop(1, '#232a3d');
+      return gt;
+    });
+    c.fillRect(sx, ty, T, T);
     // 顶面内侧倒角：上缘亮、下缘暗
     c.fillStyle = 'rgba(214,232,255,.30)'; c.fillRect(sx + 2, ty + 2, T - 4, 2);
     c.fillStyle = 'rgba(6,10,18,.42)'; c.fillRect(sx + 2, ty + T - 4, T - 4, 2);
@@ -880,7 +899,13 @@ function drawWorld(c, camx, camy, live) {
     c.strokeStyle = 'rgba(10,16,26,.40)'; c.lineWidth = 1;
     c.strokeRect(sx + .5, ty + .5, T - 1, T - 1);
     c.fillStyle = 'rgba(205,228,255,.22)';
-    for (const rv of [[10, 11], [T - 10, 11], [10, T - 11], [T - 10, T - 11]]) { c.beginPath(); c.arc(sx + rv[0], ty + rv[1], 1.4, 0, TAU); c.fill(); }
+    // 四颗铆钉：合成一条子路径一次 fill，避免每面墙每帧新建 5 个数组
+    c.beginPath();
+    c.moveTo(sx + 11.4, ty + 11); c.arc(sx + 10, ty + 11, 1.4, 0, TAU);
+    c.moveTo(sx + T - 8.6, ty + 11); c.arc(sx + T - 10, ty + 11, 1.4, 0, TAU);
+    c.moveTo(sx + 11.4, ty + T - 11); c.arc(sx + 10, ty + T - 11, 1.4, 0, TAU);
+    c.moveTo(sx + T - 8.6, ty + T - 11); c.arc(sx + T - 10, ty + T - 11, 1.4, 0, TAU);
+    c.fill();
     if (cell.door) {
       // 门楣：嵌在墙顶上的框
       c.fillStyle = 'rgba(120,94,52,.9)'; c.fillRect(sx + 4, ty + T - 5, T - 8, 5);
@@ -989,13 +1014,41 @@ function drawWorld(c, camx, camy, live) {
   // 特效
   for (const f of fx) {
     if (f.type === 'boom') {
-      const k = f.t / .75, r = 40 + k * 96;
+      const k = f.t / .75, r = 40 + k * 96, fade = 1 - k;
       c.save();
+      // 火球（唯一一个渐变，剩下的都用纯色描边，不吃性能）
       const g = c.createRadialGradient(f.x, f.y, 4, f.x, f.y, r);
-      g.addColorStop(0, 'rgba(255,240,190,' + (1 - k) * .95 + ')');
-      g.addColorStop(.45, 'rgba(255,150,60,' + (1 - k) * .7 + ')');
+      g.addColorStop(0, 'rgba(255,240,190,' + fade * .95 + ')');
+      g.addColorStop(.45, 'rgba(255,150,60,' + fade * .7 + ')');
       g.addColorStop(1, 'rgba(120,40,10,0)');
       c.fillStyle = g; c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
+      c.globalCompositeOperation = 'lighter';
+      // 冲击波：一圈往外推的白环，比单团火球更像“炸开”
+      const rr = 26 + k * 150;
+      c.strokeStyle = 'rgba(255,226,170,' + fade * .55 + ')';
+      c.lineWidth = 3.2 * fade + .5;
+      c.beginPath(); c.arc(f.x, f.y, rr, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,255,240,' + fade * .30 + ')';
+      c.lineWidth = 1.1;
+      c.beginPath(); c.arc(f.x, f.y, rr * .82, 0, TAU); c.stroke();
+      // 热核：开头 0.25 秒的过曝白心
+      if (k < .34) {
+        const hot = 1 - k / .34;
+        c.fillStyle = 'rgba(255,252,235,' + hot * .92 + ')';
+        c.beginPath(); c.arc(f.x, f.y, 16 * hot + 3, 0, TAU); c.fill();
+      }
+      // 碎屑射线：固定 8 条，角度由坐标决定（不用随机数，避免每帧抖动）
+      c.strokeStyle = 'rgba(255,198,120,' + fade * .5 + ')';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + f.x * .013 + f.y * .007;
+        const r1 = (16 + k * 44) * (i % 2 ? .72 : 1);
+        const r2 = r1 + 10 + k * 34;
+        c.moveTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1);
+        c.lineTo(f.x + Math.cos(a) * r2, f.y + Math.sin(a) * r2);
+      }
+      c.stroke();
       c.restore();
     } else if (f.type === 'hit' || f.type === 'spark') {
       c.strokeStyle = 'rgba(255,238,200,' + (1 - f.t / .28) + ')'; c.lineWidth = 2;
@@ -1300,11 +1353,14 @@ function render() {
   }
   // 屏幕暗角（像看头盔摄像头）
   ctx.save();
-  const vg = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .36, VW / 2, VH / 2, Math.max(VW, VH) * .74);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(.7, 'rgba(0,0,0,.16)');
-  vg.addColorStop(1, 'rgba(0,0,0,.52)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  if (!render._vg) {
+    const vg = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .36, VW / 2, VH / 2, Math.max(VW, VH) * .74);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(.7, 'rgba(0,0,0,.16)');
+    vg.addColorStop(1, 'rgba(0,0,0,.52)');
+    render._vg = vg;
+  }
+  ctx.fillStyle = render._vg; ctx.fillRect(0, 0, VW, VH);
   ctx.restore();
   // 4) 玩家准星
   if (!isTouch && game.mode === 'play') {
