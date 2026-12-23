@@ -784,6 +784,261 @@
     toast('战报已保存', '#a8e6c0');
   }
 
+  // ═══════════════════ 十二、背景重画（更厚的一版天、月、城） ═══════════════════
+  // 原版背景是一层柱廊 + 一个光面圆月。这一版换成：
+  // 星层（三层视差、各自呼吸）→ 银河带 → 远山两层 → 断城剪影（少数窗还亮着）
+  // → 城根雾 → 三层柱廊（带柱头/柱基/拱，还有断柱）→ 带环形山和被云带穿过的月亮
+  // → 飘尘 → 关卡自带的熔岩/冥河/圣所。
+  // 颜色全部取自关卡的 sky/haze/accent/moon，画法和原版一致，只是层次多了。
+  const h1 = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  drawBg = function () {
+    const lv = L(), now = performance.now(), cam = camera;
+    // ① 天
+    const g = ctx.createLinearGradient(0, 0, 0, VH);
+    g.addColorStop(0, lv.sky[0]); g.addColorStop(.55, lv.sky[1]); g.addColorStop(1, lv.sky[2]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+
+    // ② 星
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 130; i++) {
+      const dep = .1 + h1(i, 7) * .55, span = VW + 260;
+      const x = (((h1(i, 1) * span - cam.x * dep * .16) % span) + span) % span - 130;
+      const y = 8 + h1(i, 2) * 332 - cam.y * dep * .08;
+      const tw = .5 + .5 * Math.sin(now * .0015 + i * 1.9);
+      const a = (.09 + .34 * h1(i, 3)) * (.5 + .5 * tw);
+      ctx.fillStyle = 'rgba(198,224,255,' + a.toFixed(3) + ')';
+      const s = h1(i, 4) > .84 ? 1.8 : 1.2;
+      ctx.fillRect(x, y, s, s);
+    }
+    // 银河带
+    ctx.save();
+    ctx.translate(VW * .44 - cam.x * .02, 92 - cam.y * .05);
+    ctx.rotate(-.32);
+    const mg = ctx.createLinearGradient(0, -76, 0, 76);
+    mg.addColorStop(0, 'rgba(120,160,235,0)');
+    mg.addColorStop(.5, 'rgba(128,168,240,.055)');
+    mg.addColorStop(1, 'rgba(120,160,235,0)');
+    ctx.fillStyle = mg; ctx.fillRect(-700, -76, 1400, 152);
+    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ③ 远山两层
+    for (let la = 0; la < 2; la++) {
+      const p = [.06, .11][la], base = [428, 452][la] - cam.y * p;
+      ctx.fillStyle = la ? 'rgba(6,10,19,.88)' : 'rgba(7,13,25,.66)';
+      ctx.beginPath(); ctx.moveTo(-80, VH);
+      for (let x = -80; x <= VW + 80; x += 20) {
+        const t = (x + cam.x * p) * .0062 + la * 3.1;
+        const y = base - (Math.sin(t) * 24 + Math.sin(t * 2.7 + 1.3) * 12 + Math.sin(t * .68 + 2.2) * 30);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(VW + 80, VH); ctx.closePath(); ctx.fill();
+    }
+
+    // ④ 断城剪影：一排不齐的塔，少数窗里还亮着灯
+    const rp = .12, rbb = 436 - cam.y * rp, rb = -cam.x * rp;
+    const towers = [[0, 176, 44], [66, 118, 38], [126, 208, 50], [204, 96, 34], [252, 152, 42],
+      [320, 236, 54], [400, 128, 40], [478, 196, 46], [556, 104, 32], [622, 172, 44],
+      [702, 140, 38], [778, 214, 50], [860, 122, 36], [928, 186, 44]];
+    for (let rep = -1; rep < 2; rep++) {
+      for (let k = 0; k < towers.length; k++) {
+        const tx = towers[k][0], th = towers[k][1], tw = towers[k][2];
+        const x = rep * 966 + tx + rb;
+        if (x > VW + 70 || x + tw < -70) continue;
+        ctx.fillStyle = 'rgba(6,10,19,.9)';
+        ctx.fillRect(x, rbb - th, tw, th);
+        for (let c2 = 0; c2 < Math.floor(tw / 14); c2++) ctx.fillRect(x + 3 + c2 * 14, rbb - th - 7, 8, 7);
+        ctx.fillStyle = 'rgba(4,7,13,.92)';
+        ctx.fillRect(x + tw * .38, rbb - th - 3, tw * .26, 9);       // 塔顶的破口
+        const win = h1(k, 9);
+        if (win > .42) {
+          const warm = win > .78;
+          ctx.fillStyle = warm ? 'rgba(255,196,120,' + (.10 + win * .16).toFixed(2) + ')'
+            : 'rgba(150,180,230,' + (.08 + win * .12).toFixed(2) + ')';
+          for (let r2 = 0; r2 < 3; r2++) {
+            const wy = rbb - th + 20 + r2 * 32;
+            if (wy < rbb - 10) ctx.fillRect(x + tw / 2 - 3, wy, 5, 7);
+          }
+        }
+      }
+    }
+    // 城根雾
+    const fg0 = ctx.createLinearGradient(0, rbb - 96, 0, rbb + 24);
+    fg0.addColorStop(0, 'transparent');
+    fg0.addColorStop(.62, lv.haze + '45');
+    fg0.addColorStop(1, 'transparent');
+    ctx.fillStyle = fg0; ctx.fillRect(0, rbb - 96, VW, 120);
+
+    // ⑤ 柱廊三层：柱身 / 柱基 / 柱头 / 拱 / 断柱
+    for (let layer = 0; layer < 3; layer++) {
+      const p = [.16, .34, .58][layer], off = cam.x * p;
+      const baseY = [400, 434, 458][layer] - cam.y * p;
+      const alpha = [.62, .46, .34][layer];
+      const hh = [300, 250, 200][layer];
+      ctx.fillStyle = `rgba(5,9,17,${alpha})`;
+      for (let i = -1; i < 14; i++) {
+        const x = i * 220 - (off % 220);
+        const broken = layer === 2 && h1(i + layer * 31, 5) > .74;
+        const ch = broken ? hh * (.42 + h1(i, 6) * .28) : hh;
+        for (const bx of [x, x + 78]) {
+          ctx.fillRect(bx, baseY - ch, 46, ch);
+          ctx.fillRect(bx - 6, baseY - 15, 58, 15);                    // 柱基
+          if (!broken || bx === x + 78) ctx.fillRect(bx - 5, baseY - ch - 12, 56, 12);  // 柱头
+        }
+        if (!broken) {
+          // 两根柱之间的拱（实心尖拱，和原来的画法一样）
+          ctx.beginPath();
+          ctx.moveTo(x + 46, baseY - hh);
+          ctx.quadraticCurveTo(x + 62, baseY - hh - 78, x + 78, baseY - hh);
+          ctx.lineTo(x + 46, baseY - hh); ctx.fill();
+        } else {
+          // 断口：顶上削一截不规则的石茬
+          ctx.fillRect(x + 8, baseY - ch - 6, 10, 6);
+          ctx.fillRect(x + 30, baseY - ch - 11, 9, 11);
+        }
+      }
+      const fg = ctx.createLinearGradient(0, baseY - 70, 0, baseY + 40);
+      fg.addColorStop(0, 'transparent'); fg.addColorStop(.6, lv.haze + '55'); fg.addColorStop(1, 'transparent');
+      ctx.fillStyle = fg; ctx.fillRect(0, baseY - 70, VW, 110);
+    }
+
+    // ⑥ 月：晕三环 + 月盘 + 月海 + 环形山 + 明暗交界 + 云带穿过
+    const mx = VW * .74 - cam.x * .04, my = 118 - cam.y * .06, R = 47;
+    ctx.globalCompositeOperation = 'lighter';
+    const rg = ctx.createRadialGradient(mx, my, 6, mx, my, 196);
+    rg.addColorStop(0, lv.moon + '3c');
+    rg.addColorStop(.42, lv.moon + '14');
+    rg.addColorStop(1, 'transparent');
+    ctx.fillStyle = rg; ctx.fillRect(mx - 196, my - 196, 392, 392);
+    for (let i = 1; i <= 3; i++) {
+      ctx.strokeStyle = 'rgba(150,190,255,' + (.05 / i).toFixed(3) + ')';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(mx, my, R + 11 + i * 15, 0, TAU); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    const disc = ctx.createRadialGradient(mx - 16, my - 18, 4, mx, my, R);
+    disc.addColorStop(0, lv.moon); disc.addColorStop(.74, lv.moon); disc.addColorStop(1, '#0d2350');
+    ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, R, 0, TAU); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, R - .5, 0, TAU); ctx.clip();
+    // 月海
+    ctx.fillStyle = 'rgba(30,52,88,.26)';
+    ctx.beginPath(); ctx.ellipse(mx - 13, my + 5, 25, 19, .4, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(mx + 17, my - 13, 14, 11, -.3, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(30,52,88,.16)';
+    ctx.beginPath(); ctx.ellipse(mx + 6, my + 26, 18, 10, .1, 0, TAU); ctx.fill();
+    // 环形山：暗坑 + 朝光那一侧的一道亮边
+    const craters = [[-14, -10, 10], [-2, 11, 7], [12, 4, 9], [21, -14, 5], [-24, 7, 5], [4, -19, 6], [17, 17, 6], [-6, -2, 3.5]];
+    for (const cr of craters) {
+      ctx.fillStyle = 'rgba(18,34,60,.5)';
+      ctx.beginPath(); ctx.arc(mx + cr[0], my + cr[1], cr[2], 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(230,242,255,.26)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(mx + cr[0] - .6, my + cr[1] - .6, cr[2], Math.PI * .92, Math.PI * 1.9); ctx.stroke();
+    }
+    // 明暗交界：右下角压暗，球才有体积
+    const sh = ctx.createLinearGradient(mx - R, my - R, mx + R, my + R);
+    sh.addColorStop(0, 'rgba(4,10,20,0)');
+    sh.addColorStop(.6, 'rgba(4,10,20,0)');
+    sh.addColorStop(1, 'rgba(4,10,20,.44)');
+    ctx.fillStyle = sh; ctx.fillRect(mx - R, my - R, R * 2, R * 2);
+    ctx.restore();
+
+    // 一片薄云斜着掠过月面（只画在月盘里，边上要化开，别成一条黑杠）
+    {
+      const drift = Math.sin(now * .00006) * 14;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(mx, my, R - .5, 0, TAU); ctx.clip();
+      ctx.translate(mx, my + 6); ctx.rotate(-.09);
+      const cg = ctx.createLinearGradient(-R, -8, -R, 8);
+      cg.addColorStop(0, 'rgba(9,18,33,0)');
+      cg.addColorStop(.42, 'rgba(9,18,33,.28)');
+      cg.addColorStop(.58, 'rgba(9,18,33,.28)');
+      cg.addColorStop(1, 'rgba(9,18,33,0)');
+      ctx.fillStyle = cg;
+      ctx.fillRect(-R - 6 + drift, -8, (R + 6) * 2, 16);
+      ctx.fillStyle = 'rgba(150,190,245,.06)';
+      ctx.fillRect(-R - 6 + drift, 5.2, (R + 6) * 2, 1.2);
+      ctx.restore();
+    }
+
+    // ⑦ 尘
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 52; i++) {
+      const t = now * .00006;
+      const x = (i * 137 + cam.x * .2 + Math.sin(t + i) * 30) % VW;
+      const y = (i * 89 + Math.cos(t * 1.6 + i) * 40) % (VH - 100);
+      ctx.fillStyle = 'rgba(145,190,255,.13)';
+      ctx.beginPath(); ctx.arc(x, y + 40 - cam.y * .2, 1.4, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ⑧ 熔岩底光
+    if (lv.lava) {
+      const lg = ctx.createLinearGradient(0, VH - 90, 0, VH);
+      lg.addColorStop(0, 'transparent'); lg.addColorStop(1, 'rgba(255,110,40,.45)');
+      ctx.fillStyle = lg; ctx.fillRect(0, VH - 90, VW, 90);
+    }
+    // 冥河黑水：会晃的暗水 + 对岸鬼火
+    if (lv.water) {
+      const wy = FLOOR + 236 - cam.y;
+      const wg = ctx.createLinearGradient(0, wy, 0, VH);
+      wg.addColorStop(0, 'rgba(10,26,48,0)');
+      wg.addColorStop(.18, 'rgba(12,34,66,.85)');
+      wg.addColorStop(.7, 'rgba(6,14,30,.95)');
+      wg.addColorStop(1, '#02040a');
+      ctx.fillStyle = wg; ctx.fillRect(0, wy, VW, Math.max(0, VH - wy));
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 14; i++) {
+        const yy = wy + 10 + i * ((VH - wy) / 14);
+        const a = .05 + .05 * Math.sin(now * .0011 + i);
+        ctx.strokeStyle = 'rgba(110,175,255,' + a + ')';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let x = 0; x <= VW; x += 24) {
+          const y2 = yy + Math.sin((x + cam.x * .3) * .026 + i * .8 + now * .0016) * 2.6;
+          x ? ctx.lineTo(x, y2) : ctx.moveTo(x, y2);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 5; i++) {
+        const gx = ((i * 260 + 120 - cam.x * .5) % (VW + 200)) - 100;
+        const gy = wy + 18 + Math.sin(now * .0012 + i) * 7;
+        const fg2 = ctx.createRadialGradient(gx, gy, 1, gx, gy, 26);
+        fg2.addColorStop(0, 'rgba(150,220,255,.5)'); fg2.addColorStop(1, 'transparent');
+        ctx.fillStyle = fg2; ctx.fillRect(gx - 26, gy - 26, 52, 52);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // 终末圣所：巨大圆坛光环 + 两排立柱剪影 + 地上符文环
+    if (lv.sanctum) {
+      const cxs = VW * .5 - cam.x * .06, cys = 330 - cam.y * .1;
+      ctx.globalCompositeOperation = 'lighter';
+      const ag = ctx.createRadialGradient(cxs, cys, 10, cxs, cys, 420);
+      ag.addColorStop(0, 'rgba(140,110,255,.16)');
+      ag.addColorStop(.5, 'rgba(120,90,240,.05)');
+      ag.addColorStop(1, 'transparent');
+      ctx.fillStyle = ag; ctx.fillRect(cxs - 420, cys - 420, 840, 840);
+      ctx.globalCompositeOperation = 'source-over';
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const x = cxs + s * (150 + i * 96) - cam.x * .04;
+          const h = 250 - i * 20;
+          ctx.fillStyle = 'rgba(9,9,22,' + (.5 - i * .06) + ')';
+          ctx.fillRect(x - 15, cys - h, 30, h + 120);
+          ctx.fillStyle = 'rgba(180,160,255,' + (.12 - i * .015) + ')';
+          ctx.fillRect(x - 15, cys - h, 30, 4);
+        }
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      const rrg = ctx.createRadialGradient(cxs, cys + 150, 20, cxs, cys + 150, 300);
+      rrg.addColorStop(0, 'rgba(150,120,255,.1)'); rrg.addColorStop(1, 'transparent');
+      ctx.fillStyle = rrg; ctx.fillRect(cxs - 300, cys - 150, 600, 600);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  };
+
   // ═══════════════════ 十二、调试钩子 ═══════════════════
   D.start = startTower;
   D.floor = jumpFloor;
