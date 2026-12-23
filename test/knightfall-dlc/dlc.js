@@ -930,135 +930,175 @@
     }
   }
 
-  // 画：冷光铸成的骑士——骨是黑的，甲是冰的，面缝里亮着一条青
+  // 画：和你同一副甲，只是甲缝里灌的是冷光
+  // 骨架照玩家那套（BW13 / 躯干 −52~−16 / 头盔 −74 起），只换材质 —— 它才像"你的残响"，不是另一个物种。
   function drawEcho(e) {
     const sx = e.x - camera.x, sy = e.y - camera.y, f = e.face >= 0 ? 1 : -1;
-    ctx.save();
+    const BW = 13, SW = 21, HY = sy - 74;
+    const R = (dx, dy, w, h) => { ctx.fillRect(f > 0 ? sx + dx : sx - dx - w, sy + dy, w, h); };
+    const P = (dx, dy) => [f > 0 ? sx + dx : sx - dx, sy + dy];
 
-    // 残影：走过的位置留一串淡青
+    ctx.save();
+    // 塔顶的它比玩家大一号（以脚下为锚点放大，脚不离地）
+    ctx.translate(sx, sy); ctx.scale(1.14, 1.14); ctx.translate(-sx, -sy);
+
+    // 残影
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < EK.trail.length; i++) {
-      const g0 = EK.trail[i], k = (i + 1) / EK.trail.length;
-      ctx.fillStyle = 'rgba(120,220,255,' + (.04 * k).toFixed(3) + ')';
-      ctx.fillRect(g0.x - camera.x - 16, g0.y - camera.y - 66, 32, 66);
+      const g = EK.trail[i], k = (i + 1) / EK.trail.length;
+      ctx.fillStyle = 'rgba(120,215,255,' + (.04 * k).toFixed(3) + ')';
+      ctx.fillRect(g.x - camera.x - 14, g.y - camera.y - 74, 28, 74);
     }
-    // 背后的冷光晕，把它从夜色里托出来
-    const gl = ctx.createRadialGradient(sx, sy - 40, 4, sx, sy - 40, 76);
-    gl.addColorStop(0, 'rgba(120,215,255,.20)');
-    gl.addColorStop(.55, 'rgba(80,170,230,.07)');
-    gl.addColorStop(1, 'rgba(60,140,210,0)');
-    ctx.fillStyle = gl;
-    ctx.beginPath(); ctx.arc(sx, sy - 40, 76, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
 
-    // 脚下影
-    ctx.fillStyle = 'rgba(0,0,0,.4)';
-    ctx.beginPath(); ctx.ellipse(sx, sy + 2, 26, 6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.38)';
+    ctx.beginPath(); ctx.ellipse(sx, sy + 1, 20, 5, 0, 0, TAU); ctx.fill();
 
-    const bob = Math.sin(T.t * 3.2) * 1.5;
-    const by = sy - 68 + bob;          // 头顶
-    const px = (v) => sx + v * f;      // 按朝向镜像
+    // 冷光重影：错开半个身位的一层虚像，让它看起来"每帧都不太一样"
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(120,215,255,.13)';
+    ctx.fillRect(sx - BW - f * 5, sy - 52, BW * 2, 36);
+    ctx.fillRect(sx - 12 - f * 5, sy - 74, 24, 21);
+    ctx.fillStyle = 'rgba(120,215,255,.07)';
+    ctx.fillRect(sx - BW - f * 9, sy - 50, BW * 2, 34);
+    ctx.globalCompositeOperation = 'source-over';
 
-    // 披风：从肩后垂到脚跟，边缘有两道褶
-    ctx.fillStyle = '#0a1a26';
+    const tt = T.t, sway = Math.sin(tt * 2.2) * 2;
+
+    // 披风：黑缎，边缘一线冷青
+    ctx.fillStyle = '#0a1822';
     ctx.beginPath();
-    ctx.moveTo(px(-9), by + 12);
-    ctx.quadraticCurveTo(px(-26) + Math.sin(T.t * 2.1) * 3, by + 34, px(-20) + Math.sin(T.t * 1.7) * 4, by + 60);
-    ctx.lineTo(px(-6), by + 50);
+    ctx.moveTo(...P(-BW - 1, -70));
+    ctx.lineTo(...P(-(SW + 5 + sway), -34));
+    ctx.lineTo(...P(-(SW - 2 + sway), 0));      // 下摆尖
+    ctx.lineTo(...P(-(SW - 7 + sway), -10));    // 破口
+    ctx.lineTo(...P(-(SW - 9 + sway), 2));
+    ctx.lineTo(...P(-(SW - 15 + sway), -18));
+    ctx.lineTo(...P(-5, -16));
+    ctx.lineTo(...P(BW - 1, -70));
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,205,245,.22)'; ctx.lineWidth = 1; ctx.stroke();
-
-    // 腿
-    ctx.fillStyle = '#081520';
-    ctx.fillRect(px(-11) - (f < 0 ? 0 : 0), by + 44, 9, 22);
-    ctx.fillRect(px(2), by + 44, 9, 22);
-    ctx.fillStyle = '#0f2532';
-    ctx.fillRect(px(-13), by + 62, 12, 5);
-    ctx.fillRect(px(1), by + 62, 12, 5);
-
-    // 躯干：黑底 + 冰甲胸板
-    ctx.fillStyle = '#0a1824';
-    ctx.fillRect(px(-12) - (f > 0 ? 0 : 0), by + 16, 24, 30);
-    ctx.fillStyle = '#cfe9f7';
+    ctx.strokeStyle = 'rgba(160,225,255,.45)'; ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(px(-11), by + 18);
-    ctx.lineTo(px(0), by + 14);
-    ctx.lineTo(px(11), by + 18);
-    ctx.lineTo(px(9), by + 34);
-    ctx.lineTo(px(0), by + 39);
-    ctx.lineTo(px(-9), by + 34);
-    ctx.closePath(); ctx.fill();
-    // 甲上的裂纹 / 冷光
-    ctx.strokeStyle = 'rgba(120,205,245,.75)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(px(-4), by + 19); ctx.lineTo(px(-1), by + 26); ctx.lineTo(px(-5), by + 33);
-    ctx.moveTo(px(4), by + 19); ctx.lineTo(px(2), by + 27); ctx.lineTo(px(6), by + 33);
+    ctx.moveTo(...P(-BW - 1, -70));
+    ctx.lineTo(...P(-(SW + 5 + sway), -34));
+    ctx.lineTo(...P(-(SW - 2 + sway), 0));
     ctx.stroke();
-    // 腰带
-    ctx.fillStyle = '#12303f'; ctx.fillRect(px(-11), by + 40, 22, 5);
 
-    // 肩甲：两块向外翘的冰
-    for (const s of [-1, 1]) {
-      ctx.fillStyle = '#e6f6ff';
-      ctx.beginPath();
-      ctx.moveTo(px(s * 11), by + 14);
-      ctx.lineTo(px(s * 19), by + 19);
-      ctx.lineTo(px(s * 16), by + 27);
-      ctx.lineTo(px(s * 10), by + 24);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(110,190,235,.6)'; ctx.lineWidth = 1; ctx.stroke();
-    }
+    // 腿 + 靴
+    ctx.fillStyle = '#0d2231';
+    R(-BW, -20, 11, 16); R(BW - 11, -20, 11, 16);
+    ctx.fillStyle = '#1b4055';
+    R(-BW - 2, -6, 15, 6); R(BW - 13, -6, 15, 6);
+    ctx.fillStyle = 'rgba(180,235,255,.65)';
+    R(-BW - 2, -6, 15, 2); R(BW - 13, -6, 15, 2);
 
-    // 头盔：锥顶 + 面缝
-    ctx.fillStyle = '#0c1e2b';
+    // 躯干：深青钢，正面一条亮边
+    ctx.fillStyle = '#17384b'; R(-BW, -52, BW * 2, 36);
+    ctx.fillStyle = 'rgba(255,255,255,.10)'; R(-BW + 1, -52, 9, 36);
+    ctx.fillStyle = '#0a1723'; R(BW - 4, -52, 4, 36);
+    ctx.fillStyle = 'rgba(190,240,255,.85)'; R(BW - 4, -52, 2, 36);   // 前缘冷光
+    ctx.fillStyle = 'rgba(190,240,255,.35)'; R(-BW, -52, 2, 36);
+    // 胸口裂纹
+    ctx.strokeStyle = 'rgba(175,240,255,.9)'; ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(px(-11), by + 16);
-    ctx.lineTo(px(-8), by - 1);
-    ctx.lineTo(px(0), by - 5);
-    ctx.lineTo(px(8), by - 1);
-    ctx.lineTo(px(11), by + 16);
+    ctx.moveTo(...P(-6, -50)); ctx.lineTo(...P(-3, -41)); ctx.lineTo(...P(-7, -33)); ctx.lineTo(...P(-4, -24));
+    ctx.moveTo(...P(5, -50)); ctx.lineTo(...P(3, -42)); ctx.lineTo(...P(7, -35));
+    ctx.stroke();
+    ctx.fillStyle = '#2c6a8a'; R(-BW, -21, BW * 2, 5);
+    ctx.fillStyle = '#9fe4ff'; R(-3, -21, 6, 5);
+    // 甲裙
+    ctx.fillStyle = '#0e2434';
+    ctx.beginPath();
+    ctx.moveTo(...P(-BW + 4, -16)); ctx.lineTo(...P(BW - 4, -16));
+    ctx.lineTo(...P(BW - 7, -1)); ctx.lineTo(...P(-BW + 7, -1));
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(150,225,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
-    // 冠脊
-    ctx.fillStyle = 'rgba(198,240,255,.85)';
-    ctx.fillRect(px(-1.5), by - 8, 3, 5);
-    // 面缝
-    ctx.fillStyle = 'rgba(170,245,255,' + (.78 + .2 * Math.sin(T.t * 6)).toFixed(2) + ')';
-    ctx.fillRect(px(-7), by + 6, 14, 3);
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
-    ctx.fillRect(px(-7), by + 6, 14, 1);
+    ctx.strokeStyle = 'rgba(150,220,255,.4)'; ctx.lineWidth = 1; ctx.stroke();
 
-    // 举盾：残响之盾
-    if (e.guardT > 0) {
-      const gx = px(21), gy = by + 26;
-      ctx.fillStyle = 'rgba(12,34,48,.95)';
-      ctx.beginPath(); ctx.arc(gx, gy, 18, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(159,240,255,.95)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(gx, gy, 18, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = 'rgba(159,240,255,.35)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(gx, gy, 12, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.arc(gx, gy, 5, 0, TAU); ctx.stroke();
+    // 肩甲：冰片压着暗钢，只留一道高光
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#0e2434';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 2), -55));
+      ctx.lineTo(...P(s * SW, -49));
+      ctx.lineTo(...P(s * (SW - 2), -38));
+      ctx.lineTo(...P(s * (BW - 2), -42));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#cfe6f2';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 3), -55));
+      ctx.lineTo(...P(s * SW, -50));
+      ctx.lineTo(...P(s * (SW - 2), -46));
+      ctx.lineTo(...P(s * (BW - 3), -50));
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.beginPath();
+      ctx.moveTo(...P(s * (BW - 3), -55));
+      ctx.lineTo(...P(s * SW, -50));
+      ctx.lineTo(...P(s * (SW - 2), -49));
+      ctx.closePath(); ctx.fill();
     }
 
-    // 剑：细长，平时斜垂在身侧，挥的时候压出去
-    const sw = Math.max(0, EK.swing) / .26;
-    const ang = sw > 0 ? (-1.2 + 2.2 * (1 - sw)) : -.5;
+    // 头盔
+    ctx.fillStyle = '#173c50'; ctx.fillRect(sx - 12, HY, 24, 21);
+    ctx.fillStyle = '#255f7c'; ctx.fillRect(sx - 12, HY, 24, 4);
+    ctx.fillStyle = 'rgba(210,245,255,.55)'; ctx.fillRect(sx - 12, HY + 4, 2, 15);
+    ctx.fillStyle = '#050c13'; ctx.fillRect(sx - 10, HY + 8, 20, 8);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(168,244,255,.95)';
+    ctx.fillRect(sx - 7, HY + 9, 5, 3); ctx.fillRect(sx + 2, HY + 9, 5, 3);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#0b1c28'; ctx.fillRect(sx - 8, HY + 18, 16, 3);
+    // 霜冠：一片冰鳍 + 一根小刺，往后倒
+    ctx.fillStyle = '#e6f7ff';
+    ctx.beginPath();
+    ctx.moveTo(...P(2, -75)); ctx.lineTo(...P(6, -75)); ctx.lineTo(...P(-4, -90)); ctx.lineTo(...P(-8, -86));
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(150,210,240,.8)';
+    ctx.beginPath();
+    ctx.moveTo(...P(-4, -90)); ctx.lineTo(...P(-8, -86)); ctx.lineTo(...P(-6, -76));
+    ctx.closePath(); ctx.fill();
+
+    // 手臂 + 剑（剑尖对着你）
+    const ang = Math.atan2((player.y - camera.y) - sy - 40, (player.x - camera.x) - sx);
+    const hx = sx + Math.cos(ang) * 20, hy = sy - 52 + Math.sin(ang) * 20;
+    ctx.strokeStyle = '#0b1c28'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx + f * 11, sy - 46); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = '#1f4a60'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(sx + f * 11, sy - 48); ctx.lineTo(hx, hy - 1); ctx.stroke();
+    ctx.lineCap = 'butt';
+
     ctx.save();
-    ctx.translate(sx + 13 * f, by + 30);
-    ctx.scale(f, 1);
+    ctx.translate(hx, hy);
     ctx.rotate(ang);
-    ctx.fillStyle = '#12303f'; ctx.fillRect(-4, -5, 8, 11);              // 护手
-    ctx.fillStyle = 'rgba(214,246,255,.95)'; ctx.fillRect(0, -4.5, 46, 3); // 刃
-    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, -4.5, 46, 1);  // 刃口高光
-    ctx.fillStyle = '#8fd8f5'; ctx.fillRect(0, -6, 3, 6);                  // 柄首
+    ctx.fillStyle = '#0d2233'; ctx.fillRect(-7, -3, 12, 6);
+    ctx.fillStyle = '#2a5d78'; ctx.fillRect(4, -5, 3, 10);
+    const sw = Math.max(0, EK.swing) / .26;
+    const blade = 46 - sw * 8;
+    ctx.fillStyle = 'rgba(214,246,255,.92)'; ctx.fillRect(7, -2.5, blade, 5);
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(7, -2.5, blade, 1.6);
+    ctx.fillStyle = '#7fd6f2'; ctx.fillRect(7 + blade, -2, 4, 4);
     ctx.restore();
+
     if (sw > 0) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(159,240,255,' + (.55 * sw).toFixed(3) + ')';
-      ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.arc(sx, by + 28, 54, ang - .95, ang + .55); ctx.stroke();
+      ctx.strokeStyle = 'rgba(159,240,255,' + (.5 * sw).toFixed(3) + ')';
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(sx, sy - 52, 56, ang - .95, ang + .5); ctx.stroke();
       ctx.globalCompositeOperation = 'source-over';
     }
+
+    // 举盾
+    if (e.guardT > 0) {
+      const gx = sx + f * 22, gy = sy - 46;
+      ctx.fillStyle = 'rgba(10,30,44,.95)';
+      ctx.beginPath(); ctx.arc(gx, gy, 17, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(159,240,255,.95)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(gx, gy, 17, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(159,240,255,.32)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(gx, gy, 11, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(gx, gy, 4, 0, TAU); ctx.stroke();
+    }
+
     ctx.restore();
   }
 
