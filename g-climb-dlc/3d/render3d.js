@@ -644,7 +644,8 @@ function buildWorld3D(w, forced) {
      房间比岩壁每侧再宽出 RM：环绕半径 6.2m，房间太窄相机会被甩到墙外（一片全黑） */
   if (indoor) {
     const RM = 3.4, roomL = -RM, roomR = w.width + RM, roomD = 18, roomZ = 8;
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x343a41, roughness: 1, side: THREE.DoubleSide });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x414852, roughness: .98, side: THREE.DoubleSide });
+    const wainMat = new THREE.MeshStandardMaterial({ color: 0x2f353d, roughness: 1, side: THREE.DoubleSide });
     for (const sx of [roomL, roomR]) {
       const sg = new THREE.PlaneGeometry(roomD, w.height * 1.15);
       const sm = new THREE.Mesh(sg, sideMat);
@@ -652,6 +653,11 @@ function buildWorld3D(w, forced) {
       sm.position.set(sx, w.height * 0.5, roomZ);
       sm.receiveShadow = true;
       wallGroup.add(sm);
+      /* 侧墙也有一条踢脚：整面墙不会是一整块死黑 */
+      const wain = new THREE.Mesh(new THREE.PlaneGeometry(roomD, 1.0), wainMat);
+      wain.rotation.y = Math.PI / 2;
+      wain.position.set(sx + (sx === roomL ? .03 : -.03), 0.5, roomZ);
+      wallGroup.add(wain);
     }
     const capGeo = new THREE.PlaneGeometry(w.width + RM * 2, roomD);
     const capMat = new THREE.MeshStandardMaterial({ color: 0x2b3037, roughness: 1, side: THREE.DoubleSide });
