@@ -35,7 +35,7 @@ sun.shadow.bias = -0.0009;
 sun.shadow.normalBias = 0.05;
 sun.shadow.radius = 2.2;
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 2.0));
+scene.add(new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 2.1));
 const fill = new THREE.DirectionalLight(0x8fb2d6, 0.42);
 fill.position.set(6, -3, 8);
 scene.add(fill);
@@ -62,63 +62,176 @@ function seamPointsOf(w) {
   return out;
 }
 
-/* 位移：岩壁本身的隆起（relief）、岩点处的小凹坑、层理噪声 */
+/* 位移场：把「岩壁的体块」真的做出来，不是贴一张图
+   —— 大块隆起/凹陷、每颗抓手是凹进去的岩囊（口沿还微微凸起一圈）、
+      每条裂缝沿数据里的折线挖成沟槽；室外天然口袋是凹的，室内树脂点是凸的。 */
+function seamPolylines(w) {
+  const out = [];
+  for (const s of w.seams || []) {
+    const pts = s.pts || s.points || s.pt;
+    if (Array.isArray(pts) && pts.length > 1) out.push(pts);
+  }
+  return out;
+}
+
+/* 值噪声 + fBm：不规则，不会像正弦那样到处出现同一条波纹 */
+function hash2(i, j) {
+  let h = i * 374761393 + j * 668265263;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) & 0x7fffffff) / 0x7fffffff;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c2 = hash2(xi, yi + 1), d2 = hash2(xi + 1, yi + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c2 * (1 - u) + d2 * u) * v;
+}
+function fbm(x, y, oct) {
+  let s = 0, amp = 0.5, f = 1, norm = 0;
+  for (let o = 0; o < (oct || 3); o++) {
+    s += (vnoise(x * f, y * f) - 0.5) * 2 * amp;
+    norm += amp; amp *= 0.5; f *= 2.07;
+  }
+  return s / (norm || 1);
+}
+
 function buildDepth(w, W) {
   const indoor = w.env === 'indoor';
-  const gx = 200, gy = Math.max(60, Math.round(200 * w.height / w.width));
-  const cell = w.width / gx;
-  const D = new Float32Array((gx + 1) * (gy + 1));
-  const relief = (w.relief || []).slice();
-  const holds = (w.holds || []);
-  /* 岩点按行分桶，避免逐点扫全部 */
-  const bandH = w.height / 60, bands = Array.from({ length: 62 }, () => []);
-  for (const h of holds) {
-    const b = Math.max(0, Math.min(61, Math.floor(h.y / bandH)));
-    bands[b].push(h);
+  const gx = Math.max(240, Math.min(430, Math.round(w.width * 26)));
+  const gy = Math.max(140, Math.round(gx * w.height / w.width));
+  const nx = gx + 1, ny = gy + 1;
+  const D = new Float32Array(nx * ny);
+  const cw = w.width / gx, ch = w.height / gy;
+  const at = (i, j) => j * nx + i;
+
+  /* 1) 低频体积：用分形噪声代替正弦，岩面才不会出现周期性「皱布」纹 */
+  for (let j = 0; j < ny; j++) {
+    const y = j * ch;
+    for (let i = 0; i < nx; i++) {
+      const x = i * cw;
+      let v = fbm(x * 0.42, y * 0.42, 3) * 0.028;   /* 大起伏：岩壁本身有厚薄 */
+      v += (1 - Math.abs(fbm(x * 0.95 + 3.1, y * 0.95, 2))) * 0.008; /* 脊：岩层的棱 */
+      v -= 0.014;
+      D[at(i, j)] = v;
+    }
   }
-  for (let j = 0; j <= gy; j++) {
-    const y = w.height * j / gy;
-    const near = [];
-    const b0 = Math.max(0, Math.floor(y / bandH) - 1), b1 = Math.min(61, b0 + 2);
-    for (let b = b0; b <= b1; b++) for (const h of bands[b]) near.push(h);
-    for (let i = 0; i <= gx; i++) {
-      const x = w.width * i / gx;
-      let d = 0;
-      /* 低频起伏：让整面岩壁有体积，不是一张纸 */
-      d += (Math.sin(x * 0.55 + 1.2) * Math.cos(y * 0.42 + 0.4) * 0.072)
-        + (Math.sin(x * 1.31 + y * 0.87) * 0.038)
-        + (Math.sin(y * 2.1 + x * 0.3) * 0.02);
-      for (const r of relief) {
-        const dx = (x - r.x) / (r.rx || 1), dy = (y - r.y) / (r.ry || 1);
-        const q = dx * dx + dy * dy;
-        if (q > 3.2) continue;
-        const f = Math.exp(-q * 1.25);
-        d += (r.a || 0.14) * (r.lit >= 0 ? 1 : -1) * f * 1.18;
+
+  /* 高斯鼓包：以米为单位，就地累加 */
+  const bump = (cx, cy, rx, ry, amp, k) => {
+    if (!amp) return;
+    const i0 = Math.max(0, Math.floor((cx - rx) / cw)), i1 = Math.min(gx, Math.ceil((cx + rx) / cw));
+    const j0 = Math.max(0, Math.floor((cy - ry) / ch)), j1 = Math.min(gy, Math.ceil((cy + ry) / ch));
+    for (let j = j0; j <= j1; j++) {
+      const qy = (j * ch - cy) / ry;
+      for (let i = i0; i <= i1; i++) {
+        const qx = (i * cw - cx) / rx;
+        const q = qx * qx + qy * qy;
+        if (q > 1) continue;
+        D[at(i, j)] += amp * Math.exp(-q * (k || 1.2));
       }
-      for (const h of near) {
-        const hw = Math.max(0.12, h.w * 0.055);
-        const dx = (x - h.x) / (hw * 1.5), dy = (y - h.y) / (hw * 1.15);
-        const q = dx * dx + dy * dy;
-        if (q > 3.4) continue;
-        /* 室内是钉在板上的树脂点（凸），室外是天然口袋（凹） */
-        d += (indoor ? 1 : -1) * 0.055 * Math.exp(-q * 2.1);
+    }
+  };
+  /* 沿线段挖沟：取最深的那条，重叠处不会越挖越深 */
+  const carve = (ax, ay, bx, by, r, amp) => {
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / cw)), i1 = Math.min(gx, Math.ceil((Math.max(ax, bx) + r) / cw));
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / ch)), j1 = Math.min(gy, Math.ceil((Math.max(ay, by) + r) / ch));
+    const vx = bx - ax, vy = by - ay, vl = vx * vx + vy * vy || 1e-6;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cw - ax, py = j * ch - ay;
+        let t = (px * vx + py * vy) / vl;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const dx = px - vx * t, dy = py - vy * t;
+        const q = (dx * dx + dy * dy) / (r * r);
+        if (q >= 1) continue;
+        const v = D[at(i, j)] + amp * (1 - q) * (1 - q);
+        if (v < D[at(i, j)]) D[at(i, j)] = v;
       }
-      /* 四边收平：岩壁边缘不能鼓出唇边，要跟地面接得平 */
-      const mx = Math.min(x, w.width - x) / (w.width * 0.018);
-      const my = Math.min(y, w.height - y) / (w.height * 0.012);
-      d *= Math.max(0, Math.min(1, Math.min(mx, my)));
-      D[j * (gx + 1) + i] = d;
+    }
+  };
+
+  /* 2) 大块隆起 / 凹陷 */
+  for (const r of w.relief || []) {
+    bump(r.x, r.y, (r.rx || 1) * 1.7, (r.ry || 1) * 1.7,
+      (r.a || 0.14) * (r.lit >= 0 ? 1 : -1) * 1.45, 1.15);
+  }
+
+  /* 3) 抓手：室外是凹进去的天然口袋（口沿一圈微微凸起），室内是凸起的树脂点 */
+  for (const h of w.holds || []) {
+    const hw = Math.max(0.13, (h.w || 30) * 0.058);
+    if (indoor) {
+      bump(h.x, h.y, hw * 1.12, hw * 0.98, 0.055, 2.0);
+      bump(h.x, h.y, hw * 2.15, hw * 1.85, -0.02, 1.1);
+    } else {
+      bump(h.x, h.y, hw * 2.2, hw * 1.9, 0.02, 1.25);
+      bump(h.x, h.y, hw * 1.22, hw * 1.04, -0.078, 1.9);
+    }
+  }
+
+  /* 4) 裂缝：沿折线挖成沟 */
+  for (const pts of seamPolylines(w)) {
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p0 = pts[k], p1 = pts[k + 1];
+      carve(p0.x, p0.y, p1.x, p1.y, 0.055, -0.078);
+    }
+  }
+
+  /* 5) 四边收平，跟地面接得上 */
+  for (let j = 0; j < ny; j++) {
+    const y = j * ch;
+    const my = Math.max(0, Math.min(1, Math.min(y, w.height - y) / (w.height * 0.012)));
+    for (let i = 0; i < nx; i++) {
+      const x = i * cw;
+      const mx = Math.max(0, Math.min(1, Math.min(x, w.width - x) / (w.width * 0.018)));
+      D[at(i, j)] *= Math.min(mx, my);
     }
   }
   return { D, gx, gy };
 }
 
+/* 用同一套位移场烘一张法线贴图：几何之外再补一层细碎凹凸，
+   近看石头有砂粒和凿痕，不是一张平照片 */
+function buildNormalMap(m, ratio) {
+  const nx = m.gx + 1, ny = m.gy + 1, D = m.D;
+  const wpx = 1024, hpx = Math.max(96, Math.min(1536, Math.round(wpx * ratio)));
+  const c = document.createElement('canvas');
+  c.width = wpx; c.height = hpx;
+  const g = c.getContext('2d');
+  const img = g.createImageData(wpx, hpx);
+  const at = (i, j) => D[Math.max(0, Math.min(ny - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
+  const stx = Math.max(1, Math.round(m.gx / wpx)), sty = Math.max(1, Math.round(m.gy / hpx));
+  for (let py = 0; py < hpx; py++) {
+    const j = Math.round((1 - py / hpx) * (ny - 1));
+    for (let px = 0; px < wpx; px++) {
+      const i = Math.round(px / wpx * (nx - 1));
+      const l = at(i - stx, j), r = at(i + stx, j), dn = at(i, j - sty), up = at(i, j + sty);
+      let nX = (l - r) * 3.4, nY = (dn - up) * 3.4, nZ = 1;
+      const len = Math.sqrt(nX * nX + nY * nY + 1) || 1;
+      const o = (py * wpx + px) * 4;
+      img.data[o] = (nX / len * .5 + .5) * 255;
+      img.data[o + 1] = (nY / len * .5 + .5) * 255;
+      img.data[o + 2] = (nZ / len * .5 + .5) * 255;
+      img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/* 世界坐标 (x,y) → 位移场高度（双线性，别让网格出现台阶） */
 function depthAt(x, y) {
   const m = state.depth; if (!m) return 0;
   const fx = Math.max(0, Math.min(m.gx, x / state.world.width * m.gx));
   const fy = Math.max(0, Math.min(m.gy, y / state.world.height * m.gy));
-  const i = Math.round(fx), j = Math.round(fy);
-  return m.D[j * (m.gx + 1) + i] || 0;
+  const i = Math.floor(fx), j = Math.floor(fy);
+  const tx = fx - i, ty = fy - j;
+  const ix = j * (m.gx + 1) + i;
+  const a = m.D[ix] || 0, b = m.D[ix + 1] || 0;
+  const c = m.D[ix + (m.gx + 1)] || 0, d = m.D[ix + (m.gx + 1) + 1] || 0;
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
 }
 state.depthAt = depthAt;
 
@@ -181,7 +294,7 @@ function buildWorld3D(w, forced) {
   state.world = w;
   state.depth = buildDepth(w, bake.worldW);
 
-  const SEG_X = 190, SEG_Y = Math.max(64, Math.round(SEG_X * w.height / w.width));
+  const SEG_X = 240, SEG_Y = Math.max(96, Math.round(SEG_X * w.height / w.width));
   const geo = new THREE.PlaneGeometry(w.width, w.height, SEG_X, SEG_Y);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -194,6 +307,8 @@ function buildWorld3D(w, forced) {
 
   const mat = new THREE.MeshStandardMaterial({
     map: wallTex, roughness: .96, metalness: 0,
+    normalMap: buildNormalMap(state.depth, w.height / w.width),
+    normalScale: new THREE.Vector2(0.5, 0.5),
     side: THREE.FrontSide
   });
   wallMesh = new THREE.Mesh(geo, mat);
@@ -244,7 +359,7 @@ function buildWorld3D(w, forced) {
 
   /* 地面 / 地垫（碎石 vs 岩馆地垫，带贴图与贴墙阴影带） */
   const indoor = w.env === 'indoor';
-  sun.intensity = indoor ? 1.72 : 1.95;
+  sun.intensity = indoor ? 2.12 : 2.16;
   sun.color.set(indoor ? 0xfff1e2 : 0xfff3e2);
   const groundGeo = new THREE.PlaneGeometry(w.width * 3 + 24, 26, 24, 8);
   const gpos = groundGeo.attributes.position;
@@ -774,9 +889,9 @@ function syncCamera(G, cam, zoom, W, H2) {
   const halfW = halfH * camera.aspect;
   s.left = -halfW * 1.35; s.right = halfW * 1.35;
   s.top = halfH * 1.35; s.bottom = -halfH * 1.35;
-  s.near = 0.4; s.far = d * 4 + 40;
+  s.near = 0.6; s.far = d * 5 + 60;
   s.updateProjectionMatrix();
-  sun.position.set(cx - halfW * 0.8, cy + halfH * 1.1, d + 3.2);
+  sun.position.set(cx - halfW * 0.78, cy + halfH * 0.92, d * 1.35);
   sun.target.position.set(cx, cy, 0);
   sun.target.updateMatrixWorld();
   sun.shadow.normalBias = 0.02 + 0.02 * (halfH / 8);
@@ -837,7 +952,7 @@ window.__R3D = {
   },
   /* 拖空白：绕攀爬者转视角 */
   orbitBy: (dx, dy) => {
-    state.yaw = Math.max(-1.25, Math.min(1.25, (state.yaw || 0) - dx * 0.006));
+    state.yaw = Math.max(-1.42, Math.min(1.42, (state.yaw || 0) - dx * 0.006));
     state.pitch = Math.max(-0.95, Math.min(0.95, (state.pitch || 0) + dy * 0.005));
   },
   resetOrbit: () => { state.yaw = 0; state.pitch = 0; },
