@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>定罪之厅 · 霜冠残响 — DLC 测试版</title>
+<style>
+  html,body{margin:0;height:100%;height:100dvh;background:#0e1116;overflow:hidden;font-family:"Microsoft YaHei",system-ui,sans-serif;
+            touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+            -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  #wrap{position:fixed;inset:0;display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  canvas{display:block;cursor:crosshair;image-rendering:pixelated;box-shadow:0 0 0 1px #20262e;touch-action:none}
+  /* 竖屏（iPad/手机竖着拿）：画布按短边铺满，上下留白用同一套配色补上，别让黑边看着像坏掉 */
+  body.portrait{background:radial-gradient(120% 80% at 50% 42%,#141b26 0%,#0b0f15 60%,#080b10 100%)}
+  body.portrait canvas{box-shadow:0 0 0 1px #232c38,0 18px 60px rgba(0,0,0,.65)}
+  #hud{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;color:#8fa8c4;font-size:12px;
+       background:rgba(8,14,24,.55);padding:5px 12px;border-radius:8px;pointer-events:none;white-space:nowrap;
+       max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  body.portrait #hud{white-space:normal;text-align:center;line-height:1.5;max-width:min(92vw,560px);
+       bottom:calc(6px + env(safe-area-inset-bottom));font-size:11.5px;border-radius:10px}
+  #rotTip{display:none;position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);
+       color:#9fb6cd;font-size:12px;background:rgba(8,14,24,.5);padding:5px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
+  body.portrait #rotTip{display:block}
+  #build{position:fixed;left:8px;top:6px;color:#5d7d9c;font-size:10px;font-family:Consolas,monospace;
+         pointer-events:none;opacity:.85;letter-spacing:.5px}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="960" height="540"></canvas></div>
+<div id="build">DLC 测试版 · 霜冠残响 v0.1</div>
+<div id="rotTip">竖屏也能玩 · 横过来视野更宽</div>
+<div id="hud">LMB melee (wheel = 6 blades) · Q shoot · 1~9 cast · RMB hold to aim · Shift dash · A/D move · Space/W jump · Esc settings</div>
+<script src="/owner.js?v=3"></script><script src="pixel-currency.js?v=20261223a"></script><script src="combat-art.js?v=20261223a"></script><script>window.XZ_OFFICIAL=true;window.drawTestPanel=function(){};</script><script src="main.js?v=20261223a"></script><script src="pixel-art.js?v=20261223a"></script><script src="pixel-knights.js?v=20261223a"></script><script src="characters-skins.js?v=20261223a"></script><script src="mage-shop.js?v=20261223a"></script><script src="trial-hub.js?v=20261223a"></script><script src="dlc.js?v=20261223a"></script>
+</body>
+</html>
+
