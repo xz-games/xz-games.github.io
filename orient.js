@@ -25,8 +25,8 @@
   D.addEventListener('visibilitychange', function () { if (!D.hidden) refit(); });
 
   var css = ''
-    + '#xzOrientBtn{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(46px + env(safe-area-inset-bottom));'
-    + 'z-index:2147483000;width:32px;height:32px;padding:0;margin:0;border-radius:9px;border:1px solid rgba(160,190,220,.26);'
+    + '#xzOrientBtn{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));'
+    + 'z-index:2147483000;width:30px;height:30px;padding:0;margin:0;border-radius:9px;border:1px solid rgba(160,190,220,.26);'
     + 'background:rgba(10,16,26,.40);color:#c3d6ea;font:600 13px/1 "Microsoft YaHei",system-ui,sans-serif;'
     + 'display:flex;align-items:center;justify-content:center;opacity:.42;transition:opacity .22s,background .22s;'
     + 'backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);touch-action:manipulation;'
