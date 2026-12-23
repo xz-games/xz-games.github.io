@@ -1061,7 +1061,7 @@
   /* =================================================================
      DLC 扩展：起跳 / 单手 / 站立 / 坡度   （原版玩法一行没动，全是新增）
      ================================================================= */
-  var DLC = { jumpCost: 50, armFactor: 2.2 };
+  var DLC = { jumpCost: 50, armFactor: 3.0 };
 
   /* 当前高度所在的坡度系数：竖直 1、仰角 2、天花板 5、缓坡 0.5 */
   function tiltBandsOf(w) {
@@ -1233,7 +1233,7 @@
     var tm = tiltAt(G.body.y);
     G.tiltMul = tm; G.tiltName = tiltNameAt(G.body.y);
     mul *= tm;
-    /* DLC：只剩一只手挂着 —— 单手消耗是正常的 4 倍 */
+    /* DLC：只剩一只手挂着 —— 单手消耗是正常的 3 倍 */
     if (G.oneHand && h === 1) mul *= DLC.armFactor;
     var idle = (performance.now() - G.lastGrab) > 900 && G.dragging < 0;
     var resting = (h >= 1 && f >= 2 && idle && !G.falling);
