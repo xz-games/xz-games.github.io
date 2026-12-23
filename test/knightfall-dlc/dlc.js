@@ -767,6 +767,17 @@
     g.fillStyle = '#5b6472';
     g.fillText('/ ' + FLOORS + ' 层', 72 + String(s.floor).length * 96, 380);
 
+    // 见过墙缝里那位：盖一枚小印，别人一看就知道你多走了一步
+    if (loadBest().orig) {
+      g.save(); g.translate(W - 188, 452); g.rotate(-.075);
+      g.strokeStyle = 'rgba(166,54,42,.82)'; g.lineWidth = 3;
+      g.strokeRect(-80, -34, 160, 68);
+      g.fillStyle = 'rgba(166,54,42,.92)'; g.textAlign = 'center';
+      g.font = '700 27px "Microsoft YaHei", system-ui'; g.fillText('原罪之印', 0, 4);
+      g.font = '13px "Microsoft YaHei", system-ui'; g.fillText('THE SIN UNDER THE WALL', 0, 24);
+      g.restore(); g.textAlign = 'left';
+    }
+
     const rows = [
       ['誓约等级', ['—', 'I', 'II', 'III'][s.vow]],
       ['完美格挡', s.perfect + ' 次'],
