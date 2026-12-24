@@ -36,7 +36,10 @@ sun.shadow.normalBias = 0.05;
 sun.shadow.radius = 2.2;
 scene.add(sun);
 scene.add(new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72));
-const fill = new THREE.DirectionalLight(0xa8c3d8, 0.82);
+const fill = new THREE.DirectionalLight(0xb9c9dc, 0.92);
+/* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
+const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
+scene.add(rim);
 fill.position.set(6, -3, 8);
 scene.add(fill);
 
@@ -607,12 +610,12 @@ function buildWorld3D(w, forced) {
   geo.computeVertexNormals();
   geo.translate(0, 0, 0);
 
-  const mat = new THREE.MeshStandardMaterial({
-    map: wallTex, roughness: .96, metalness: 0,
+  const mat = addRockDetail(new THREE.MeshStandardMaterial({
+    map: wallTex, roughness: .95, metalness: 0,
     normalMap: buildNormalMap(state.depth, w.height / w.width),
     normalScale: new THREE.Vector2(0.95, 0.95),
     side: THREE.FrontSide
-  });
+  }));
   wallMesh = new THREE.Mesh(geo, mat);
   wallMesh.position.set(w.width / 2, w.height / 2, 0);
   wallMesh.castShadow = true;
@@ -629,7 +632,7 @@ function buildWorld3D(w, forced) {
     bp.setZ(i, -depthAt(bx, by) - T);
   }
   bodyGeo.computeVertexNormals();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6f767c, roughness: 1, flatShading: true, side: THREE.DoubleSide });
+  const bodyMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6f767c, roughness: 1, flatShading: true, side: THREE.DoubleSide }));
   bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.position.copy(wallMesh.position);
   wallGroup.add(bodyMesh);
@@ -858,41 +861,61 @@ function weave(g, S, step, a) {
 }
 
 const TEX = {
-  jacket: texCanvas(256, (g, S) => {
+  jacket: texCanvas(512, (g, S) => {
     g.fillStyle = '#dd7434'; g.fillRect(0, 0, S, S);
-    weave(g, S, 4, .018);
-    grain(g, S, 3200, .07);
-    g.strokeStyle = 'rgba(120,48,8,.30)'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
-    g.strokeStyle = 'rgba(120,48,8,.10)'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, S * .24); g.lineTo(S, S * .26); g.stroke();
-    g.fillStyle = 'rgba(212,224,230,.30)'; g.fillRect(0, S * .885, S, S * .018);
-    g.fillStyle = 'rgba(70,32,10,.18)'; g.fillRect(0, S * .905, S, 1);
-    g.fillStyle = '#c9541a'; g.fillRect(S * .44, S * .42, S * .12, S * .07);
-    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(S * .455, S * .445, S * .09, 2);
-    for (let i = 0; i < 12; i++) {
-      g.strokeStyle = 'rgba(90,36,6,' + (0.05 + Math.random() * 0.06).toFixed(3) + ')';
-      g.lineWidth = 2 + Math.random() * 5;
-      const y0 = Math.random() * S;
-      g.beginPath(); g.moveTo(0, y0);
-      g.bezierCurveTo(S * .3, y0 + (Math.random() - .5) * 26, S * .7, y0 + (Math.random() - .5) * 26, S, y0 + (Math.random() - .5) * 14);
+    weave(g, S, 3, .020);
+    grain(g, S, 14000, .06);
+    /* 沿长度方向的褶皱：宽的明暗带 + 细的压痕，全部竖向走，贴到胳膊腿上不会变成一圈圈 */
+    for (let i = 0; i < 26; i++) {
+      const x = Math.random() * S, w = S * (.008 + Math.random() * .035);
+      const dark = Math.random() < .55;
+      g.fillStyle = dark
+        ? 'rgba(92,34,8,' + (.05 + Math.random() * .10).toFixed(3) + ')'
+        : 'rgba(255,206,158,' + (.04 + Math.random() * .07).toFixed(3) + ')';
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.bezierCurveTo(x + (Math.random() - .5) * S * .10, S * .33, x + (Math.random() - .5) * S * .10, S * .66, x, S);
+      g.lineWidth = w;
+      g.strokeStyle = g.fillStyle;
       g.stroke();
     }
-    vignette(g, S, .26);
-  }),
-  pants: texCanvas(256, (g, S) => {
-    g.fillStyle = '#33414f'; g.fillRect(0, 0, S, S);
-    weave(g, S, 4, .026);
-    grain(g, S, 3200, .09);
-    g.strokeStyle = 'rgba(18,30,42,.30)'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
-    for (let i = 0; i < 16; i++) {
-      g.strokeStyle = 'rgba(12,20,30,' + (0.05 + Math.random() * 0.08).toFixed(3) + ')';
-      g.lineWidth = 2 + Math.random() * 6;
-      const y0 = Math.random() * S;
-      g.beginPath(); g.moveTo(0, y0); g.lineTo(S, y0 + (Math.random() - .5) * 18); g.stroke();
+    /* 细压痕 */
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * S;
+      g.strokeStyle = 'rgba(70,28,6,' + (.03 + Math.random() * .05).toFixed(3) + ')';
+      g.lineWidth = 1 + Math.random() * 2;
+      g.beginPath();
+      g.moveTo(x, S * Math.random() * .3);
+      g.bezierCurveTo(x + (Math.random() - .5) * 20, S * .4, x + (Math.random() - .5) * 20, S * .7, x + (Math.random() - .5) * 10, S * (.7 + Math.random() * .3));
+      g.stroke();
     }
-    vignette(g, S, .24);
+    /* 一道侧缝 + 下摆反光条（只在躯干上读得对，腿上是袖口的观感） */
+    g.strokeStyle = 'rgba(120,48,8,.26)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
+    g.fillStyle = 'rgba(212,224,230,.26)'; g.fillRect(0, S * .885, S, S * .014);
+    g.fillStyle = 'rgba(70,32,10,.16)'; g.fillRect(0, S * .903, S, 1);
+    g.fillStyle = '#c9541a'; g.fillRect(S * .44, S * .42, S * .12, S * .055);
+    g.fillStyle = 'rgba(255,255,255,.42)'; g.fillRect(S * .455, S * .445, S * .09, 2);
+    vignette(g, S, .22);
+  }),
+  pants: texCanvas(512, (g, S) => {
+    g.fillStyle = '#33414f'; g.fillRect(0, 0, S, S);
+    weave(g, S, 3, .028);
+    grain(g, S, 14000, .08);
+    for (let i = 0; i < 24; i++) {
+      const x = Math.random() * S;
+      g.strokeStyle = (Math.random() < .6)
+        ? 'rgba(10,18,28,' + (.05 + Math.random() * .10).toFixed(3) + ')'
+        : 'rgba(122,142,164,' + (.03 + Math.random() * .06).toFixed(3) + ')';
+      g.lineWidth = S * (.006 + Math.random() * .03);
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.bezierCurveTo(x + (Math.random() - .5) * S * .09, S * .3, x + (Math.random() - .5) * S * .09, S * .68, x, S);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(18,30,42,.26)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
+    vignette(g, S, .22);
   }),
   helmet: texCanvas(256, (g, S) => {
     g.fillStyle = '#f2eee0'; g.fillRect(0, 0, S, S);
@@ -933,6 +956,119 @@ const BUMP = (function () {
   t.repeat.set(3, 3);
   return t;
 })();
+
+
+/* ---------- 岩壁细节层 ----------
+   烘焙出来的那张大图只有“大块的岩层走势”，细节全靠它一张图拉伸铺满整面墙，
+   靠近了就是「一张图糊在墙上」。这里再叠两层按世界坐标平铺的细节：
+   一层是明暗颗粒（石粒、麻点、盐霜），一层是细起伏的法线（微小的坑洼）。
+   平铺周期 0.9m / 0.13m 两种尺度混在一起，看不出重复。 */
+const ROCK = (function () {
+  const S = 512;
+  const sizes = [8, 16, 32, 64, 128];
+  const wts = [0.46, 0.26, 0.15, 0.08, 0.05];
+  const grids = [];
+  for (let gi = 0; gi < sizes.length; gi++) {
+    const n = sizes[gi], a = new Float32Array(n * n);
+    let sd = 97 + n * 131;
+    for (let i = 0; i < a.length; i++) { sd = (sd * 16807) % 2147483647; a[i] = sd / 2147483647; }
+    grids.push({ a: a, n: n });
+  }
+  const sm = (t) => t * t * (3 - 2 * t);
+  function smp(a, n, x, y) {
+    x -= Math.floor(x / n) * n; y -= Math.floor(y / n) * n;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = sm(x - x0), fy = sm(y - y0);
+    const x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
+    const t = a[y0 * n + x0] * (1 - fx) + a[y0 * n + x1] * fx;
+    const b = a[y1 * n + x0] * (1 - fx) + a[y1 * n + x1] * fx;
+    return t * (1 - fy) + b * fy;
+  }
+  const hgt = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0;
+    for (let o = 0; o < grids.length; o++) {
+      const g = grids[o];
+      v += wts[o] * smp(g.a, g.n, x / S * g.n, y / S * g.n);
+    }
+    /* 石粒：细密的硬颗粒，读作砂岩的砂 */
+    const g2 = grids[3];
+    const gr = smp(g2.a, g2.n, x / S * g2.n * 4.0, y / S * g2.n * 4.0) - .5;
+    hgt[y * S + x] = v + gr * 0.10;
+  }
+
+  /* 明暗贴图：以 128 为中性灰，形成 ±30 的斑驳 + 颗粒 */
+  const ca = document.createElement('canvas'); ca.width = ca.height = S;
+  const ga = ca.getContext('2d');
+  const ia = ga.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) {
+    const v = hgt[i];
+    const lum = 176 + (v - .5) * 96 + (Math.random() - .5) * 14;
+    const tint = (Math.random() - .5) * 6;
+    ia.data[i * 4] = Math.max(0, Math.min(255, lum + tint));
+    ia.data[i * 4 + 1] = Math.max(0, Math.min(255, lum));
+    ia.data[i * 4 + 2] = Math.max(0, Math.min(255, lum - tint));
+    ia.data[i * 4 + 3] = 255;
+  }
+  ga.putImageData(ia, 0, 0);
+
+  /* 法线贴图：由同一张高度场求差 */
+  const cn = document.createElement('canvas'); cn.width = cn.height = S;
+  const gn = cn.getContext('2d');
+  const inn = gn.createImageData(S, S);
+  const at = (x, y) => hgt[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * 2.6;
+    const dy = (at(x, y + 1) - at(x, y - 1)) * 2.6;
+    let nx = -dx, ny = -dy, nz = 1;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    const i = (y * S + x) * 4;
+    inn.data[i] = (nx / l * .5 + .5) * 255;
+    inn.data[i + 1] = (ny / l * .5 + .5) * 255;
+    inn.data[i + 2] = (nz / l * .5 + .5) * 255;
+    inn.data[i + 3] = 255;
+  }
+  gn.putImageData(inn, 0, 0);
+
+  const mk = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    t.needsUpdate = true;
+    return t;
+  };
+  return { albedo: mk(ca, true), normal: mk(cn, false), ready: true };
+})();
+
+/* 把细节层挂到岩壁材质上：世界坐标 uv，两张图按 0.9m / 0.32m 叠加，弱一点的第二层做法线 */
+function addRockDetail(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockA = { value: ROCK.albedo };
+    sh.uniforms.rockN = { value: ROCK.normal };
+    sh.vertexShader = 'varying vec2 vRockXZ;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vRockXZ = (modelMatrix * vec4(position, 1.0)).xy;'
+    );
+    sh.fragmentShader =
+      'uniform sampler2D rockA;\nuniform sampler2D rockN;\nvarying vec2 vRockXZ;\n' +
+      sh.fragmentShader
+        .replace('#include <map_fragment>',
+          '#include <map_fragment>\n' +
+          '  vec3 rA = texture2D(rockA, vRockXZ * 1.11).rgb;\n' +
+          '  vec3 rB = texture2D(rockA, vRockXZ * 3.05 + vec2(0.37, 0.61)).rgb;\n' +
+          '  vec3 rC = texture2D(rockA, vRockXZ * 7.9 + vec2(0.73, 0.19)).rgb;\n' +
+          '  diffuseColor.rgb *= mix(vec3(1.0), rA, 0.55) * mix(vec3(1.0), rB, 0.34) * mix(vec3(1.0), rC, 0.20);\n')
+        .replace('#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\n' +
+          '  vec3 rN1 = texture2D(rockN, vRockXZ * 2.2).xyz * 2.0 - 1.0;\n' +
+          '  vec3 rN2 = texture2D(rockN, vRockXZ * 6.6 + vec2(0.21, 0.55)).xyz * 2.0 - 1.0;\n' +
+          '  vec2 rNxy = rN1.xy * 0.72 + rN2.xy * 0.42;\n' +
+          '  normal = normalize(normal + (viewMatrix * vec4(rNxy, 0.0, 0.0)).xyz);\n');
+  };
+  mat.customProgramCacheKey = () => 'rockdetail-v1';
+  return mat;
+}
 
 function stdMat(color, rough, map) {
   return new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: .02, map: map || null });
@@ -981,10 +1117,10 @@ function bonePart(geo, a, b, mat, rScale) {
 }
 const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .88, TEX.jacket), 0.010),
-  jacketDark: bumpIt(stdMatV(0xb8673d, .90, TEX.jacket), 0.010),
+  jacketDark: bumpIt(stdMatV(0xc9713c, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
   skin: bumpIt(stdMatV(0xffffff, .74, TEX.skin), 0.0045),
-  skinP: bumpIt(stdMat(0xffffff, .74, TEX.skin), 0.0045),
+  skinP: bumpIt(stdMat(0xd9a97f, .74, TEX.skin), 0.0045),
   skinChalk: bumpIt(stdMatV(0xe6ded2, .80, TEX.skin), 0.0045),
   helmet: bumpIt(stdMat(0xd2ccbe, .56, TEX.helmet), 0.004),
   harness: stdMat(0x3a4448, .74),
@@ -1266,7 +1402,7 @@ function syncClimber(G) {
 
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
-  seg(neck, neck.clone().addScaledVector(up, 0.070), 0.052, MAT.skinP, torch);
+  seg(neck, neck.clone().addScaledVector(up, 0.058), 0.046, MAT.skinP, torch);
   const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
   const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
   const head = sh.clone().addScaledVector(up, 0.198).addScaledVector(TO_WALL, 0.01)
@@ -1381,7 +1517,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v21';
+  d.textContent = '3D v22';
   document.body.appendChild(d);
   return d;
 })();
@@ -1427,6 +1563,9 @@ function syncCamera(G, cam, zoom, W, H2) {
   s.near = 0.6; s.far = d * 5 + 60;
   s.updateProjectionMatrix();
   sun.position.set(cx - halfW * 0.78, cy + halfH * 0.92, d * 1.35);
+  rim.position.set(cx + halfW * 0.9, cy + halfH * 0.7, -d * 0.9);
+  rim.target.position.set(cx, cy, 0);
+  rim.target.updateMatrixWorld();
   sun.target.position.set(cx, cy, 0);
   sun.target.updateMatrixWorld();
   sun.shadow.normalBias = 0.02 + 0.02 * (halfH / 8);
@@ -1461,7 +1600,7 @@ function frame(G, w, info) {
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
-  fill.position.copy(camera.position).addScaledVector(UP, 2.2).addScaledVector(new THREE.Vector3(1, 0, 0), 1.6);
+  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(new THREE.Vector3(1, 0, 0), 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   syncClimber(G);
