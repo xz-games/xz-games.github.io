@@ -1223,7 +1223,8 @@ function syncClimber(G) {
     if (L) { try { r = hook.rig(L); } catch (e) { r = null; } }
     rigs.push(r);
   }
-  const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100);
+  const ZS = 0.66;
+  const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100 * ZS);
 
   /* 肩 = 两只手根部；髋 = 两只脚根部 */
   let sh = new THREE.Vector3(b.x, b.y + 0.26, 0.19);
@@ -1240,7 +1241,7 @@ function syncClimber(G) {
   const torso = slot(FIG.torso, MAT.jacket);
   torso.position.copy(hip);
   torso.quaternion.copy(basisQuat(up, FROM_WALL));
-  torso.scale.set(1, tlen, 1);
+  torso.scale.set(1, tlen * 0.94, 0.78);
 
   /* ---- 骨盆 ---- */
   ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.072, MAT.pants, .92, 1.02, .82);
@@ -1265,15 +1266,15 @@ function syncClimber(G) {
 
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
-  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.047, MAT.skinP, torch);
+  seg(neck, neck.clone().addScaledVector(up, 0.070), 0.052, MAT.skinP, torch);
   const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
   const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
-  const head = sh.clone().addScaledVector(up, 0.178).addScaledVector(TO_WALL, 0.01)
+  const head = sh.clone().addScaledVector(up, 0.198).addScaledVector(TO_WALL, 0.01)
     .addScaledVector(side, -upHand * 0.032).addScaledVector(FROM_WALL, 0.022);
   const hd = slot(FIG.head, MAT.skin);
   hd.position.copy(head);
   hd.quaternion.copy(basisQuat(up, FROM_WALL));
-  hd.scale.set(1.02, 1.0, 1.0);
+  hd.scale.set(1.06, 1.05, 1.02);
   /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
   /* 后颈只留一点皮肤和盔沿的阴影，不再放棕色球 */
   const helm = slot(helmGeo, MAT.helmet);
@@ -1310,7 +1311,9 @@ function syncClimber(G) {
     const hand = L.kind === 'hand';
     const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
     const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
-    C.z = Math.max(C.z, -wz + 0.045);
+    /* climber 组整体在 z = -minD + 0.028；要让手脚落在该点壁面前 2cm，
+       局部 z 应为 (minD - wz) - 0.006，且只能往里收、不能往外推 */
+    C.z = Math.min(C.z, minD - wz - 0.006);
 
     if (hand) {
       /* 肘按解剖重解：向外、向下、离壁一点，不再做成“横向撑开的鸡翅” */
@@ -1320,7 +1323,7 @@ function syncClimber(G) {
         .add(new THREE.Vector3(0, -.95, 0)).addScaledVector(FROM_WALL, .30);
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
       bonePart(FIG.armU, A, elbow, MAT.jacket);
-      ball(elbow, 0.045, MAT.jacket, .95, 1.0, .95);
+      ball(elbow, 0.040, MAT.jacket, .95, 1.0, .95);
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.028);
       bonePart(FIG.armL, elbow, wrist, MAT.jacketDark);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
@@ -1329,20 +1332,20 @@ function syncClimber(G) {
       const hnd = slot(FIG.hand, MAT.skinChalk);
       hnd.position.copy(C).addScaledVector(TO_WALL, 0.006);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(.96, .96, .96);
+      hnd.scale.set(1.04, 1.04, 1.02);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
       const dirAC = new THREE.Vector3().subVectors(C, A).normalize();
       const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
-      const bendDir = outward.clone().multiplyScalar(.34).addScaledVector(FROM_WALL, .60).normalize();
+      const bendDir = outward.clone().multiplyScalar(.92).addScaledVector(FROM_WALL, .26).normalize();
       const tucked = !!G.dyno && !!(rig && rig.lead === false);
       const knee = A.clone()
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
-      bonePart(FIG.thigh, A, knee, MAT.pants);
-      ball(knee, 0.050, MAT.pants, .94, 1.0, .94);
-      bonePart(FIG.shin, knee, C, MAT.pants);
+      bonePart(FIG.thigh, A, knee, MAT.pants, 0.90);
+      ball(knee, 0.043, MAT.pants, .94, 1.0, .94);
+      bonePart(FIG.shin, knee, C, MAT.pants, 0.90);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
@@ -1378,7 +1381,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v20';
+  d.textContent = '3D v21';
   document.body.appendChild(d);
   return d;
 })();
