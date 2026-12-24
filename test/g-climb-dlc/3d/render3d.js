@@ -1117,7 +1117,7 @@ function bonePart(geo, a, b, mat, rScale) {
 }
 const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .88, TEX.jacket), 0.010),
-  jacketDark: bumpIt(stdMatV(0xc9713c, .90, TEX.jacket), 0.010),
+  jacketDark: bumpIt(stdMatV(0xffe6d2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
   skin: bumpIt(stdMatV(0xffffff, .74, TEX.skin), 0.0045),
   skinP: bumpIt(stdMat(0xd9a97f, .74, TEX.skin), 0.0045),
@@ -1517,7 +1517,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v22';
+  d.textContent = '3D v23';
   document.body.appendChild(d);
   return d;
 })();
