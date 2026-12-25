@@ -562,6 +562,13 @@
     turret.scale.setScalar(1.75);
   })();
 
+  /* 炮口闪光 + 炮管后坐：纯表现，发射点坐标只由 turret.position / aimDir 决定，不参与物理 */
+  const muzzleFlash = glowSprite(0xd9f2ff, 1, 0);
+  muzzleFlash.visible = false;
+  scene.add(muzzleFlash);
+  let recoil = 0, flashT = 0;
+  const FLASH_MS = .26;
+
   /* ───────── 球 / 轨迹 ───────── */
   const ball = new T.Mesh(new T.SphereGeometry(BR, 22, 16), new T.MeshBasicMaterial({ color: 0xdcf7ff }));
   const ballGlow = glowSprite(0x8fe6ff, 12, .85);
@@ -774,6 +781,8 @@
     turret.position.set(L.turret.p[0], L.turret.p[1], L.turret.p[2]);
     aimDir.set(L.turret.dir[0], L.turret.dir[1], L.turret.dir[2]).normalize();
     barrel.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
+    /* 换关时把后坐、炮口闪光这些一次性表现清干净，别带着上一关的姿势 */
+    recoil = 0; flashT = 0; barrel.position.y = 0; muzzleFlash.visible = false;
 
     target.pos.set(L.target[0], L.target[1], L.target[2]);
     targetGroup.position.copy(target.pos);
@@ -844,6 +853,10 @@
     if (state.mode === 'fly' || state.phase !== 'aim') return;
     // 预览里的临时天体不参与实弹：发射前清掉（没点「放置」就没摆上）
     if (pvBody) { paintPick(null); refreshPreview(); }
+    /* 炮口一亮、炮管往后一顿，再慢慢退回原位 */
+    recoil = 1; flashT = FLASH_MS;
+    muzzleFlash.visible = true;
+    muzzleFlash.position.copy(turret.position).addScaledVector(aimDir, 13.2);
     st.p.copy(turret.position).addScaledVector(aimDir, 13);
     st.v.copy(aimDir).multiplyScalar(VLAUNCH);
     ball.position.copy(st.p); ball.visible = true;
@@ -1493,6 +1506,18 @@
         const ph = (state.time * .55 + rg.userData.ph) % 1, s = 1 + ph * 3.4;
         rg.scale.set(s, s, 1); rg.material.opacity = .5 * (1 - ph);
       }
+    }
+    /* 炮管后坐回弹 + 炮口闪光淡出（都在表现层，物理完全不知情） */
+    if (recoil > 0) {
+      recoil = Math.max(0, recoil - dt * 3.1);
+      barrel.position.y = -recoil * .8;
+    }
+    if (flashT > 0) {
+      flashT = Math.max(0, flashT - dt);
+      const k = flashT / FLASH_MS;
+      muzzleFlash.scale.setScalar(2.4 + (1 - k) * 6.6);
+      muzzleFlash.material.opacity = k * .92;
+      if (flashT === 0) muzzleFlash.visible = false;
     }
     targetGroup.rotation.y += dt * .5;
     targetGroup.rotation.x += dt * .22;
