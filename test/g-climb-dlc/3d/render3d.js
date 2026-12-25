@@ -1103,10 +1103,10 @@ function repaintGymWall(cv, w) {
   glow.addColorStop(1, 'rgba(255,226,186,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
   /* 木纹：横向拉长、极淡的丝流，不是一根根竖条 */
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 5200; i++) {
     const y0 = Math.random() * H, x0 = Math.random() * W;
-    const len = (0.12 + Math.random() * 0.75) * px;
-    const a = 0.014 + Math.random() * 0.030;
+    const len = (0.05 + Math.random() * 0.22) * px;
+    const a = 0.006 + Math.random() * 0.013;
     g.strokeStyle = (Math.random() < 0.45 ? 'rgba(122,98,72,' : 'rgba(255,248,236,') + a.toFixed(3) + ')';
     g.lineWidth = 0.5 + Math.random() * 1.3;
     g.beginPath(); g.moveTo(x0, y0);
@@ -1153,7 +1153,7 @@ function repaintGymWall(cv, w) {
     const X = Math.random() * W, Y = Math.random() * H;
     const r = (0.04 + Math.random() * 0.13) * px;
     const rg2 = g.createRadialGradient(X, Y, 0, X, Y, r);
-    rg2.addColorStop(0, 'rgba(250,248,242,' + (0.10 + Math.random() * 0.13).toFixed(3) + ')');
+    rg2.addColorStop(0, 'rgba(250,248,242,' + (0.05 + Math.random() * 0.07).toFixed(3) + ')');
     rg2.addColorStop(0.6, 'rgba(248,246,240,' + (0.04 + Math.random() * 0.05).toFixed(3) + ')');
     rg2.addColorStop(1, 'rgba(248,246,240,0)');
     g.fillStyle = rg2;
@@ -1528,6 +1528,11 @@ for (let i = 0; i < 9; i++) {
       shade.position.set(w.width / 2, w.height * 1.02 - 0.22, lz);
       wallGroup.add(shade);
     }
+    for (const fl of [[0.22, 0.28, 2.0, 5.0, 5.5], [0.78, 0.28, 2.0, 5.0, 5.5]]) {
+      const pf = new THREE.PointLight(0xffe8cc, 5.2, 16, 2);
+      pf.position.set(w.width * fl[0], fl[2], fl[4]);
+      wallGroup.add(pf);
+    }
     for (const fx of [0.28, 0.72]) {
       const pl = new THREE.PointLight(0xffe6c4, 14, 24, 2);
       pl.position.set(w.width * fx, w.height * 0.94, 4.6);
@@ -1547,7 +1552,7 @@ for (let i = 0; i < 9; i++) {
     poolTex.colorSpace = THREE.SRGBColorSpace;
     const pool = new THREE.Mesh(
       new THREE.PlaneGeometry(w.width * 1.8, 13),
-      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .34, fog: false })
+      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .52, fog: false })
     );
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(w.width / 2, 0.012, 4.2);
@@ -2196,9 +2201,9 @@ const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.006),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skin: bumpIt(stdMatV(0xffffff, .74, TEX.skin), 0.0045),
+  skin: bumpIt(stdMatV(0xffffff, .84, TEX.skin), 0.0045),
   /* 肤色在暖光下会发橙发亮，往土黄压一档 */
-  skinP: bumpIt(stdMat(0xc08f66, .78, TEX.skin), 0.0045),
+  skinP: bumpIt(stdMat(0xc08f66, .86, TEX.skin), 0.0045),
   /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
      压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
   skinChalk: bumpIt(stdMatV(0xd6cbbb, .88, TEX.skin), 0.0045),
@@ -2394,8 +2399,6 @@ function oball(geo, mat, p, yDir, zHint, sx, sy, sz) {
   return m;
 }
 const UP = new THREE.Vector3(0, 1, 0);
-function A_(r, k, bb) { return new THREE.Vector3(bb.x + r[k][0] / 100, bb.y - r[k][1] / 100, 0); }
-function C_(r, k, bb) { return A_(r, k, bb); }
 const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
 const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -2586,10 +2589,10 @@ function syncClimber(G) {
   torso.position.copy(hip);
   torso.quaternion.copy(basisQuat(up, FROM_WALL));
   /* 0.78 时整个人是一块薄片，绕到侧面看没有胸腔厚度 */
-  torso.scale.set(1.12, tlen * 0.94, 0.86);
+  torso.scale.set(0.98, tlen * 0.94, 0.80);
 
   /* ---- 骨盆 ---- */
-  ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.082, MAT.shorts, .92, 1.02, .86);
+  ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.072, MAT.shorts, .92, 1.02, .86);
 
   /* ---- 安全带：腰带 + 两条腿环（贴着腿，不是套一圈呼啦圈） ---- */
   const belt = slot(torusGeo, MAT.harness);
@@ -2619,43 +2622,25 @@ function syncClimber(G) {
   const hd = slot(FIG.head, MAT.skin);
   hd.position.copy(head);
   hd.quaternion.copy(basisQuat(up, FROM_WALL));
-  hd.scale.set(1.24, 1.26, 1.18);
-  /* 头发：贴着头骨的一顶短发，前额留出发际线 */
-  const hairM = slot(sph, MAT.hair);
-  hairM.position.copy(head).addScaledVector(up, 0.044).addScaledVector(FROM_WALL, 0.034);
-  hairM.quaternion.copy(basisQuat(up, FROM_WALL));
-  hairM.scale.set(0.089, 0.076, 0.082);
-  /* 鬓角与后脑：把发际压下来，头才不是光头戴帽子 */
-  for (const sgn of [-1, 1]) {
-    const sb2 = slot(sph, MAT.hair);
-    sb2.position.copy(head).addScaledVector(side, sgn * 0.072).addScaledVector(up, 0.002).addScaledVector(FROM_WALL, 0.016);
-    sb2.quaternion.copy(basisQuat(up, FROM_WALL));
-    sb2.scale.set(0.026, 0.046, 0.058);
-  }
-  const hairB = slot(sph, MAT.hair);
-  hairB.position.copy(head).addScaledVector(up, -0.008).addScaledVector(FROM_WALL, 0.052);
-  hairB.quaternion.copy(basisQuat(up, FROM_WALL));
-  hairB.scale.set(0.082, 0.062, 0.056);
-  /* 眼球：嵌在眼窝里的两个小球，正面看有神，侧转也不是一块平脸 */
+  hd.scale.set(1.34, 1.34, 1.26);
+  /* 眼球：两个小球嵌在眼窝里，正面看有神 */
   for (const sgn of [-1, 1]) {
     const eye = slot(sph, MAT.eye);
-    eye.position.copy(head).addScaledVector(side, sgn * 0.030).addScaledVector(up, 0.018)
-      .addScaledVector(FROM_WALL, 0.080);
+    eye.position.copy(head).addScaledVector(side, sgn * 0.030).addScaledVector(up, 0.006)
+      .addScaledVector(FROM_WALL, 0.072);
     eye.quaternion.copy(basisQuat(up, FROM_WALL));
-    eye.scale.set(0.014, 0.012, 0.011);
-  }
-  /* 耳朵 */
-  for (const sgn of [-1, 1]) {
-    const ear = slot(sph, MAT.skinP);
-    ear.position.copy(head).addScaledVector(side, sgn * 0.082).addScaledVector(up, -0.004).addScaledVector(TO_WALL, 0.006);
-    ear.quaternion.copy(basisQuat(up, FROM_WALL));
-    ear.scale.set(0.012, 0.021, 0.010);
+    eye.scale.set(0.011, 0.010, 0.009);
+    /* 瞳孔：小黑点贴在眼球前侧，远看才有"人在看墙"的眼神 */
+    const iris = slot(sph, MAT.strap);
+    iris.position.copy(eye.position).addScaledVector(FROM_WALL, 0.0068);
+    iris.quaternion.copy(eye.quaternion);
+    iris.scale.set(0.0052, 0.0048, 0.0042);
   }
 
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p, 0.054, MAT.jacket, 1.02, 1.04, 1.0);
+    ball(p, 0.044, MAT.sleeveTube, 1.02, 1.02, 1.0);
 
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
@@ -2692,10 +2677,10 @@ function syncClimber(G) {
       const armLen = upDir.length() || 0.30;
       upDir.normalize();
       updateTube(TB.sleeve[i],
-        A.clone().addScaledVector(upDir, -0.060),
+        A.clone().addScaledVector(upDir, -0.030),
         A.clone().addScaledVector(upDir, armLen * 0.44),
         A.clone().addScaledVector(upDir, armLen * 0.52),
-        0.071, 0.057, 0.060, 0.95);
+        0.064, 0.058, 0.058, 0.95);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       const fingerDir = dir.clone().multiplyScalar(.40).addScaledVector(TO_WALL, .86).add(new THREE.Vector3(0, -.34, 0)).normalize();
       const hnd = slot(FIG.hand, MAT.skinChalk);
@@ -2715,11 +2700,11 @@ function syncClimber(G) {
       /* 短裤：从髋口盖到膝盖上方，裤脚微翻、不紧箍 */
       const thDir = new THREE.Vector3().subVectors(knee, A).normalize();
       const thLen = A.distanceTo(knee) || 0.42;
-      updateTube(TB.shorts[i - 2],
-        A.clone().addScaledVector(up, 0.090).addScaledVector(thDir, -0.060),
-        A.clone().addScaledVector(thDir, thLen * 0.42),
-        A.clone().addScaledVector(thDir, thLen * 0.50),
-        0.106, 0.079, 0.084, 0.95);
+      const sh0 = A.clone().addScaledVector(up, 0.115).addScaledVector(thDir, -0.030);
+      const sh1 = A.clone().addScaledVector(thDir, thLen * 0.50);
+      const sh2 = A.clone().addScaledVector(thDir, thLen * 0.76);
+      updateTube(TB.shorts[i - 2], sh0, sh1, sh2, 0.098, 0.076, 0.064, 0.95);
+
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
         .addScaledVector(TO_WALL, tucked ? .12 : .42)
@@ -2739,12 +2724,6 @@ function syncClimber(G) {
     aoQuad.position.set(b.x, b.y - 0.02, 0.052);
   }
 
-  window.__DBG = {
-    shoe: TB.shoe.map(sv => [sv.visible, +sv.position.x.toFixed(2), +sv.position.y.toFixed(2), +sv.position.z.toFixed(2)]),
-    limb: G.limbs.map((L, i) => { const r = rigs[i]; return r ? [i, +A_(rigs[i],'a',b).x.toFixed(2), +A_(rigs[i],'a',b).y.toFixed(2), +C_(rigs[i],'c',b).x.toFixed(2), +C_(rigs[i],'c',b).y.toFixed(2)] : null; }),
-    hand: (function(){ FIG.hand.computeBoundingBox(); const b2 = FIG.hand.boundingBox; return [+(b2.max.x-b2.min.x).toFixed(3), +(b2.max.y-b2.min.y).toFixed(3), +(b2.max.z-b2.min.z).toFixed(3)]; })(),
-    head: (function(){ FIG.head.computeBoundingBox(); const b2 = FIG.head.boundingBox; return [+(b2.max.x-b2.min.x).toFixed(3), +(b2.max.y-b2.min.y).toFixed(3), +(b2.max.z-b2.min.z).toFixed(3)]; })()
-  };
 
   /* 多余的网格收起来 */
   for (let i = poolI; i < pool.length; i++) pool[i].visible = false;
@@ -2763,7 +2742,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v28';
+  d.textContent = '3D v29';
   document.body.appendChild(d);
   return d;
 })();
