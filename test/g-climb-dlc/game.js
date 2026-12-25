@@ -3168,7 +3168,7 @@
     holdShape: gripShape, holdOutline: gripOutline,
     /* 把当前这张图的岩壁（岩体+层理+裂缝+苔+岩点+顶标）整幅烘成一张图，
        3D 页把它贴到位移网格上，所以画风和原版逐像素一致。 */
-    bakeWall: function (px) {
+    bakeWall: function (px, opts) {
       var w = G.world; if (!w) return null;
       var ww = w.width, wh = w.height;
       px = px || 2048;
@@ -3185,7 +3185,9 @@
       G.cam = { x: ww / 2, y: wh * 0.42, ox: 0, shakeX: 0, shakeY: 0 };
       sc.setTransform(1, 0, 0, 1, 0, 0);
       try {
-        drawRock(w); drawSeams(w); drawMoss(w); drawHolds(w); drawFinish(w);
+        drawRock(w); drawSeams(w); drawMoss(w);
+        if (!(opts && opts.noHolds)) drawHolds(w);
+        drawFinish(w);
       } catch (e) { if (window.console) console.warn('bakeWall', e); }
       ctx = old.ctx; W = old.W; H = old.H; G.zoom = old.zoom; G.cam = old.cam;
       G.limbs.forEach(function (L, i) { L.hold = savedHolds[i]; });
