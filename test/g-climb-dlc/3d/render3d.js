@@ -2735,7 +2735,7 @@ function syncClimber(G) {
     /* 室内岩点是立体的树脂件：手要落在它顶面之前，不能插进树脂里；
        室外抓的是凹槽，按壁面算即可 */
     const surf = (L.hold && state.world && state.world.env === 'indoor') ? holdTop(L.hold) : 0;
-    C.z = Math.min(C.z, minD - wz + surf - 0.012);
+    C.z = Math.min(C.z, minD - wz + surf - 0.012, 0.018);
 
     if (hand) {
       /* 肘按解剖重解：向外、向下、离壁一点，不再做成“横向撑开的鸡翅” */
