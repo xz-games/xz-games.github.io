@@ -201,14 +201,17 @@ const shadowTex=(()=>{
  const c=document.createElement('canvas');c.width=c.height=64;
  const g2=c.getContext('2d');
  const rg=g2.createRadialGradient(32,32,1.5,32,32,32);
- rg.addColorStop(0,'rgba(255,255,255,.92)');
- rg.addColorStop(.46,'rgba(255,255,255,.58)');
- rg.addColorStop(.76,'rgba(255,255,255,.20)');
+ // 中心压到近乎全实、外圈才快速淡出：影子在明亮的草地上才立得住，
+ // 之前 0.46 处就掉到 .58，整块淡得跟草纹混在一起。
+ rg.addColorStop(0,'rgba(255,255,255,.98)');
+ rg.addColorStop(.34,'rgba(255,255,255,.86)');
+ rg.addColorStop(.62,'rgba(255,255,255,.52)');
+ rg.addColorStop(.84,'rgba(255,255,255,.16)');
  rg.addColorStop(1,'rgba(255,255,255,0)');
  g2.fillStyle=rg;g2.fillRect(0,0,64,64);
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
 })();
-const shadowMat=new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.46,color:0x122e3b,depthWrite:false});
+const shadowMat=new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.76,color:0x122e3b,depthWrite:false});
 function shade(g,x,y,z,r,d=r){
  const o=put(g,shape('disc',()=>new T.PlaneGeometry(2,2)),shadowMat,x,y,z,r,d,1);o.rotation.x=-PI/2;return o
 }
