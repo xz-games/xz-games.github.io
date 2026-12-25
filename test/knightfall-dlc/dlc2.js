@@ -655,13 +655,20 @@
     pressed.clear(); vpressed.clear();
     cineHud(true);
   }
-  function cineEnd() { T.cine.on = false; T.cine.done = true; pressed.clear(); vpressed.clear(); cineHud(false); }
+  function cineEnd() { T.cine.on = false; T.cine.done = true; cineTap = false; pressed.clear(); vpressed.clear(); cineHud(false); }
   function cineTick(dt) {
     const c = T.cine;
     c.t += dt;
-    if (pressed.size > 0 || (c.t >= c.dur)) { cineEnd(); return; }
+    if (pressed.size > 0 || cineTap || (c.t >= c.dur)) { cineEnd(); return; }
     if (vpressed.size > 0) cineEnd();
   }
+  /* 手机上没键盘：点一下屏幕任意位置就跳过。开演 0.6s 内不认，免得"刚点进去就跳过" */
+  let cineTap = false;
+  (function () {
+    const tap = () => { if (T.cine && T.cine.on && T.cine.t > 0.6) cineTap = true; };
+    window.addEventListener('pointerdown', tap, true);
+    window.addEventListener('touchstart', tap, { capture: true, passive: true });
+  })();
 
   let CG = ctx;
   // 砖墙：给镜头里的石墙用，带勾缝与顶部受光
@@ -1216,7 +1223,7 @@
     if (c.t > .8) {
       ctx.globalAlpha = .45 + .28 * Math.sin(tms / 420);
       ctx.fillStyle = '#cfd8e4'; ctx.font = '12px "Microsoft YaHei"'; ctx.textAlign = 'right';
-      ctx.fillText(settings.lang === 'en' ? 'any key to skip' : '按任意键跳过', VW - 22, VH - 20);
+      ctx.fillText(settings.lang === 'en' ? 'tap or press any key to skip' : '点一下屏幕（或按任意键）跳过', VW - 22, VH - 20);
     }
     ctx.restore();
   }
