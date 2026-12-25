@@ -1308,10 +1308,33 @@
 
   drawBg = function () {
     const lv = L(), now = performance.now(), cam = camera;
-    // ① 天
-    const g = ctx.createLinearGradient(0, 0, 0, VH);
-    g.addColorStop(0, lv.sky[0]); g.addColorStop(.55, lv.sky[1]); g.addColorStop(1, lv.sky[2]);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    // ① 天：按关卡配色烘成 1×VH 竖条缓存，每帧只拉伸贴一次（原来每帧都新建渐变对象）
+    const skyKey = 'sky' + lv.sky.join('');
+    let skyCv = moonCache[skyKey];
+    if (!skyCv) {
+      skyCv = document.createElement('canvas'); skyCv.width = 1; skyCv.height = VH;
+      const sg = skyCv.getContext('2d');
+      const gg = sg.createLinearGradient(0, 0, 0, VH);
+      gg.addColorStop(0, lv.sky[0]); gg.addColorStop(.55, lv.sky[1]); gg.addColorStop(1, lv.sky[2]);
+      sg.fillStyle = gg; sg.fillRect(0, 0, 1, VH);
+      moonCache[skyKey] = skyCv;
+    }
+    ctx.drawImage(skyCv, 0, 0, 1, VH, 0, 0, VW, VH);
+    // 地平线一侧的月光散射：把最暗的一带提亮，剪影才立得起来（缓存成竖条，跟着镜头上下挪）
+    let hazeCv = moonCache.hazeBand;
+    if (!hazeCv) {
+      hazeCv = document.createElement('canvas'); hazeCv.width = 1; hazeCv.height = 220;
+      const hg = hazeCv.getContext('2d');
+      const hgg = hg.createLinearGradient(0, 0, 0, 220);
+      hgg.addColorStop(0, 'rgba(70,110,180,0)');
+      hgg.addColorStop(.62, 'rgba(84,126,196,.11)');
+      hgg.addColorStop(1, 'rgba(130,160,210,.02)');
+      hg.fillStyle = hgg; hg.fillRect(0, 0, 1, 220);
+      moonCache.hazeBand = hazeCv;
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(hazeCv, 0, 0, 1, 220, 0, 250 - cam.y * .02, VW, 220);
+    ctx.globalCompositeOperation = 'source-over';
 
     // ② 星
     ctx.globalCompositeOperation = 'lighter';
@@ -1340,7 +1363,7 @@
     // ③ 远山两层
     for (let la = 0; la < 2; la++) {
       const p = [.06, .11][la], base = [428, 452][la] - cam.y * p;
-      ctx.fillStyle = la ? 'rgba(6,10,19,.88)' : 'rgba(7,13,25,.66)';
+      ctx.fillStyle = la ? 'rgba(15,23,40,.9)' : 'rgba(30,45,72,.72)';
       ctx.beginPath(); ctx.moveTo(-80, VH);
       for (let x = -80; x <= VW + 80; x += 20) {
         const t = (x + cam.x * p) * .0062 + la * 3.1;
@@ -1360,7 +1383,7 @@
         const tx = towers[k][0], th = towers[k][1], tw = towers[k][2];
         const x = rep * 966 + tx + rb;
         if (x > VW + 70 || x + tw < -70) continue;
-        ctx.fillStyle = 'rgba(6,10,19,.9)';
+        ctx.fillStyle = 'rgba(12,18,30,.92)';
         ctx.fillRect(x, rbb - th, tw, th);
         for (let c2 = 0; c2 < Math.floor(tw / 14); c2++) ctx.fillRect(x + 3 + c2 * 14, rbb - th - 7, 8, 7);
         ctx.fillStyle = 'rgba(4,7,13,.92)';
@@ -1390,7 +1413,7 @@
       const baseY = [400, 434, 458][layer] - cam.y * p;
       const alpha = [.62, .46, .34][layer];
       const hh = [300, 250, 200][layer];
-      ctx.fillStyle = `rgba(5,9,17,${alpha})`;
+      ctx.fillStyle = `rgba(${[13, 8, 4][layer]},${[20, 13, 7][layer]},${[34, 24, 15][layer]},${alpha})`;
       for (let i = -1; i < 14; i++) {
         const x = i * 220 - (off % 220);
         const broken = layer === 2 && h1(i + layer * 31, 5) > .74;
@@ -1442,7 +1465,23 @@
 
     // ⑥ 月：像素圆盘（两色 + 环形山），光晕走阶梯环，不用径向渐变
     const mx = VW * .74 - cam.x * .04, my = 118 - cam.y * .06, R = 47;
-    for (let i = 4; i >= 1; i--) pxDisc(mx, my, R + i * 11, 'rgba(150,190,255,' + (.016 * (5 - i)).toFixed(3) + ')');
+    const haloKey = 'halo' + R;
+    let halo = moonCache[haloKey];
+    if (!halo) {
+      const HR = R + 44, HS = HR * 2;
+      halo = document.createElement('canvas'); halo.width = HS; halo.height = HS;
+      const hc = halo.getContext('2d');
+      for (let i = 4; i >= 1; i--) {
+        const rr = R + i * 11, a = (.016 * (5 - i)).toFixed(3);
+        hc.fillStyle = 'rgba(150,190,255,' + a + ')';
+        for (let y = -rr; y <= rr; y += 3) {
+          const half = Math.sqrt(Math.max(0, rr * rr - y * y));
+          hc.fillRect(Math.round(HR - half), Math.round(HR + y), Math.round(half * 2), 3);
+        }
+      }
+      moonCache[haloKey] = halo;
+    }
+    ctx.drawImage(halo, Math.round(mx - (R + 44)), Math.round(my - (R + 44)));
     pxMoon(mx, my, R, lv.moon);
     // 一片薄云斜着掠过月面：硬边的两层，不用渐变
     {
@@ -1459,12 +1498,14 @@
 
     // ⑦ 尘
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 52; i++) {
+    ctx.fillStyle = 'rgba(145,190,255,.13)';
+    {
       const t = now * .00006;
-      const x = (i * 137 + cam.x * .2 + Math.sin(t + i) * 30) % VW;
-      const y = (i * 89 + Math.cos(t * 1.6 + i) * 40) % (VH - 100);
-      ctx.fillStyle = 'rgba(145,190,255,.13)';
-      ctx.beginPath(); ctx.arc(x, y + 40 - cam.y * .2, 1.4, 0, TAU); ctx.fill();
+      for (let i = 0; i < 52; i++) {
+        const x = (i * 137 + cam.x * .2 + Math.sin(t + i) * 30) % VW;
+        const y = (i * 89 + Math.cos(t * 1.6 + i) * 40) % (VH - 100);
+        ctx.fillRect(x - 1, y + 40 - cam.y * .2, 2, 2);
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
 
