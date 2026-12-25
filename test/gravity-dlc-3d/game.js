@@ -849,13 +849,18 @@
   });
   const endDrag = e => {
     if (drag && drag.id === e.pointerId) {
-      if (drag.moved < 8 && state.mode === 'play') {
+      if (drag.moved < 18 && state.mode === 'play') {     // 手指点按容易抖，容差放宽到 18px
         const idx = bodyAt(e);
         if (idx >= 0) {
           // 点场上的天体就选中它：面板没开也自动打开，不用先去点「摆天体」
           if (panelMode !== 'play') openPanel('play');
           selectBody(idx);
-        } else if (panelMode === 'play') { deselect(); pickPoint(e); }
+        } else {
+          // 点空处：面板没开就先开，再按选定的平面落点
+          if (panelMode !== 'play') openPanel('play');
+          deselect();
+          pickPoint(e);
+        }
       }
       drag = null;
     }
@@ -888,12 +893,13 @@
 
 /* ───────── 摆天体面板（闯关 / 造关共用） ───────── */
   const P = {
-    panel: document.getElementById('panel'), title: document.getElementById('p-title'),
+    panel: document.getElementById('panel'), title: document.getElementById('p-title'), ttl: document.getElementById('p-ttl'),
     kind: document.getElementById('p-kind'), x: document.getElementById('p-x'),
     y: document.getElementById('p-y'), z: document.getElementById('p-z'),
     mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'),
     r: document.getElementById('p-r'), rv: document.getElementById('p-rv'),
     read: document.getElementById('p-read'),
+    plane: document.getElementById('p-plane'),
     add: document.getElementById('p-add'), clear: document.getElementById('p-clear'),
     list: document.getElementById('p-list'), info: document.getElementById('p-info'),
     editOnly: document.getElementById('p-editonly'),
@@ -956,11 +962,11 @@
       P.list.appendChild(row);
     });
     if (panelMode === 'edit') {
-      P.title.textContent = '造关 · 放天体';
+      P.ttl.textContent = '造关 · 放天体';
       P.info.textContent = '天体 ' + draft.bodies.length + ' 个 · 靶子在（' + draft.target.map(n => Math.round(n)).join(', ') + '）';
       paintRead(null);
     } else {
-      P.title.textContent = sel >= 0
+      P.ttl.textContent = sel >= 0
         ? '改第 ' + (sel + 1) + ' 颗天体'
         : '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
       P.info.textContent = sel >= 0
@@ -1021,10 +1027,21 @@
     selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
   }
 
-  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); queueLive(); });
-  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); queueLive(); });
+  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); paintPlaneMark(); queueLive(); });
+  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); paintPlaneMark(); queueLive(); });
   P.kind.addEventListener('change', () => { if (sel >= 0) addCore(); else refreshPreview(); });
-  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); queueLive(); }));
+  P.plane.addEventListener('change', () => {
+    // 选到地面时镜头自己抬高一点，不然地面几乎和视线平行，点哪都跑到框边上
+    if (P.plane.value === 'xz') cam.pitch = Math.max(cam.pitch, .62);
+    paintPlaneMark();
+  });
+  // 点面板标题：收起 / 展开，收起后只剩一行数值，整个屏幕都能点空处
+  if (P.title) P.title.addEventListener('click', () => {
+    const mini = P.panel.classList.toggle('mini');
+    const tag = document.getElementById('p-mini');
+    if (tag) tag.textContent = mini ? '展开 ▸' : '收起 ▾';
+  });
+  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); paintPlaneMark(); queueLive(); }));
   P.add.addEventListener('click', addCore);
   P.clear.addEventListener('click', () => {
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
@@ -1053,12 +1070,14 @@
       P.ux.value = draft.turret.dir[0].toFixed(2); P.uy.value = draft.turret.dir[1].toFixed(2); P.uz.value = draft.turret.dir[2].toFixed(2);
     }
     renderList();
+    paintPlaneMark();
   }
   function closePanel() {
     panelMode = null;
     P.panel.style.display = 'none';
     el.placeBtn.textContent = '摆天体';
     sel = -1; paintSel();
+    paintPlaneMark();
   }
 
   function setMode(m) {
@@ -1232,18 +1251,75 @@
     return -1;
   }
 
-  // 点空白：把射线打到“过原点、正对相机”的平面上，坐标填进输入框
+  // 点空白：按面板选的平面落点。
+  // XZ 地面 → 只改 X、Z（Y 用面板上现在的值）；XY 正面 → 只改 X、Y；YZ 侧面 → 只改 Y、Z；
+  // auto = 打进“过原点、正对相机”的平面，三个一起改（以前的行为）。
   function pickPoint(e) {
     const nx = (e.clientX / innerWidth) * 2 - 1;
     const ny = -(e.clientY / innerHeight) * 2 + 1;
     pickRay.setFromCamera({ x: nx, y: ny }, camera);
-    const n = new V(); camera.getWorldDirection(n);
-    const plane = new T.Plane().setFromNormalAndCoplanarPoint(n, new V(0, 0, 0));
-    if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
+    const mode = P.plane ? P.plane.value : 'auto';
     const c = v => Math.round(Math.max(-(HALF - 5), Math.min(HALF - 5, v)));
-    P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
+    const hit = new V();
+    if (mode === 'xz') {
+      const y0 = num(P.y.value, 0);
+      if (!pickRay.ray.intersectPlane(new T.Plane(new V(0, 1, 0), -y0), hit)) return;
+      P.x.value = c(hit.x); P.z.value = c(hit.z);
+    } else if (mode === 'xy') {
+      const z0 = num(P.z.value, 0);
+      if (!pickRay.ray.intersectPlane(new T.Plane(new V(0, 0, 1), -z0), hit)) return;
+      P.x.value = c(hit.x); P.y.value = c(hit.y);
+    } else if (mode === 'yz') {
+      const x0 = num(P.x.value, 0);
+      if (!pickRay.ray.intersectPlane(new T.Plane(new V(1, 0, 0), -x0), hit)) return;
+      P.y.value = c(hit.y); P.z.value = c(hit.z);
+    } else {
+      const n = new V(); camera.getWorldDirection(n);
+      const plane = new T.Plane().setFromNormalAndCoplanarPoint(n, new V(0, 0, 0));
+      if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
+      P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
+    }
     pickHit.x = +P.x.value; pickHit.y = +P.y.value; pickHit.z = +P.z.value;
     paintPick(pickHit);
+    paintPlaneMark();
+  }
+
+  /* 点在哪张平面上的提示网格：选了 XZ/XY/YZ 就把那张面亮出来，钉在当前那个坐标上 */
+  var planeGrids = null;                        // var 提升：早期调用 paintPlaneMark 也不会炸
+  function ensurePlaneGrids() {
+    if (planeGrids) return planeGrids;
+    planeGrids = {
+      xz: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2),
+      xy: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2),
+      yz: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2)
+    };
+    planeGrids.xy.rotation.x = Math.PI / 2;     // 立起来 → XY 面
+    planeGrids.yz.rotation.z = Math.PI / 2;     // 转 90° → YZ 面
+    Object.keys(planeGrids).forEach(k => {
+      const g = planeGrids[k];
+      g.material.transparent = true; g.material.opacity = .22; g.material.depthWrite = false;
+      g.visible = false; scene.add(g);
+    });
+    return planeGrids;
+  }
+  function paintPlaneMark() {
+    const gs = ensurePlaneGrids();
+    const mode = (panelMode && P.plane) ? P.plane.value : 'auto';
+    Object.keys(gs).forEach(k => { gs[k].visible = false; });
+    const hint = document.getElementById('p-planehint');
+    const TXT = {
+      auto: '点空处 → 打进正对镜头的面，X/Y/Z 一起改。',
+      xz: '点空处 → Y 不变，只改 X、Z（选地面时镜头会自己抬高一点）。',
+      xy: '点空处 → Z 不变，只改 X、Y。',
+      yz: '点空处 → X 不变，只改 Y、Z。'
+    };
+    if (hint) hint.textContent = TXT[mode] || '';
+    if (!panelMode || mode === 'auto') return;
+    const g = gs[mode]; if (!g) return;
+    if (mode === 'xz') g.position.set(0, +P.y.value || 0, 0);
+    if (mode === 'xy') g.position.set(0, 0, +P.z.value || 0);
+    if (mode === 'yz') g.position.set(+P.x.value || 0, 0, 0);
+    g.visible = true;
   }
 
   // 点场上自己摆的天体：把它现在的设置读进面板，改完点「应用改动」
@@ -1255,7 +1331,7 @@
     P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
     P.r.value = (b.r || 4.6).toFixed(1); P.rv.textContent = (b.r || 4.6).toFixed(1);
     P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
-    P.title.textContent = '改第 ' + (idx + 1) + ' 颗天体';
+    P.ttl.textContent = '改第 ' + (idx + 1) + ' 颗天体';
     P.add.textContent = '应用改动';
     P.info.textContent = '改大小 / 强度 / 坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
     paintRead(b, idx);
