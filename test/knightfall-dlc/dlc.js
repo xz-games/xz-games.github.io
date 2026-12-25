@@ -1401,11 +1401,18 @@
       }
     }
     // 城根雾
-    const fg0 = ctx.createLinearGradient(0, rbb - 96, 0, rbb + 24);
-    fg0.addColorStop(0, 'transparent');
-    fg0.addColorStop(.62, lv.haze + '45');
-    fg0.addColorStop(1, 'transparent');
-    ctx.fillStyle = fg0; ctx.fillRect(0, rbb - 96, VW, 120);
+    let hz0 = moonCache['haze0' + lv.haze];
+    if (!hz0) {
+      hz0 = document.createElement('canvas'); hz0.width = 1; hz0.height = 120;
+      const h0 = hz0.getContext('2d');
+      const fg0 = h0.createLinearGradient(0, 0, 0, 120);
+      fg0.addColorStop(0, 'transparent');
+      fg0.addColorStop(.62, lv.haze + '45');
+      fg0.addColorStop(1, 'transparent');
+      h0.fillStyle = fg0; h0.fillRect(0, 0, 1, 120);
+      moonCache['haze0' + lv.haze] = hz0;
+    }
+    ctx.drawImage(hz0, 0, 0, 1, 120, 0, rbb - 96, VW, 120);
 
     // ⑤ 柱廊三层：柱身 / 柱基 / 柱头 / 拱 / 断柱
     for (let layer = 0; layer < 3; layer++) {
@@ -1435,9 +1442,16 @@
           ctx.fillRect(x + 30, baseY - ch - 11, 9, 11);
         }
       }
-      const fg = ctx.createLinearGradient(0, baseY - 70, 0, baseY + 40);
-      fg.addColorStop(0, 'transparent'); fg.addColorStop(.6, lv.haze + '55'); fg.addColorStop(1, 'transparent');
-      ctx.fillStyle = fg; ctx.fillRect(0, baseY - 70, VW, 110);
+      let hz1 = moonCache['haze1' + lv.haze];
+      if (!hz1) {
+        hz1 = document.createElement('canvas'); hz1.width = 1; hz1.height = 110;
+        const h1c = hz1.getContext('2d');
+        const fg = h1c.createLinearGradient(0, 0, 0, 110);
+        fg.addColorStop(0, 'transparent'); fg.addColorStop(.6, lv.haze + '55'); fg.addColorStop(1, 'transparent');
+        h1c.fillStyle = fg; h1c.fillRect(0, 0, 1, 110);
+        moonCache['haze1' + lv.haze] = hz1;
+      }
+      ctx.drawImage(hz1, 0, 0, 1, 110, 0, baseY - 70, VW, 110);
     }
 
     // ④¾ 被夺走的每一样，都在城墙上点亮一扇窗（画在近景柱廊之后，才不会被挡掉）
@@ -1540,9 +1554,16 @@
       for (let i = 0; i < 5; i++) {
         const gx = ((i * 260 + 120 - cam.x * .5) % (VW + 200)) - 100;
         const gy = wy + 18 + Math.sin(now * .0012 + i) * 7;
-        const fg2 = ctx.createRadialGradient(gx, gy, 1, gx, gy, 26);
-        fg2.addColorStop(0, 'rgba(150,220,255,.5)'); fg2.addColorStop(1, 'transparent');
-        ctx.fillStyle = fg2; ctx.fillRect(gx - 26, gy - 26, 52, 52);
+        let ffs = moonCache.firefly;
+        if (!ffs) {
+          ffs = document.createElement('canvas'); ffs.width = 52; ffs.height = 52;
+          const fc = ffs.getContext('2d');
+          const fg2 = fc.createRadialGradient(26, 26, 1, 26, 26, 26);
+          fg2.addColorStop(0, 'rgba(150,220,255,.5)'); fg2.addColorStop(1, 'transparent');
+          fc.fillStyle = fg2; fc.fillRect(0, 0, 52, 52);
+          moonCache.firefly = ffs;
+        }
+        ctx.drawImage(ffs, Math.round(gx - 26), Math.round(gy - 26));
       }
       ctx.globalCompositeOperation = 'source-over';
     }
