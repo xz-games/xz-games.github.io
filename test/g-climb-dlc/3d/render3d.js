@@ -2005,8 +2005,8 @@ function syncClimber(G) {
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
       bonePart(FIG.armU, A, elbow, MAT.jacket, 1.26);
       ball(elbow, 0.046, MAT.skinP, .95, 1.0, .95);
-      const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.028);
-      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.20);
+      const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.046);
+      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.45);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
       /* 手掌顺着手臂落到点上，再朝壁面扣一点；
@@ -2015,7 +2015,7 @@ function syncClimber(G) {
       const hnd = slot(FIG.hand, MAT.skinP);
       hnd.position.copy(C).addScaledVector(TO_WALL, 0.002);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.14, 1.18, 1.08);
+      hnd.scale.set(1.30, 1.30, 1.24);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -2030,7 +2030,7 @@ function syncClimber(G) {
       ball(knee, 0.047, MAT.pants, .94, 1.0, .94);
       /* 小腿露在外面时，暖光下就是一截发亮的肉色，远看像穿了橙色长袜；
        并进长裤，整条腿是一色，人物轮廓才干净 */
-      bonePart(FIG.shin, knee, C, MAT.pants, 1.03);
+      bonePart(FIG.shin, knee, C, MAT.skinP, 1.14);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
@@ -2068,7 +2068,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v24';
+  d.textContent = '3D v25';
   document.body.appendChild(d);
   return d;
 })();
