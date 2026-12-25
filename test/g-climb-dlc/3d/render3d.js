@@ -1445,21 +1445,44 @@ function buildWorld3D(w, forced) {
     const screeMat2 = new THREE.MeshStandardMaterial({ color: 0x9a8874, roughness: .93, flatShading: true });
     const screeMat3 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6b5e50, roughness: .98, flatShading: true }));
     const NSCR = Math.max(14, Math.round(w.width * 0.75));
-    for (let i = 0; i < NSCR; i++) {
-      const sx = (i + 0.5) / NSCR * w.width + (Math.random() - .5) * 0.8;
-      const sc = 0.10 + Math.random() * 0.19;
-      const gg3 = new THREE.IcosahedronGeometry(sc, 0);
-      const gp3 = gg3.attributes.position;
-      for (let k = 0; k < gp3.count; k++) {
-        gp3.setXYZ(k, gp3.getX(k) * (1.0 + Math.random() * .6), gp3.getY(k) * (0.38 + Math.random() * .24), gp3.getZ(k) * (1.0 + Math.random() * .6));
+    /* 碎石：原来每颗都新建几何体 + 独立 mesh，近景几十个 draw call；
+       现在一个扰动过的二十面体 + 三桶 InstancedMesh，形状差异靠非均匀缩放和转角给 */
+    {
+      const base = new THREE.IcosahedronGeometry(1, 0);
+      const bp = base.attributes.position;
+      for (let k = 0; k < bp.count; k++) {
+        bp.setXYZ(k,
+          bp.getX(k) * (1.0 + ((k * 37) % 11) / 18),
+          bp.getY(k) * (0.38 + ((k * 53) % 7) / 30),
+          bp.getZ(k) * (1.0 + ((k * 71) % 13) / 21));
       }
-      gg3.computeVertexNormals();
-      const mm = new THREE.Mesh(gg3, i % 4 === 0 ? screeMat3 : (i % 3 === 0 ? screeMat2 : screeMat));
-      const outward = 0.20 + Math.random() * 0.55;
-      mm.position.set(sx, -0.02 + sc * 0.30, outward * 1.05);
-      mm.rotation.set(Math.random() * .35, Math.random() * 6.28, Math.random() * .35);
-      mm.receiveShadow = true;
-      wallGroup.add(mm);
+      base.computeVertexNormals();
+      const buckets = [[], [], []], gmats = [screeMat, screeMat2, screeMat3];
+      for (let i = 0; i < NSCR; i++) {
+        const sx = (i + 0.5) / NSCR * w.width + (Math.random() - .5) * 0.8;
+        const sc = 0.10 + Math.random() * 0.19;
+        const outward = 0.20 + Math.random() * 0.55;
+        buckets[i % 4 === 0 ? 2 : (i % 3 === 0 ? 1 : 0)].push({
+          x: sx, y: -0.02 + sc * 0.30, z: outward * 1.05,
+          sx: sc * (0.85 + Math.random() * 0.35), sy: sc, sz: sc * (0.85 + Math.random() * 0.35),
+          rx: Math.random() * .35, ry: Math.random() * 6.28, rz: Math.random() * .35
+        });
+      }
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      for (let b = 0; b < 3; b++) {
+        const arr = buckets[b]; if (!arr.length) continue;
+        const im = new THREE.InstancedMesh(base, gmats[b], arr.length);
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          _e.set(o.rx, o.ry, o.rz); _q.setFromEuler(_e);
+          _p.set(o.x, o.y, o.z); _s.set(o.sx, o.sy, o.sz);
+          _m4.compose(_p, _q, _s); im.setMatrixAt(i, _m4);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.receiveShadow = true;
+        wallGroup.add(im);
+      }
     }
 
 for (let i = 0; i < 7; i++) {
@@ -1487,40 +1510,60 @@ for (let i = 0; i < 7; i++) {
     }
     /* 草丛：几片交叉的窄三角，风一吹会动的是 2.5D 那边，这里只做剪影层 */
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x5a6440, roughness: 1, side: THREE.DoubleSide, flatShading: true });
-    for (let i = 0; i < 16; i++) {
-      const sgn = i % 2 ? 1 : -1;
-      const gx3 = w.width / 2 + sgn * (w.width / 2 + 0.3 + Math.random() * 4.2);
-      const gz3 = 0.6 + Math.random() * 6.4;
-      const hgt = 0.20 + Math.random() * 0.26;
+    /* 草丛：同一片交叉三角，16 株塞进一个 InstancedMesh（高度差异靠 y 缩放） */
+    {
       const gg2 = new THREE.BufferGeometry();
       gg2.setAttribute('position', new THREE.Float32BufferAttribute([
-        -0.055, 0, 0, 0.02, hgt, 0, 0.075, 0, 0,
-        0, 0, -0.05, 0, hgt * 0.86, 0.03, 0, 0, 0.06
+        -0.055, 0, 0, 0.02, 1.0, 0, 0.075, 0, 0,
+        0, 0, -0.05, 0, 0.86, 0.03, 0, 0, 0.06
       ], 3));
       gg2.computeVertexNormals();
-      const m2 = new THREE.Mesh(gg2, grassMat);
-      m2.position.set(gx3, 0.005, gz3);
-      m2.rotation.y = Math.random() * 6.28;
-      wallGroup.add(m2);
+      const im = new THREE.InstancedMesh(gg2, grassMat, 16);
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      for (let i = 0; i < 16; i++) {
+        const sgn = i % 2 ? 1 : -1;
+        const gx3 = w.width / 2 + sgn * (w.width / 2 + 0.3 + Math.random() * 4.2);
+        const gz3 = 0.6 + Math.random() * 6.4;
+        const hgt = 0.20 + Math.random() * 0.26;
+        _e.set(0, Math.random() * 6.28, 0); _q.setFromEuler(_e);
+        _p.set(gx3, 0.005, gz3);
+        _s.set(0.9 + Math.random() * 0.3, hgt, 0.9 + Math.random() * 0.3);
+        _m4.compose(_p, _q, _s); im.setMatrixAt(i, _m4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      wallGroup.add(im);
     }
     /* 远处两棵针叶树：只在侧面，做一个高度参照 */
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2f26, roughness: 1 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a362f, roughness: 1, flatShading: true });
-    for (let i = 0; i < 3; i++) {
-      const sgn = i % 2 ? 1 : -1;
-      const tx = w.width / 2 + sgn * (w.width / 2 + 2.6 + i * 1.1);
-      const tz = 4.2 + i * 1.3;
-      const th = 2.4 + Math.random() * 1.6;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.10, th * 0.42, 6), trunkMat);
-      trunk.position.set(tx, th * 0.21, tz);
-      wallGroup.add(trunk);
-      for (let k = 0; k < 3; k++) {
-        /* 三层锥要分明：半径差拉开、高度错开，才像一棵杉树而不是一个尖锥 */
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.92 - k * 0.24, th * (0.50 - k * 0.08), 8), leafMat);
-        cone.position.set(tx, th * (0.30 + k * 0.21), tz);
-        cone.rotation.y = k * 0.4;
-        wallGroup.add(cone);
+    {
+      /* 3 根树干 + 9 层锥 = 12 个 mesh，合成两个 InstancedMesh */
+      const trunkGeo = new THREE.CylinderGeometry(0.06, 0.10, 0.42, 6);
+      const coneGeo = new THREE.ConeGeometry(0.92, 0.50, 8);
+      const imT = new THREE.InstancedMesh(trunkGeo, trunkMat, 3);
+      const imC = new THREE.InstancedMesh(coneGeo, leafMat, 9);
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      let ci = 0;
+      for (let i = 0; i < 3; i++) {
+        const sgn = i % 2 ? 1 : -1;
+        const tx = w.width / 2 + sgn * (w.width / 2 + 2.6 + i * 1.1);
+        const tz = 4.2 + i * 1.3;
+        const th = 2.4 + Math.random() * 1.6;
+        _e.set(0, 0, 0); _q.setFromEuler(_e);
+        _p.set(tx, th * 0.21, tz); _s.set(1, th, 1);
+        _m4.compose(_p, _q, _s); imT.setMatrixAt(i, _m4);
+        for (let k = 0; k < 3; k++) {
+          /* 三层锥要分明：半径差拉开、高度错开，才像一棵杉树而不是一个尖锥 */
+          _e.set(0, k * 0.4, 0); _q.setFromEuler(_e);
+          _p.set(tx, th * (0.30 + k * 0.21), tz);
+          _s.set(1 - k * 0.26, th * (1 - k * 0.16), 1 - k * 0.26);
+          _m4.compose(_p, _q, _s); imC.setMatrixAt(ci++, _m4);
+        }
       }
+      imT.instanceMatrix.needsUpdate = true; imC.instanceMatrix.needsUpdate = true;
+      wallGroup.add(imT); wallGroup.add(imC);
     }
 
     /* ─── 岩壁要「长在山里」：背后一大块岩体、两侧肩部、脚下乱石 ───
