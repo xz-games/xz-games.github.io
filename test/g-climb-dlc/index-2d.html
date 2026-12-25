@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>裂隙线 CRACKLINE · 2.5D 攀岩</title>
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<div id="app">
+
+  <canvas id="cv"></canvas>
+
+  <!-- ============ 游戏内 HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-h">
+        <div class="hud-h-num"><span id="hVal">0.0</span><i>m</i></div>
+        <div class="hud-h-sub"><span id="hMax">0.0</span> / <span id="hGoal">0</span> m</div>
+      </div>
+      <div class="hud-mid">
+        <div id="timerWrap" class="timer">
+          <div class="timer-bar"><i id="timerFill"></i></div>
+          <div class="timer-txt"><span id="timerTxt">00:00</span></div>
+        </div>
+      </div>
+      <button id="btnPause" class="icon-btn" aria-label="pause">❚❚</button>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="grip-chip">
+        <span class="gc-k" data-k="gripHud">指力</span>
+        <span class="gc-v" id="gripVal">34</span><span class="gc-u">mm</span>
+        <span class="gc-lv" id="lvVal">Lv.1</span>
+      </div>
+      <div class="stam">
+        <div class="stam-bar"><i id="stamFill"></i></div>
+        <div class="stam-lbl"><span id="stamTxt">100</span></div>
+      </div>
+      <button id="btnChalk" class="chalk-btn"><b data-k="chalkHud">粉</b><span id="chalkNum">3</span></button>
+      <button id="btnJump" class="chalk-btn jump-btn" title="起跳（空格）"><b>跳</b><span>50</span></button>
+    </div>
+
+    <div id="dlcState" class="dlc-state hidden"></div>
+
+    <div id="toast" class="toast"></div>
+    <div id="hintBar" class="hint-bar"></div>
+  </div>
+
+  <!-- ============ 主菜单 ============ -->
+  <section id="screen-menu" class="screen">
+    <div class="menu-wrap">
+      <header class="menu-head">
+        <div class="logo" id="logoMain">裂隙<span>线</span></div>
+        <div class="logo-sub">CRACKLINE · 2.5D CRACK CLIMBING</div>
+        <div class="dlc-badge">DLC · 岩壁扩展包</div>
+        <p class="tagline" id="tagline"></p>
+      </header>
+
+      <div class="mode-row" id="modeRow"></div>
+
+      <div class="panel prog">
+        <div class="prog-left">
+          <div class="ring">
+            <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="ring-bg"/><circle cx="50" cy="50" r="42" class="ring-fg" id="ringFg"/></svg>
+            <div class="ring-txt"><b id="pLv">1</b><small>LV</small></div>
+          </div>
+        </div>
+        <div class="prog-right">
+          <div class="prog-line">
+            <span class="pl-label" data-k="grip">指力</span>
+            <b class="pl-val"><span id="pGrip">34</span> mm</b>
+          </div>
+          <div class="xp-bar"><i id="xpFill"></i><em id="xpTxt"></em></div>
+          <div class="prog-line small">
+            <span data-k="best">最佳</span><b id="pBest">—</b>
+            <span data-k="endlessBest">最远</span><b id="pEnd">—</b>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-foot">
+        <button class="ghost" id="btnReset" data-k="reset">清空进度</button>
+        <span class="ver">v1.1 · CRACKLINE</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 选关 ============ -->
+  <section id="screen-select" class="screen hidden">
+    <div class="sel-wrap">
+      <header class="sel-head">
+        <button class="ghost back" id="btnSelBack">←</button>
+        <div class="sel-title">
+          <h1 id="selModeName">抢线</h1>
+          <p id="selModeSub"></p>
+        </div>
+        <div class="sel-grip"><span id="selGrip">34</span><small>mm</small></div>
+      </header>
+
+      <div class="tabs" id="envTabs"></div>
+      <div class="map-grid" id="mapGrid"></div>
+      <div class="sel-note" id="selNote"></div>
+    </div>
+  </section>
+
+  <!-- ============ 暂停 ============ -->
+  <section id="screen-pause" class="screen overlay hidden">
+    <div class="dialog">
+      <h2 data-k="pause">暂停</h2>
+      <div class="dlg-stats" id="pauseStats"></div>
+      <button class="btn primary" id="btnResume" data-k="resume">继续</button>
+      <button class="btn" id="btnRestart" data-k="restart">重新开始</button>
+      <button class="btn danger" id="btnQuit" data-k="quit">放弃本趟</button>
+    </div>
+  </section>
+
+  <!-- ============ 结算 ============ -->
+  <section id="screen-result" class="screen overlay hidden">
+    <div class="dialog wide">
+      <div class="res-badge" id="resBadge">SUMMIT</div>
+      <h2 id="resTitle">登顶</h2>
+      <div class="res-grid" id="resGrid"></div>
+      <div class="res-xp"><b id="resXp">+0</b> <span>XP</span></div>
+      <div class="res-lv" id="resLv"></div>
+      <div class="res-btns">
+        <button class="btn primary" id="btnAgain" data-k="restart">再来一次</button>
+        <button class="btn" id="btnToSelect" data-k="select">选线路</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 教程 ============ -->
+  <section id="screen-tut" class="screen overlay hidden">
+    <div class="dialog">
+      <h2 data-k="tutorial">第一次爬？</h2>
+      <ol class="tut-list">
+        <li><i>1</i><span data-k="t1"></span></li>
+        <li><i>2</i><span data-k="t2"></span></li>
+        <li><i>3</i><span data-k="t3"></span></li>
+        <li><i>4</i><span data-k="t4"></span></li>
+      </ol>
+      <button class="btn primary" id="btnTutOk" data-k="gotIt">知道了</button>
+    </div>
+  </section>
+
+  <div id="i18nBtn" class="lang-fab">EN</div>
+</div>
+
+<script src="../playtime.js"></script>
+<script src="data.js?v=5"></script>
+<script src="game.js?v=16"></script>
+<script src="../../orient.js?v=1"></script>
+</body>
+</html>
+
+
+
+
