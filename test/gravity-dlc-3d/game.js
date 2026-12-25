@@ -734,16 +734,20 @@
   }
 
   // 场地 = 关卡自带天体 + 玩家自己摆的天体
+  // lvBodies 是这一关天体的“工作副本”：改它不会污染 LEVELS 原始数据，按 R / 重来就恢复原样
+  let lvBodies = [];
   function buildField() {
     clearLevel();
-    (curL.bodies || []).forEach((c, i) => {
+    state.lvObj = [];
+    lvBodies.forEach((c, i) => {
       const b = makeBody(c);
-      b.obj.userData.lvIndex = i;          // 关卡自带的也能点开看它自己的设置（只读）
+      b.obj.userData.lvIndex = i;          // 关卡自带的也能点开改它自己的设置
       const hit = new T.Mesh(new T.SphereGeometry(Math.max(b.r * 1.8, 9), 12, 8),
         new T.MeshBasicMaterial({ visible: false }));
       hit.userData.isProxy = true;
       b.obj.add(hit);
       bodies.push(b);
+      state.lvObj.push(b);
     });
     state.placedObj = [];
     state.placed.forEach((c, i) => {
@@ -764,6 +768,7 @@
   function applyLevel(L, custom) {
     state.custom = !!custom;
     curL = L;
+    lvBodies = (L.bodies || []).map(b => ({ kind: b.kind, r: b.r, mu: b.mu, p: b.p.slice() }));
     state.placed = [];
     sel = -1; lvSel = -1; lockFields(false);
     turret.position.set(L.turret.p[0], L.turret.p[1], L.turret.p[2]);
@@ -911,6 +916,7 @@
     read: document.getElementById('p-read'),
     plane: document.getElementById('p-plane'),
     add: document.getElementById('p-add'), clear: document.getElementById('p-clear'),
+    reset: document.getElementById('p-reset'),
     list: document.getElementById('p-list'), info: document.getElementById('p-info'),
     editOnly: document.getElementById('p-editonly'),
     tx: document.getElementById('p-tx'), ty: document.getElementById('p-ty'), tz: document.getElementById('p-tz'),
@@ -998,7 +1004,7 @@
 
   function readRadius(def) {
     const v = num(P.r.value, def);
-    return Math.max(2, Math.min(9, v));
+    return Math.max(2, Math.min(16, v));      // 关卡自带的恒星是 15，上限给到 16 才装得下
   }
 
   // 面板顶部那行：把选中的这颗天体的一切摊开写清楚
@@ -1023,6 +1029,16 @@
     if (panelMode === 'edit') {
       draft.bodies.push(cfg); renderList(); refreshDraft(); return;
     }
+    // 改“关卡自带”的那颗：只换强度/大小/坐标，星球长相保持本关原来的样子
+    if (lvSel >= 0 && lvBodies[lvSel]) {
+      const k = lvSel, old = lvBodies[k];
+      lvBodies[k] = { kind: old.kind, r: r, mu: (repel ? -1 : 1) * muAbs, p: p };
+      buildField();
+      paintPick(null);
+      selectLevelBody(k);
+      P.info.textContent = '已改关卡自带：' + KINDNAME(old.kind) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
+      return;
+    }
     if (sel >= 0 && state.placed[sel]) {
       const k = sel;
       state.placed[k] = cfg;
@@ -1040,7 +1056,7 @@
 
   P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); paintPlaneMark(); queueLive(); });
   P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); paintPlaneMark(); queueLive(); });
-  P.kind.addEventListener('change', () => { if (sel >= 0) addCore(); else refreshPreview(); });
+  P.kind.addEventListener('change', () => { if (sel >= 0 || lvSel >= 0) addCore(); else refreshPreview(); });
   P.plane.addEventListener('change', () => {
     // 选到地面时镜头自己抬高一点，不然地面几乎和视线平行，点哪都跑到框边上
     if (P.plane.value === 'xz') cam.pitch = Math.max(cam.pitch, .62);
@@ -1054,6 +1070,10 @@
   });
   [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); paintPlaneMark(); queueLive(); }));
   P.add.addEventListener('click', addCore);
+  if (P.reset) P.reset.addEventListener('click', () => {
+    // 一键把这一关的球恢复成原样（手机上没键盘按 R，所以给个按钮）
+    applyLevel(LEVELS[state.level]);
+  });
   P.clear.addEventListener('click', () => {
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
     else { state.placed = []; buildField(); renderList(); }
@@ -1150,8 +1170,7 @@
 
   function paintSel() {
     // 自己摆的（sel）或关卡自带的（lvSel）都能选中看它自己的设置
-    const b = sel >= 0 ? state.placed[sel]
-      : (lvSel >= 0 ? ((curL && curL.bodies) || [])[lvSel] : null);
+    const b = sel >= 0 ? state.placed[sel] : (lvSel >= 0 ? lvBodies[lvSel] : null);
     paintSelGuide(b);
     if (!b) { selRing.visible = false; return; }
     selRing.visible = true;
@@ -1222,9 +1241,10 @@
   // 选中一颗天体时，拖「大小 / 强度」或改坐标：场上那颗当场就变，不用先点「应用改动」
   let liveQueued = false;
   function liveEdit() {
-    if (sel < 0 || !state.placed[sel]) return;
-    const cfg = state.placed[sel];
-    const b = (state.placedObj || [])[sel];
+    const isLv = lvSel >= 0 && lvBodies[lvSel];
+    if (!isLv && (sel < 0 || !state.placed[sel])) return;
+    const cfg = isLv ? lvBodies[lvSel] : state.placed[sel];
+    const b = isLv ? (state.lvObj || [])[lvSel] : (state.placedObj || [])[sel];
     const repel = P.kind.value === 'repel';
     const r = readRadius(repel ? 3.4 : 4.6);
     const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
@@ -1237,8 +1257,12 @@
       b.obj.scale.setScalar(Math.max(.2, r / base));
     }
     paintSel();
-    paintRead(cfg, sel);
-    const row = P.list.children[sel];       // 列表那一行也跟着实时改，不用等「应用改动」
+    if (isLv) {
+      paintRead(cfg, lvSel, '关卡自带 · ' + KINDNAME(cfg.kind));
+    } else {
+      paintRead(cfg, sel);
+    }
+    const row = isLv ? null : P.list.children[sel];   // 列表那一行也跟着实时改，不用等「应用改动」
     if (row) {
       const sp = row.querySelector('span');
       if (sp) sp.innerHTML = rowInner(sel, cfg);
@@ -1247,7 +1271,8 @@
       ' · (' + p.map(n => Math.round(n)).join(', ') + ')';
   }
   function queueLive() {
-    if (liveQueued || sel < 0) return;
+    if (liveQueued) return;
+    if (sel < 0 && lvSel < 0) return;
     liveQueued = true;
     requestAnimationFrame(() => { liveQueued = false; liveEdit(); });
   }
@@ -1373,26 +1398,26 @@
     renderList();
   }
 
-  // 关卡自带的天体：点它就是看它自己的设置（强度 / 大小 / 坐标），只读不给改
+  // 关卡自带的天体：点它就是改它自己的设置（强度 / 大小 / 坐标），改完按 R 能恢复原样
   const KINDNAME = k => ((KIND[k] || {}).tag || k);
   function lockFields(on) {
     [P.kind, P.mu, P.r, P.x, P.y, P.z].forEach(e => { if (e) e.disabled = !!on; });
     if (P.add) P.add.disabled = !!on;
   }
   function selectLevelBody(idx) {
-    const cfg = ((curL && curL.bodies) || [])[idx];
+    const cfg = lvBodies[idx];
     if (!cfg) return;
     lvSel = idx; sel = -1;
     const r = cfg.r || ((KIND[cfg.kind] || {}).r) || 4.6;
     const mu = cfg.mu || 0;
+    lockFields(false);
     P.kind.value = mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
     P.r.value = r.toFixed(1); P.rv.textContent = r.toFixed(1);
     P.x.value = Math.round(cfg.p[0]); P.y.value = Math.round(cfg.p[1]); P.z.value = Math.round(cfg.p[2]);
-    P.title.textContent = '关卡自带 · ' + KINDNAME(cfg.kind);
-    P.add.textContent = '关卡自带（改不了）';
-    lockFields(true);
-    P.info.textContent = '这是这一关自己的天体，只给你看清楚它的强度、大小和坐标。想动场子就在空白处摆你自己的天体。';
+    P.ttl.textContent = '改关卡自带 · ' + KINDNAME(cfg.kind);   // 只改标题文字，别把标题里的收起按钮冲掉
+    P.add.textContent = '应用改动';
+    P.info.textContent = '这是这一关自带的' + KINDNAME(cfg.kind) + '，现在也能改大小 / 强度 / 坐标。按 R 恢复本关原样。';
     paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + KINDNAME(cfg.kind));
     paintPick(null);
     paintSel();
@@ -1533,6 +1558,8 @@
       addLabel: P.add.textContent, addDisabled: !!P.add.disabled,
       locked: !!P.r.disabled, read: P.read.textContent.trim(), title: P.ttl.textContent
     }),
+    // 调试：关卡自带天体现在的数值
+    lvBodies: () => lvBodies.map(b => ({ kind: b.kind, mu: b.mu, r: b.r, p: b.p.slice() })),
     openPanel(m) { openPanel(m); },
     preview: () => pvBody
       ? { kind: pvBody.kind, mu: pvBody.mu, p: [+pvBody.pos.x.toFixed(1), +pvBody.pos.y.toFixed(1), +pvBody.pos.z.toFixed(1)], mark: pickMark.visible, bodies: bodies.length }
