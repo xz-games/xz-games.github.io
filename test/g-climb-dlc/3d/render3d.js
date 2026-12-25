@@ -19,6 +19,28 @@ const state = {
 
 /* ---------- three 基础 ---------- */
 const canvas = document.getElementById('cv3d');
+/* ---------- 画质档位 ----------
+   同一份代码要在手机和高配电脑上都跑得动：手机上阴影贴图小一档、像素比封顶 1.5；
+   如果连续掉帧，再自动降一档（像素比/阴影/尘埃），不用玩家自己去设置里挑。 */
+const COARSE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+  || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const QUAL = { dpr: COARSE ? 1.5 : 1.6, shadow: COARSE ? 2048 : 2560, step: 0, slow: 0, fast: 0, ema: 16 };
+function applyQuality(step) {
+  QUAL.step = step;
+  /* 先砍阴影、再砍尘埃，最后才动像素比：一上来就降分辨率，画面会先变糊，
+     那比掉几帧更让人难受 */
+  const dprCap = step <= 1 ? (COARSE ? 1.5 : 1.6) : 1.15;
+  const sh = step === 0 ? (COARSE ? 2048 : 2560) : (step === 1 ? 1280 : 1024);
+  QUAL.dpr = dprCap;
+  QUAL.shadow = sh;
+  if (sun.shadow.mapSize.x !== sh) {
+    sun.shadow.mapSize.set(sh, sh);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+  if (typeof dust !== 'undefined' && dust && dust.material) dust.material.opacity = step >= 1 ? 0 : 1;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  if (state.W) renderer.setSize(state.W, state.H, false);
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setClearAlpha(0);
 renderer.shadowMap.enabled = true;
@@ -28,18 +50,9 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
 
-/* 设备档位：手机(iPad) 屏幕小、GPU 弱，阴影贴图和清晰度按档给，桌面保持原来的高配 */
-const IS_TOUCH = (navigator.maxTouchPoints || 0) > 0;
-const SMALL_SCREEN = Math.min(screen.width || 9999, screen.height || 9999) < 720;
-const LOW_DEVICE = IS_TOUCH && SMALL_SCREEN;
-const DPR_CAP = LOW_DEVICE ? 1.5 : 1.6;
-const DPR_MIN = 0.85;
-
 const sun = new THREE.DirectionalLight(0xfff3e2, 2.18);
 sun.castShadow = true;
-/* 手机上 2560 的阴影贴图每帧要多烘焙 650 万像素，直接砍到 1536：
-   岩壁那么大一片，肉眼看不出差别，帧率却能实打实上来 */
-sun.shadow.mapSize.set(LOW_DEVICE ? 1536 : 2560, LOW_DEVICE ? 1536 : 2560);
+sun.shadow.mapSize.set(QUAL.shadow, QUAL.shadow);
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.012;
 sun.shadow.radius = 1.4;
@@ -1231,7 +1244,8 @@ function buildWorld3D(w, forced) {
   /* 贴图分辨率按岩壁实际宽度算：宽壁才不会被拉糊；
      同时卡住总像素——高壁上超 4096 就没法上传成一张贴图了 */
   const indoorW = w.env === 'indoor';
-  const wantPx = Math.round(w.width * (indoorW ? 260 : 200));
+  const TEXK = COARSE ? 0.72 : 1;
+  const wantPx = Math.round(w.width * (indoorW ? 260 : 200) * TEXK);
   const capPx = Math.floor(4096 * w.width / w.height);
   /* 室内：墙上不再画岩点（岩点改真几何），贴图只留木板本身，所以可以多给点像素 */
   const bake = hook.bakeWall(Math.max(1024, Math.min(3584, wantPx, capPx)), indoorW ? { noHolds: true } : null);
@@ -1303,7 +1317,7 @@ function buildWorld3D(w, forced) {
   const mat = indoorW ? addGymDetail(wallMat) : addRockDetail(wallMat);
   wallMesh = new THREE.Mesh(geo, mat);
   wallMesh.position.set(w.width / 2, w.height / 2, 0);
-  wallMesh.castShadow = true;
+  wallMesh.castShadow = false;   /* 一整面墙不需要给自己投影，阴影贴图那一遍省一整个 14 万顶点的绘制 */
   wallMesh.receiveShadow = true;
   wallGroup.add(wallMesh);
   if (indoorW) buildHoldField(w);
@@ -1445,11 +1459,11 @@ function buildWorld3D(w, forced) {
       wallGroup.add(mm);
     }
 
-for (let i = 0; i < 9; i++) {
+for (let i = 0; i < 7; i++) {
       const sgn = i % 2 ? 1 : -1;
-      const bx = sgn * (w.width / 2 + 0.7 + Math.random() * 3.4) + w.width / 2;
-      const bz = 0.55 + Math.random() * 0.85;
-      const sc = 0.20 + Math.random() * 0.34;
+      const bx = sgn * (w.width / 2 + 0.6 + Math.random() * 2.6) + w.width / 2;
+      const bz = 0.45 + Math.random() * 0.65;
+      const sc = 0.16 + Math.random() * 0.22;
       const gg = new THREE.IcosahedronGeometry(sc, 0);
       const gp = gg.attributes.position;
       for (let k = 0; k < gp.count; k++) {
@@ -1525,14 +1539,15 @@ for (let i = 0; i < 9; i++) {
 
     /* 壁背后的主体岩块：全部压在 z<0，不挡抓点 */
     const MASS_D = 5.8, MASS_W = w.width + 2.4, MASS_H = w.height + 2.6;
-    const bg = new THREE.BoxGeometry(MASS_W, MASS_H, MASS_D, 18, 26, 8);
+    const bg = new THREE.BoxGeometry(MASS_W, MASS_H, MASS_D, 34, 46, 14);
     {
       const bp2 = bg.attributes.position, bn2 = bg.attributes.normal;
       for (let i = 0; i < bp2.count; i++) {
         const vx = bp2.getX(i), vy = bp2.getY(i), vz = bp2.getZ(i);
         if (vz > MASS_D / 2 - 0.001) continue;   /* 前脸保持平：它是贴墙那面 */
-        const n1 = Math.sin(vx * 0.9 + vy * 1.7) * 0.5 + Math.sin(vy * 2.3 + vz * 1.9) * 0.3 + Math.sin(vx * 3.7 + vz * 2.7) * 0.2
-                 + Math.sin(vx * 7.1 + vy * 5.3 + vz * 4.1) * 0.16;
+        const n1 = Math.sin(vx * 0.6 + vy * 1.1) * 0.44 + Math.sin(vy * 1.9 + vz * 1.3) * 0.24
+                 + Math.sin(vx * 2.6 + vz * 1.9) * 0.16 + Math.sin(vx * 5.3 + vy * 4.1 + vz * 3.1) * 0.10
+                 + Math.sin(vx * 11.7 + vy * 9.3 + vz * 7.7) * 0.05;
         const off = n1 * 0.42;
         bp2.setXYZ(i, vx + bn2.getX(i) * off, vy + bn2.getY(i) * off, vz + bn2.getZ(i) * off);
       }
@@ -2656,8 +2671,6 @@ function oball(geo, mat, p, yDir, zHint, sx, sy, sz) {
   return m;
 }
 const UP = new THREE.Vector3(0, 1, 0);
-const X_AXIS = new THREE.Vector3(1, 0, 0);     // 每帧要用，别在循环里 new
-const V_TMP_DIR = new THREE.Vector3();
 const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
 const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -2714,7 +2727,7 @@ function syncClimber(G) {
     const d = depthAt(b.x + ix * 0.16, b.y + iy * 0.22);
     if (d < minD) minD = d;
   }
-  climber.position.z = -minD + 0.028;
+  climber.position.z = -minD + 0.014;
 
   /* 先把四条肢体的骨骼点解出来（和 2.5D 用的是同一个 limbRig） */
   const rigs = [];
@@ -2724,7 +2737,7 @@ function syncClimber(G) {
     if (L) { try { r = hook.rig(L); } catch (e) { r = null; } }
     rigs.push(r);
   }
-  const ZS = 0.66;
+  const ZS = 0.56;
   const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100 * ZS);
 
   /* 肩 = 两只手根部；髋 = 两只脚根部 */
@@ -2905,7 +2918,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v43';
+  d.textContent = '3D v47';
   document.body.appendChild(d);
   return d;
 })();
@@ -2970,25 +2983,10 @@ function frame(G, w, info) {
   const W = info.W, H2 = info.H, dpr = info.DPR || 1;
   if (state.W !== W || state.H !== H2 || state.dpr !== dpr) {
     state.W = W; state.H = H2; state.dpr = dpr;
-    state.prNow = state.prNow || Math.min(window.devicePixelRatio || 1, DPR_CAP);
-    renderer.setPixelRatio(state.prNow);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL.dpr));
     renderer.setSize(W, H2, false);
     canvas.style.width = W + 'px';
     canvas.style.height = H2 + 'px';
-  }
-  /* 自适应清晰度：每 40 帧看一次真实帧时，掉帧就降一点像素比，稳住了再升回去 */
-  const rawMs = state.lastReal ? Math.min(200, performance.now() - state.lastReal) : 16;
-  state.lastReal = performance.now();
-  state.qAcc = (state.qAcc || 0) + rawMs; state.qN = (state.qN || 0) + 1;
-  if (state.qN >= 40) {
-    const avg = state.qAcc / state.qN; state.qAcc = 0; state.qN = 0;
-    const cap = Math.min(window.devicePixelRatio || 1, DPR_CAP);
-    let pr = state.prNow || cap;
-    if (avg > 24 && pr > DPR_MIN) { pr = Math.max(DPR_MIN, pr - .15); state.qGood = 0; }
-    else if (avg < 17 && pr < cap) { if ((state.qGood = (state.qGood || 0) + 1) >= 2) { pr = Math.min(cap, pr + .15); state.qGood = 0; } }
-    else state.qGood = 0;
-    pr = +pr.toFixed(2);
-    if (pr !== state.prNow) { state.prNow = pr; renderer.setPixelRatio(pr); }
   }
   /* 环绕惯性：松手后余速衰减，别一停就硬刹车 */
   if (performance.now() - (state.lastOrbitT || 0) > 90) {
@@ -3003,20 +3001,26 @@ function frame(G, w, info) {
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
-  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(X_AXIS, 1.2);
+  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(new THREE.Vector3(1, 0, 0), 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   syncClimber(G);
   const now = performance.now();
   const dtms = state.lastT ? Math.min(64, now - state.lastT) : 16;
   state.lastT = now;
+  /* 自适应画质：EMA 连续偏高才降档，最多降到第 2 档，不回弹（避免来回抖） */
+  QUAL.ema = QUAL.ema * 0.9 + dtms * 0.1;
+  if (QUAL.ema > (QUAL.step === 0 ? 26 : 30)) {
+    if (++QUAL.slow > (QUAL.step === 0 ? 55 : 90) && QUAL.step < 2) { QUAL.slow = 0; applyQuality(QUAL.step + 1); }
+  } else QUAL.slow = 0;
+  if (document.hidden) return true;
   updateDust(dtms / 1000);
   /* 背景：天球跟着相机走（球心永远在眼睛上），否则那是那块平板 */
   if (skyDome.visible) {
     skyDome.position.copy(camera.position);
   } else {
     const bd = 80, bh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * bd;
-    const dir = V_TMP_DIR;
+    const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
