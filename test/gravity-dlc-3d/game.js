@@ -263,7 +263,57 @@
     }
   })();
 
-  /* ───────── 坐标轴：X 红 / Y 绿 / Z 蓝，每 8 格一个刻度 ───────── */
+  /* ───────── 框子上的坐标系（永久）：12 条棱打刻度，按轴配色 ───────── */
+  const AXC = [0xff8a78, 0x8dffa8, 0x8ab8ff];   // X 红 / Y 绿 / Z 蓝
+  const frameGroup = new T.Group(); scene.add(frameGroup);
+  (function buildFrame() {
+    const H = HALF;
+    const edges = [];
+    for (const s of [-1, 1]) {
+      edges.push([[-H, -H, s * H], [H, -H, s * H]]);   // 沿 X（底）
+      edges.push([[-H, H, s * H], [H, H, s * H]]);     // 沿 X（顶）
+      edges.push([[s * H, -H, -H], [s * H, -H, H]]);   // 沿 Z（底）
+      edges.push([[s * H, H, -H], [s * H, H, H]]);     // 沿 Z（顶）
+      for (const t of [-1, 1]) edges.push([[s * H, -H, t * H], [s * H, H, t * H]]); // 沿 Y
+    }
+    const segs = [[], [], []];
+    for (const [a, c] of edges) {
+      const ax = a[0] !== c[0] ? 0 : (a[1] !== c[1] ? 1 : 2);
+      const fx = [0, 1, 2].filter(k => k !== ax);
+      const mid = [0, 1, 2].map(k => (a[k] + c[k]) / 2);
+      const inw = [0, 0, 0];
+      inw[fx[0]] = -(mid[fx[0]] > 0 ? 1 : -1);
+      inw[fx[1]] = -(mid[fx[1]] > 0 ? 1 : -1);
+      for (let s = -40; s <= 40; s += 8) {
+        const p = [0, 0, 0];
+        p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
+        const L = (s % 16 === 0) ? 2.4 : 1.3;
+        segs[ax].push(p[0], p[1], p[2], p[0] + inw[0] * L, p[1] + inw[1] * L, p[2] + inw[2] * L);
+      }
+      // 轴名：放在每条棱的中点外侧
+      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 11, true);
+      nm.material.opacity = .75;
+      nm.position.set(mid[0] + inw[0] * 3.2, mid[1] + inw[1] * 3.2, mid[2] + inw[2] * 3.2);
+      frameGroup.add(nm);
+      // 数字：底面的 X/Z 棱 + 前面两条竖棱，每 16 一个
+      const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && a[0] === H);
+      if (labelable) for (let s = -32; s <= 32; s += 16) {
+        const p = [0, 0, 0];
+        p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
+        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 9, true);
+        tg.material.opacity = .55;
+        tg.position.set(p[0] + inw[0] * 4, p[1] + inw[1] * 4, p[2] + inw[2] * 4);
+        frameGroup.add(tg);
+      }
+    }
+    for (let ax = 0; ax < 3; ax++) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(segs[ax], 3));
+      frameGroup.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: AXC[ax], transparent: true, opacity: .55, depthWrite: false })));
+    }
+  })();
+
+  /* ───────── 中心的坐标轴：只在点了球的时候出现 ───────── */
   function textSprite(txt, css, w, plate) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d');
@@ -290,8 +340,7 @@
     return sp;
   }
 
-  const axisGroup = new T.Group(); scene.add(axisGroup);
-  const AXC = [0xff8a78, 0x8dffa8, 0x8ab8ff];
+  const axisGroup = new T.Group(); scene.add(axisGroup); axisGroup.visible = false;
   (function buildAxes() {
     const L = HALF;
     const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], names = ['X', 'Y', 'Z'];
@@ -681,7 +730,7 @@
   function clearLevel() {
     while (bodyGroup.children.length) bodyGroup.remove(bodyGroup.children[0]);
     while (bounceGroup.children.length) bounceGroup.remove(bounceGroup.children[0]);
-    bodies = []; bounces = [];
+    bodies = []; bounces = []; pvBody = null;
   }
 
   // 场地 = 关卡自带天体 + 玩家自己摆的天体
@@ -758,6 +807,8 @@
   /* ───────── 发射 / 结果 ───────── */
   function fire() {
     if (state.mode === 'fly' || state.phase !== 'aim') return;
+    // 预览里的临时天体不参与实弹：发射前清掉（没点「放置」就没摆上）
+    if (pvBody) { paintPick(null); refreshPreview(); }
     st.p.copy(turret.position).addScaledVector(aimDir, 13);
     st.v.copy(aimDir).multiplyScalar(VLAUNCH);
     ball.position.copy(st.p); ball.visible = true;
@@ -934,7 +985,9 @@
     state.placed.push(cfg); buildField(); renderList(); paintPick(null);
   }
 
-  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; });
+  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); });
+  P.kind.addEventListener('change', refreshPreview);
+  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', refreshPreview));
   P.add.addEventListener('click', addCore);
   P.clear.addEventListener('click', () => {
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
@@ -1013,8 +1066,8 @@
     selGuide.add(m); return m;
   });
   function paintSelGuide(b) {
-    if (!b) { selGuide.visible = false; return; }
-    selGuide.visible = true;
+    if (!b) { selGuide.visible = false; axisGroup.visible = false; return; }
+    selGuide.visible = true; axisGroup.visible = true;
     const p = b.p, r = (b.r || 4.6);
     coordLab.position.set(p[0], p[1] + r + 7.5, p[2]);
     coordLab.userData.set('(' + p.map(n => Math.round(n)).join(', ') + ')');
@@ -1037,7 +1090,7 @@
     selRing.scale.setScalar(r);
   }
 
-  // 点空白时的“要放这里”预览：位置环 + 坐标数字
+  // 点空白时的放置预览：半透明天体（吸引=蓝球 / 排斥=白亮球）+ 位置环 + 坐标 + 实时轨迹预演
   const pickMark = new T.Group(); scene.add(pickMark); pickMark.visible = false;
   const pickLab = textSprite('(0, 0, 0)', '#bfeaff', 20, true);
   pickLab.material.depthTest = false; pickLab.renderOrder = 14;
@@ -1045,14 +1098,55 @@
   const pickRing = new T.Mesh(new T.TorusGeometry(1.5, .075, 8, 48),
     new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .6, depthWrite: false }));
   pickMark.add(pickRing);
+  const pvBall = new T.Mesh(new T.SphereGeometry(1, 32, 24),
+    new T.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: .26, depthWrite: false }));
+  const pvWire = new T.Mesh(new T.SphereGeometry(1.004, 20, 14),
+    new T.MeshBasicMaterial({ color: 0x9fe4ff, wireframe: true, transparent: true, opacity: .38, depthWrite: false }));
+  const pvGlow = glowSprite(0xbfe9ff, 1, .5);
+  pickMark.add(pvBall, pvWire, pvGlow);
+
+  // 预览用的“临时天体”：只参与轨迹预演，不参与实体发射
+  let pvBody = null;
+  function setPreviewCfg(cfg) {
+    if (!cfg) {
+      if (pvBody) { const i = bodies.indexOf(pvBody); if (i >= 0) bodies.splice(i, 1); pvBody = null; }
+      updatePreview();
+      return;
+    }
+    if (!pvBody) {
+      pvBody = { kind: cfg.kind, r: cfg.r, mu: cfg.mu, pos: new V(), obj: new T.Group(), isPreview: true };
+      bodies.push(pvBody);
+    }
+    pvBody.kind = cfg.kind; pvBody.r = cfg.r; pvBody.mu = cfg.mu;
+    pvBody.pos.set(cfg.p[0], cfg.p[1], cfg.p[2]);
+    updatePreview();
+  }
+
   function paintPick(p) {
-    if (!p) { pickMark.visible = false; return; }
+    if (!p) { pickMark.visible = false; setPreviewCfg(null); return; }
+    const repel = P.kind.value === 'repel';
+    const r = repel ? 3.4 : 4.6;
+    const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
     pickMark.visible = true;
     pickMark.position.set(p.x, p.y, p.z);
     pickRing.position.set(0, 0, 0);
     pickRing.lookAt(camera.position);
-    pickLab.position.set(0, 5, 0);
+    pickRing.scale.setScalar(r / 3.4);
+    pvBall.scale.setScalar(r); pvWire.scale.setScalar(r);
+    pvGlow.scale.set(r * (repel ? 7 : 4.5), r * (repel ? 7 : 4.5), 1);
+    pvBall.material.color.set(repel ? 0xffffff : 0xbfe9ff);
+    pvBall.material.opacity = repel ? .38 : .26;
+    pvWire.material.color.set(repel ? 0xffffff : 0x9fe4ff);
+    pvGlow.material.color.set(repel ? 0xffffff : 0xbfe9ff);
+    pickLab.position.set(0, r + 6, 0);
     pickLab.userData.set('(' + [p.x, p.y, p.z].map(n => Math.round(n)).join(', ') + ')');
+    setPreviewCfg({ kind: repel ? 'whitehole' : 'moon', r, mu, p: [p.x, p.y, p.z] });
+  }
+
+  // 改类型 / 强度 / 坐标时，预览跟着变（轨迹也重算）
+  function refreshPreview() {
+    if (!pickMark.visible) return;
+    paintPick(new V(+P.x.value || 0, +P.y.value || 0, +P.z.value || 0));
   }
 
   function bodyAt(e) {
@@ -1232,6 +1326,11 @@
       return { picked: -1, fields: [P.x.value, P.y.value, P.z.value] };
     },
     openPanel(m) { openPanel(m); },
+    preview: () => pvBody
+      ? { kind: pvBody.kind, mu: pvBody.mu, p: [+pvBody.pos.x.toFixed(1), +pvBody.pos.y.toFixed(1), +pvBody.pos.z.toFixed(1)], mark: pickMark.visible, bodies: bodies.length }
+      : { mark: pickMark.visible, bodies: bodies.length },
+    pathLen: () => prevGeo.drawRange.count,
+    turn(rad) { cam.yaw += rad; },
     panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
     clearPlaced() { state.placed = []; sel = -1; paintSel(); paintPick(null); buildField(); renderList(); },
     hud(on) {
