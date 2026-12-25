@@ -1,0 +1,1068 @@
+/* 引力井 · 深空 3D —— 规则版
+   · 四周死墙：球一出界就死（墙透明）
+   · 关卡里可放反弹墙（内部）
+   · 闯关时炮台朝向和初速都固定，玩家靠摆天体改引力场，空格发射
+   · 造关：三维坐标放天体，选吸引/排斥 + 强度；靶子/炮口朝向也能摆 */
+(function () {
+  'use strict';
+  const T = THREE, V = T.Vector3;
+
+  const HALF = 46;          // 死墙半边长：活动区 92³
+  const BR = 1.4;           // 球半径
+  const SUB = 1 / 240;      // 物理子步
+  const TARGET_R = 4.6;
+  const VLAUNCH = 26;       // 出膛速度：固定值，玩家改不了（想借力就把排斥天体摆到炮后面）
+
+  /* ───────── 渲染底座 ───────── */
+  const canvas = document.getElementById('c');
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(innerWidth, innerHeight, false);
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.32;
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.4, 8000);
+  scene.add(new T.AmbientLight(0x44597d, 1.5));
+  scene.add(new T.HemisphereLight(0xbcd8ff, 0x1a2230, 1.15));
+  const key = new T.DirectionalLight(0xfff4e2, 2.6); scene.add(key);
+  const rim = new T.DirectionalLight(0x6fa8ff, 1.15); scene.add(rim);
+  const fill = new T.DirectionalLight(0x8fb4e6, 0.85); fill.position.set(-70, 40, 110); scene.add(fill);
+
+  /* ───────── 程序化贴图 ───────── */
+  function makeTex(w, h, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); draw(g, w, h);
+    const t = new T.CanvasTexture(c);
+    if ('colorSpace' in t) t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4; return t;
+  }
+  const TEX = {};
+  TEX.glow = makeTex(256, 256, (g, w, h) => {
+    const r = w / 2, grd = g.createRadialGradient(r, r, 0, r, r, r);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(.18, 'rgba(255,255,255,.86)');
+    grd.addColorStop(.42, 'rgba(255,255,255,.28)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  });
+  TEX.disk = makeTex(256, 256, (g, w, h) => {
+    const r = w / 2, grd = g.createRadialGradient(r, r, r * .34, r, r, r);
+    grd.addColorStop(0, 'rgba(255,236,196,0)'); grd.addColorStop(.30, 'rgba(255,226,170,.95)');
+    grd.addColorStop(.55, 'rgba(255,158,86,.66)'); grd.addColorStop(.80, 'rgba(190,86,40,.24)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath(); g.arc(r, r, r * .33, 0, 7); g.fill();
+  });
+  TEX.ring = makeTex(512, 64, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, w, 0);
+    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(.10, 'rgba(226,212,178,.55)');
+    grd.addColorStop(.28, 'rgba(240,228,196,.86)'); grd.addColorStop(.42, 'rgba(196,176,140,.25)');
+    grd.addColorStop(.52, 'rgba(240,230,200,.80)'); grd.addColorStop(.70, 'rgba(206,188,152,.42)');
+    grd.addColorStop(.86, 'rgba(236,224,192,.62)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 90; i++) { g.globalAlpha = .18 + Math.random() * .5; g.fillRect(Math.random() * w, 0, 1 + Math.random() * 2.4, h); }
+  });
+  TEX.beam = makeTex(16, 128, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(.35, 'rgba(255,255,255,.55)');
+    grd.addColorStop(.72, 'rgba(255,255,255,.85)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  });
+  TEX.grid = makeTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(140,206,255,.55)'; g.lineWidth = 1.6; g.strokeRect(0, 0, w, h);
+    g.globalAlpha = .28; g.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo(i * w / 4, h); g.stroke();
+      g.beginPath(); g.moveTo(0, i * h / 4); g.lineTo(w, i * h / 4); g.stroke();
+    }
+  });
+  TEX.grid.wrapS = TEX.grid.wrapT = T.RepeatWrapping;
+  TEX.sun = makeTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#ffb347'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = 1.6 + Math.random() * 7;
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, Math.random() > .4 ? 'rgba(255,250,226,.9)' : 'rgba(206,96,26,.5)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    for (let i = 0; i < 300; i++) {
+      g.strokeStyle = 'rgba(255,226,170,.16)'; g.lineWidth = 1 + Math.random() * 1.6;
+      const x = Math.random() * w, y = Math.random() * h, l = 6 + Math.random() * 26;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l * .5, y + (Math.random() - .5) * 14, x + l, y + (Math.random() - .5) * 8); g.stroke();
+    }
+  });
+  /* 3D 值噪声：星球贴图用它生成大陆/海洋，接缝自然（球面采样） */
+  function h3(x, y, z, seed) {
+    let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647) ^ Math.imul(seed, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function vn3(x, y, z, seed) {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    let xf = x - xi, yf = y - yi, zf = z - zi;
+    xf = xf * xf * (3 - 2 * xf); yf = yf * yf * (3 - 2 * yf); zf = zf * zf * (3 - 2 * zf);
+    const c000 = h3(xi, yi, zi, seed), c100 = h3(xi + 1, yi, zi, seed), c010 = h3(xi, yi + 1, zi, seed), c110 = h3(xi + 1, yi + 1, zi, seed);
+    const c001 = h3(xi, yi, zi + 1, seed), c101 = h3(xi + 1, yi, zi + 1, seed), c011 = h3(xi, yi + 1, zi + 1, seed), c111 = h3(xi + 1, yi + 1, zi + 1, seed);
+    const x00 = c000 + (c100 - c000) * xf, x10 = c010 + (c110 - c010) * xf;
+    const x01 = c001 + (c101 - c001) * xf, x11 = c011 + (c111 - c011) * xf;
+    const y0 = x00 + (x10 - x00) * yf, y1 = x01 + (x11 - x01) * yf;
+    return y0 + (y1 - y0) * zf;
+  }
+  function fbm3(x, y, z, seed, oct) {
+    let s = 0, a = .5, f = 1, norm = 0;
+    for (let i = 0; i < (oct || 5); i++) { s += vn3(x * f, y * f, z * f, seed + i * 101) * a; norm += a; a *= .5; f *= 2.07; }
+    return s / norm;
+  }
+  const TEXC = {};   // 星球贴图缓存（同一种星球只生成一次）
+  function rockyTex(seed, moonish) {
+    const key = 'r' + seed + (moonish ? 'm' : '');
+    if (TEXC[key]) return TEXC[key];
+    const W = 768, H = 384;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const img = g.createImageData(W, H), d = img.data;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+    const deep = moonish ? [52, 54, 60] : [16, 44, 78];
+    const mid = moonish ? [96, 98, 104] : [30, 84, 118];
+    const shallow = moonish ? [150, 152, 158] : [52, 126, 152];
+    const sand = moonish ? [176, 176, 180] : [186, 172, 132];
+    const grass = moonish ? [138, 140, 146] : [78, 118, 84];
+    const rock = moonish ? [118, 120, 126] : [112, 106, 92];
+    const snow = [238, 246, 253];
+    for (let y = 0; y < H; y++) {
+      const ph = Math.PI * (y + .5) / H, sp = Math.sin(ph), cp = Math.cos(ph);
+      for (let x = 0; x < W; x++) {
+        const th = 2 * Math.PI * (x + .5) / W;
+        const px = sp * Math.cos(th) * 2.3, py = cp * 2.3, pz = sp * Math.sin(th) * 2.3;
+        let n = fbm3(px, py, pz, seed, 5);
+        const warp = fbm3(px * 2.6 + 11, py * 2.6, pz * 2.6, seed + 7, 3);
+        n = n * .78 + warp * .22;
+        const lat = Math.abs(cp);
+        let col;
+        if (moonish) {
+          const crater = fbm3(px * 5.2, py * 5.2, pz * 5.2, seed + 31, 4);
+          col = mix(deep, mid, Math.min(1, n * 1.5));
+          col = mix(col, rock, Math.max(0, (crater - .52) * 2.6));
+          col = mix(col, shallow, Math.max(0, (n - .62) * 1.8));
+          if (lat > .93) col = mix(col, snow, Math.min(.75, (lat - .93) * 12));
+        } else {
+          // 海陆之间做一段过渡带，避免像素级的锯齿海岸线
+          const t0 = Math.min(1, Math.max(0, (n - .468) / .034));
+          const dep = Math.min(1, Math.max(0, (.485 - n) * 4.2));
+          let oc = mix(shallow, mid, dep); oc = mix(oc, deep, Math.max(0, dep - .35) * 1.5);
+          const land = Math.min(1, Math.max(0, (n - .485) * 3.3));
+          let lc = mix(sand, grass, Math.min(1, land * 1.6));
+          lc = mix(lc, rock, Math.max(0, land - .55) * 1.7);
+          if (lat > .70) lc = mix(lc, snow, Math.min(.85, (lat - .70) * 3.2));
+          col = mix(oc, lc, t0 * t0 * (3 - 2 * t0));
+        }
+        const shade = .92 + .16 * fbm3(px * 9, py * 9, pz * 9, seed + 3, 2);
+        const i = (y * W + x) * 4;
+        d[i] = Math.min(255, col[0] * shade); d[i + 1] = Math.min(255, col[1] * shade); d[i + 2] = Math.min(255, col[2] * shade); d[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new T.CanvasTexture(c);
+    if ('colorSpace' in t) t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4; TEXC[key] = t; return t;
+  }
+  function cloudTex(seed) {
+    const key = 'c' + seed;
+    if (TEXC[key]) return TEXC[key];
+    const W = 512, H = 256;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const img = g.createImageData(W, H), d = img.data;
+    for (let y = 0; y < H; y++) {
+      const ph = Math.PI * (y + .5) / H, sp = Math.sin(ph), cp = Math.cos(ph);
+      for (let x = 0; x < W; x++) {
+        const th = 2 * Math.PI * (x + .5) / W;
+        const px = sp * Math.cos(th) * 3.4, py = cp * 3.4, pz = sp * Math.sin(th) * 3.4;
+        const n = fbm3(px, py * 2.2, pz, seed, 4);
+        const a = Math.max(0, Math.min(1, (n - .52) * 3.4));
+        const i = (y * W + x) * 4;
+        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = a * 235;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new T.CanvasTexture(c);
+    if ('colorSpace' in t) t.colorSpace = T.SRGBColorSpace;
+    TEXC[key] = t; return t;
+  }
+  function bandTex(colors) {
+    return makeTex(512, 256, (g, w, h) => {
+      let y = 0;
+      while (y < h) { const bh = 6 + Math.random() * 22; g.fillStyle = colors[(Math.random() * colors.length) | 0]; g.globalAlpha = .55 + Math.random() * .45; g.fillRect(0, y, w, bh); y += bh; }
+      g.globalAlpha = .16;
+      for (let i = 0; i < 40; i++) { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 60, 4 + Math.random() * 10, 0, 0, 7); g.fill(); }
+    });
+  }
+
+  /* ───────── 星空 ───────── */
+  const sky = new T.Group(); scene.add(sky);
+  (function buildSky() {
+    const N = 4200, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), sz = new Float32Array(N), c = new T.Color();
+    for (let i = 0; i < N; i++) {
+      const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), R = 1500 + Math.random() * 700;
+      pos[i * 3] = Math.cos(th) * s * R; pos[i * 3 + 1] = u * R; pos[i * 3 + 2] = Math.sin(th) * s * R;
+      c.setHSL(.55 + (Math.random() - .5) * .16, .28 + Math.random() * .35, .62 + Math.random() * .36);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      sz[i] = 1.0 + Math.pow(Math.random(), 7) * 4.2;
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    geo.setAttribute('asize', new T.BufferAttribute(sz, 1));
+    sky.add(new T.Points(geo, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true,
+      uniforms: { uPix: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+      vertexShader: `attribute float asize; varying vec3 vC; uniform float uPix;
+        void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=asize*uPix*1.45; gl_Position=projectionMatrix*mv; }`,
+      fragmentShader: `varying vec3 vC;
+        void main(){ vec2 d=gl_PointCoord-vec2(.5); float a=smoothstep(.5,.06,length(d)); gl_FragColor=vec4(vC*a*2.3,a); }`
+    })));
+
+    const M = 6000, p2 = new Float32Array(M * 3), c2 = new Float32Array(M * 3);
+    const n1 = new V(.12, 1, .24).normalize(), e1 = new V(1, 0, 0).cross(n1).normalize(), e2 = n1.clone().cross(e1).normalize();
+    for (let i = 0; i < M; i++) {
+      const a = Math.random() * Math.PI * 2, w = (Math.random() + Math.random() + Math.random() - 1.5) * .11, R = 1450 + Math.random() * 520;
+      const v = e1.clone().multiplyScalar(Math.cos(a)).add(e2.clone().multiplyScalar(Math.sin(a))).add(n1.clone().multiplyScalar(w)).normalize().multiplyScalar(R);
+      p2[i * 3] = v.x; p2[i * 3 + 1] = v.y; p2[i * 3 + 2] = v.z;
+      const t = Math.random();
+      c2[i * 3] = .55 + t * .4; c2[i * 3 + 1] = .62 + t * .33; c2[i * 3 + 2] = .78 + t * .22;
+    }
+    const g2 = new T.BufferGeometry();
+    g2.setAttribute('position', new T.BufferAttribute(p2, 3));
+    g2.setAttribute('color', new T.BufferAttribute(c2, 3));
+    sky.add(new T.Points(g2, new T.PointsMaterial({ size: 1.9, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: .24, depthWrite: false, blending: T.AdditiveBlending })));
+
+    const nebCols = [0x4a5fa8, 0x6a4a86, 0x2f6f86, 0x7a4a5a];
+    for (let i = 0; i < 7; i++) {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: nebCols[i % 4], transparent: true, opacity: .09 + Math.random() * .07, depthWrite: false, blending: T.AdditiveBlending }));
+      const a = Math.random() * Math.PI * 2, w2 = (Math.random() - .5) * .3;
+      sp.position.copy(e1.clone().multiplyScalar(Math.cos(a)).add(e2.clone().multiplyScalar(Math.sin(a))).add(n1.clone().multiplyScalar(w2)).normalize().multiplyScalar(1700));
+      const s = 620 + Math.random() * 780; sp.scale.set(s, s, 1); sky.add(sp);
+    }
+  })();
+
+  /* ───────── 死墙（透明） ───────── */
+  const wallGroup = new T.Group(); scene.add(wallGroup);
+  (function buildWalls() {
+    const box = new T.BoxGeometry(HALF * 2, HALF * 2, HALF * 2);
+    wallGroup.add(new T.LineSegments(new T.EdgesGeometry(box), new T.LineBasicMaterial({ color: 0x9ddcff, transparent: true, opacity: .5, depthWrite: false })));
+    wallGroup.add(new T.Mesh(box, new T.MeshBasicMaterial({ map: TEX.grid, color: 0x8ccdff, transparent: true, opacity: .10, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending })));
+    const dotMat = new T.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: .75 });
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      const d = new T.Mesh(new T.SphereGeometry(.55, 8, 6), dotMat);
+      d.position.set(sx * HALF, sy * HALF, sz * HALF); wallGroup.add(d);
+    }
+  })();
+
+  /* ───────── 天体 ───────── */
+  const KIND = {
+    planet: { r: 11, tag: '行星' },
+    sun: { r: 15, tag: '恒星' },
+    gas: { r: 13, tag: '巨行星' },
+    blackhole: { r: 5.5, tag: '黑洞' },
+    neutron: { r: 2.4, tag: '中子星' },
+    moon: { r: 4.6, tag: '卫星' },
+    whitehole: { r: 6, tag: '白洞' }
+  };
+  const bodyGroup = new T.Group(); scene.add(bodyGroup);
+  let bodies = [];
+
+  function glowSprite(color, size, opacity) {
+    const s = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color, transparent: true, opacity: opacity === undefined ? 1 : opacity, depthWrite: false, blending: T.AdditiveBlending }));
+    s.scale.set(size, size, 1); return s;
+  }
+
+  function makeBody(cfg) {
+    const k = KIND[cfg.kind] || KIND.planet;
+    const r = cfg.r || k.r;
+    const mu = cfg.mu;                       // 正=吸引，负=排斥
+    const g = new T.Group(); g.position.set(cfg.p[0], cfg.p[1], cfg.p[2]);
+    const b = { kind: cfg.kind, r, mu, pos: g.position, obj: g };
+
+    if (cfg.kind === 'sun') {
+      g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: TEX.sun, color: 0xffd9a0 })));
+      g.add(glowSprite(0xffb066, r * 6, .30)); g.add(glowSprite(0xffd08a, r * 2.4, .34));
+    } else if (cfg.kind === 'planet' || cfg.kind === 'moon') {
+      const moon = cfg.kind === 'moon';
+      const tex = moon ? rockyTex(7, true) : rockyTex(3, false);
+      g.add(new T.Mesh(new T.SphereGeometry(r, 56, 36), new T.MeshStandardMaterial({ map: tex, roughness: .93, metalness: .02 })));
+      if (!moon) {
+        // 云层：一层比地表略大的半透明球，跟着星球慢慢转
+        const cloud = new T.Mesh(new T.SphereGeometry(r * 1.012, 48, 32),
+          new T.MeshStandardMaterial({ map: cloudTex(5), transparent: true, opacity: .55, roughness: 1, depthWrite: false }));
+        g.add(cloud); b.cloud = cloud;
+        // 大气边缘
+        const atmo = new T.Mesh(new T.SphereGeometry(r * 1.09, 40, 28),
+          new T.MeshBasicMaterial({ color: 0x8ec6ff, transparent: true, opacity: .13, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending }));
+        g.add(atmo);
+        g.add(glowSprite(0x86b6ff, r * 3.6, .16));
+      }
+    } else if (cfg.kind === 'gas') {
+      const tex = bandTex(['#c9a877', '#e3cfa4', '#9d7f57', '#f0e3c6', '#8a6a48']);
+      g.add(new T.Mesh(new T.SphereGeometry(r, 44, 30), new T.MeshStandardMaterial({ map: tex, roughness: .95 })));
+      const rg = new T.RingGeometry(r * 1.55, r * 2.9, 128, 2);
+      const uv = rg.attributes.uv, pp = rg.attributes.position;
+      for (let i = 0; i < uv.count; i++) {
+        const rr = Math.hypot(pp.getX(i), pp.getY(i));
+        uv.setXY(i, (rr - r * 1.55) / (r * 1.35), .5);
+      }
+      const rm = new T.Mesh(rg, new T.MeshBasicMaterial({ map: TEX.ring, transparent: true, opacity: .9, side: T.DoubleSide, depthWrite: false }));
+      rm.rotation.x = Math.PI / 2 - .32; rm.rotation.z = .2; g.add(rm);
+    } else if (cfg.kind === 'blackhole') {
+      g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0x000000 })));
+      const rg = new T.RingGeometry(r * 1.28, r * 4.6, 128, 2);
+      const uv = rg.attributes.uv, pp = rg.attributes.position;
+      for (let i = 0; i < uv.count; i++) {
+        const rr = Math.hypot(pp.getX(i), pp.getY(i));
+        uv.setXY(i, (rr - r * 1.28) / (r * 3.32), .5);
+      }
+      const disk = new T.Mesh(rg, new T.MeshBasicMaterial({ map: TEX.disk, transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, color: 0xffd7a0 }));
+      disk.rotation.x = Math.PI / 2 - .38; g.add(disk); b.disk = disk;
+      const lens = new T.Mesh(new T.RingGeometry(r * 1.02, r * 1.30, 96, 1), new T.MeshBasicMaterial({ color: 0xffe9c4, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+      lens.rotation.x = Math.PI / 2; g.add(lens);
+      g.add(glowSprite(0xffb066, r * 4.6, .22));
+    } else if (cfg.kind === 'whitehole') {
+      g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0xe8f4ff })));
+      g.add(glowSprite(0xdff4ff, r * 6.4, .5)); g.add(glowSprite(0x9fe4ff, r * 2.6, .9));
+      for (const s of [-1, 1]) {
+        const jet = glowSprite(0xc8e8ff, r * 6.6, .30);
+        jet.scale.set(r * 1.5, r * 6.6, 1);
+        jet.position.y = s * r * 3.1; g.add(jet);
+        const core = glowSprite(0xffffff, r * 3.4, .55);
+        core.scale.set(r * .7, r * 3.6, 1);
+        core.position.y = s * r * 2.1; g.add(core);
+      }
+      const rings = [];
+      for (let i = 0; i < 3; i++) {
+        const rg = new T.Mesh(new T.RingGeometry(r * 1.02, r * 1.16, 80, 1), new T.MeshBasicMaterial({ color: 0xcdefff, transparent: true, opacity: .5, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+        rg.rotation.x = Math.PI / 2; rg.userData.ph = i / 3; g.add(rg); rings.push(rg);
+      }
+      b.rings = rings;
+    } else if (cfg.kind === 'neutron') {
+      g.add(new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshBasicMaterial({ color: 0xeaf6ff })));
+      g.add(glowSprite(0xbfe0ff, r * 12, .55));
+      const beamMat = new T.MeshBasicMaterial({ map: TEX.beam, color: 0x9fd0ff, transparent: true, opacity: .30, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+      const beams = new T.Group();
+      for (const s of [-1, 1]) {
+        const beam = new T.Mesh(new T.ConeGeometry(r * 1.7, r * 26, 18, 1, true), beamMat);
+        beam.position.y = s * r * 13; if (s < 0) beam.rotation.x = Math.PI; beams.add(beam);
+      }
+      g.add(beams); b.beams = beams;
+    }
+    bodyGroup.add(g);
+    return b;
+  }
+
+  /* ───────── 反弹墙 ───────── */
+  const bounceGroup = new T.Group(); scene.add(bounceGroup);
+  let bounces = [];
+  function makeBounce(cfg) {
+    const s = cfg.size || [20, 8, 20];
+    const geo = new T.BoxGeometry(s[0], s[1], s[2]);
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: TEX.grid, color: 0x7fe0ff, transparent: true, opacity: .30, depthWrite: false, blending: T.AdditiveBlending }));
+    m.position.set(cfg.p[0], cfg.p[1], cfg.p[2]);
+    m.add(new T.LineSegments(new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: 0xa8ecff, transparent: true, opacity: .55 })));
+    bounceGroup.add(m);
+    return {
+      pos: m.position, mesh: m,
+      min: new V(cfg.p[0] - s[0] / 2, cfg.p[1] - s[1] / 2, cfg.p[2] - s[2] / 2),
+      max: new V(cfg.p[0] + s[0] / 2, cfg.p[1] + s[1] / 2, cfg.p[2] + s[2] / 2)
+    };
+  }
+
+  /* ───────── 靶子 ───────── */
+  const targetGroup = new T.Group(); scene.add(targetGroup);
+  const target = { pos: new V(), r: TARGET_R };
+  (function buildTarget() {
+    const ring1 = new T.Mesh(new T.TorusGeometry(TARGET_R, .30, 12, 56), new T.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: 1 }));
+    const ring2 = ring1.clone(); ring2.rotation.y = Math.PI / 2;
+    const ring3 = new T.Mesh(new T.TorusGeometry(TARGET_R, .20, 10, 48), new T.MeshBasicMaterial({ color: 0x63e6c0, transparent: true, opacity: .6 }));
+    ring3.rotation.x = Math.PI / 2;
+    targetGroup.add(ring1, ring2, ring3);
+    targetGroup.add(new T.Mesh(new T.SphereGeometry(TARGET_R * .86, 28, 20), new T.MeshBasicMaterial({ color: 0x061a15, transparent: true, opacity: .72 })));
+    targetGroup.add(new T.Mesh(new T.SphereGeometry(.62, 14, 10), new T.MeshBasicMaterial({ color: 0xf0fffa })));
+    targetGroup.add(glowSprite(0x7ff0cc, TARGET_R * 5.2, .34));
+    targetGroup.add(glowSprite(0xd8fff2, TARGET_R * 1.7, .55));
+    const post = new T.Mesh(new T.CylinderGeometry(.09, .09, 30, 8), new T.MeshBasicMaterial({ color: 0x8ff0d0, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending }));
+    post.position.y = 15; targetGroup.add(post);
+    // 靶子脚下的小十字，远看也能定位
+    const crossMat = new T.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending });
+    for (const rot of [0, Math.PI / 2]) {
+      const bar = new T.Mesh(new T.BoxGeometry(TARGET_R * 3.0, .1, .1), crossMat);
+      bar.rotation.z = rot; targetGroup.add(bar);
+    }
+  })();
+
+  /* ───────── 炮台（朝向由关卡给定，闯关时不可调） ───────── */
+  const turret = new T.Group(); scene.add(turret);
+  const aimDir = new V(0, 0, 1);
+  let barrel;
+  (function buildTurret() {
+    const metal = new T.MeshStandardMaterial({ color: 0x7d8a99, roughness: .44, metalness: .38 });
+    const dark = new T.MeshStandardMaterial({ color: 0x3a4653, roughness: .62, metalness: .32 });
+    const trim = new T.MeshStandardMaterial({ color: 0xa8b6c6, roughness: .3, metalness: .55 });
+    const glowMat = new T.MeshStandardMaterial({ color: 0x9fe4ff, emissive: 0x3f9fd0, emissiveIntensity: 1.1, roughness: .3 });
+    // 底座：六角板 + 一圈螺栓
+    const plate = new T.Mesh(new T.CylinderGeometry(4.2, 4.4, .9, 6), dark);
+    plate.position.y = -2.0; turret.add(plate);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + Math.PI / 6;
+      const bolt = new T.Mesh(new T.CylinderGeometry(.22, .22, .3, 6), trim);
+      bolt.position.set(Math.cos(a) * 3.5, -1.5, Math.sin(a) * 3.5); turret.add(bolt);
+    }
+    // 转向座
+    const ring = new T.Mesh(new T.CylinderGeometry(3.2, 3.45, 1.5, 32), metal);
+    ring.position.y = -1.1; turret.add(ring);
+    const collar = new T.Mesh(new T.TorusGeometry(3.22, .12, 8, 48), glowMat);
+    collar.rotation.x = Math.PI / 2; collar.position.y = -.42; turret.add(collar);
+    // 球壳
+    const shell = new T.Mesh(new T.SphereGeometry(2.2, 32, 22), metal);
+    shell.position.y = .6; turret.add(shell);
+    const eye = new T.Mesh(new T.SphereGeometry(.42, 16, 12), glowMat);
+    eye.position.set(0, 1.0, 2.0); turret.add(eye);
+    // 炮管
+    barrel = new T.Group();
+    const tube = new T.Mesh(new T.CylinderGeometry(.72, .92, 7.2, 24), metal); tube.position.y = 3.6; barrel.add(tube);
+    for (const y of [1.4, 3.0, 4.6, 6.2]) {
+      const rib = new T.Mesh(new T.TorusGeometry(.86, .09, 8, 28), trim);
+      rib.rotation.x = Math.PI / 2; rib.position.y = y; barrel.add(rib);
+    }
+    const strip = new T.Mesh(new T.BoxGeometry(.09, 5.4, .09), glowMat);
+    strip.position.set(0, 3.9, .9); barrel.add(strip);
+    const muzzle = new T.Mesh(new T.CylinderGeometry(1.02, .86, 1.0, 24), trim);
+    muzzle.position.y = 7.3; barrel.add(muzzle);
+    const bore = new T.Mesh(new T.SphereGeometry(.62, 16, 12), glowMat);
+    bore.position.y = 7.7; barrel.add(bore);
+    turret.add(barrel);
+    turret.add(glowSprite(0x6fc9ff, 14, .14));
+    turret.scale.setScalar(1.75);
+  })();
+
+  /* ───────── 球 / 轨迹 ───────── */
+  const ball = new T.Mesh(new T.SphereGeometry(BR, 22, 16), new T.MeshBasicMaterial({ color: 0xdcf7ff }));
+  const ballGlow = glowSprite(0x8fe6ff, 12, .85);
+  ball.add(ballGlow); ball.visible = false; scene.add(ball);
+
+  const TRAIL_MAX = 1200;
+  const trailGeo = new T.BufferGeometry();
+  trailGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(TRAIL_MAX * 3), 3));
+  const trail = new T.Line(trailGeo, new T.LineBasicMaterial({ color: 0x7fdcff, transparent: true, opacity: .85, blending: T.AdditiveBlending, depthWrite: false }));
+  trail.frustumCulled = false; scene.add(trail);
+  let trailN = 0;
+  function trailPush(p) {
+    if (trailN >= TRAIL_MAX) return;
+    const a = trailGeo.attributes.position;
+    a.setXYZ(trailN, p.x, p.y, p.z); trailN++; a.needsUpdate = true; trailGeo.setDrawRange(0, trailN);
+  }
+  function trailClear() { trailN = 0; trailGeo.setDrawRange(0, 0); }
+
+  const PREV_MAX = 900;
+  const prevGeo = new T.BufferGeometry();
+  prevGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PREV_MAX * 3), 3));
+  const prevLine = new T.Line(prevGeo, new T.LineBasicMaterial({ color: 0x9feaff, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending }));
+  prevLine.frustumCulled = false; scene.add(prevLine);
+
+  // 轨迹上的发光小点：远处也看得清这一条飞行的路
+  const dotGeo = new T.BufferGeometry();
+  dotGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PREV_MAX * 3), 3));
+  const prevDots = new T.Points(dotGeo, new T.PointsMaterial({
+    map: TEX.glow, color: 0xcdf4ff, size: 2.4, sizeAttenuation: true,
+    transparent: true, opacity: .85, depthWrite: false, blending: T.AdditiveBlending
+  }));
+  prevDots.frustumCulled = false; scene.add(prevDots);
+
+  /* ───────── 物理 ───────── */
+  function accelAt(p, out) {
+    out.set(0, 0, 0);
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      const dx = b.pos.x - p.x, dy = b.pos.y - p.y, dz = b.pos.z - p.z;
+      const r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 < 1e-4) continue;
+      const k = b.mu / (r2 * Math.sqrt(r2));
+      out.x += dx * k; out.y += dy * k; out.z += dz * k;
+    }
+    return out;
+  }
+  const k1v = new V(), k2v = new V(), k3v = new V(), k4v = new V();
+  const k1p = new V(), k2p = new V(), k3p = new V(), k4p = new V();
+  const tp = new V(), tv = new V();
+  function rk4(st, dt) {
+    accelAt(st.p, k1v); k1p.copy(st.v);
+    tp.copy(st.p).addScaledVector(k1p, dt * .5); tv.copy(st.v).addScaledVector(k1v, dt * .5); accelAt(tp, k2v); k2p.copy(tv);
+    tp.copy(st.p).addScaledVector(k2p, dt * .5); tv.copy(st.v).addScaledVector(k2v, dt * .5); accelAt(tp, k3v); k3p.copy(tv);
+    tp.copy(st.p).addScaledVector(k3p, dt); tv.copy(st.v).addScaledVector(k3v, dt); accelAt(tp, k4v); k4p.copy(tv);
+    st.p.addScaledVector(k1p, dt / 6).addScaledVector(k2p, dt / 3).addScaledVector(k3p, dt / 3).addScaledVector(k4p, dt / 6);
+    st.v.addScaledVector(k1v, dt / 6).addScaledVector(k2v, dt / 3).addScaledVector(k3v, dt / 3).addScaledVector(k4v, dt / 6);
+  }
+
+  // 判定：dead(出界) / body / bounce / target
+  function judge(st, reflect) {
+    if (Math.abs(st.p.x) > HALF - BR || Math.abs(st.p.y) > HALF - BR || Math.abs(st.p.z) > HALF - BR) return { type: 'dead' };
+    if (st.p.distanceTo(target.pos) < TARGET_R) return { type: 'target' };
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      const d = st.p.distanceTo(b.pos);
+      if (d < b.r + BR) {
+        if (!reflect) return { type: 'body', body: b };
+        const n = st.p.clone().sub(b.pos).normalize();
+        st.p.copy(b.pos).addScaledVector(n, b.r + BR + .02);
+        const dot = st.v.dot(n);
+        st.v.addScaledVector(n, -2 * dot).multiplyScalar(.35);
+        return { type: 'body', body: b };
+      }
+    }
+    for (let i = 0; i < bounces.length; i++) {
+      const w = bounces[i], p = st.p;
+      if (p.x > w.min.x - BR && p.x < w.max.x + BR && p.y > w.min.y - BR && p.y < w.max.y + BR && p.z > w.min.z - BR && p.z < w.max.z + BR) {
+        if (!reflect) return { type: 'bounce' };
+        const dxp = w.max.x - p.x, dxn = p.x - w.min.x, dyp = w.max.y - p.y, dyn = p.y - w.min.y, dzp = w.max.z - p.z, dzn = p.z - w.min.z;
+        const m = Math.min(dxp, dxn, dyp, dyn, dzp, dzn);
+        if (m === dxp) { p.x = w.max.x + BR; st.v.x = Math.abs(st.v.x) * .8; }
+        else if (m === dxn) { p.x = w.min.x - BR; st.v.x = -Math.abs(st.v.x) * .8; }
+        else if (m === dyp) { p.y = w.max.y + BR; st.v.y = Math.abs(st.v.y) * .8; }
+        else if (m === dyn) { p.y = w.min.y - BR; st.v.y = -Math.abs(st.v.y) * .8; }
+        else if (m === dzp) { p.z = w.max.z + BR; st.v.z = Math.abs(st.v.z) * .8; }
+        else { p.z = w.min.z - BR; st.v.z = -Math.abs(st.v.z) * .8; }
+        return { type: 'bounce' };
+      }
+    }
+    return null;
+  }
+
+  /* ───────── 关卡 ───────── */
+  const LEVELS = [
+    {
+      name: '01 · 引力绕行', hint: '炮口和初速都是定死的。摆一颗天体，让引力把球拐到靶子上。',
+      turret: { p: [-36, -30, -36], dir: [0.78, 0.30, 0.55] },
+      target: [35.12, -6.83, 21.39], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -40, -24] },
+      bodies: [{ kind: 'planet', p: [0, 0, 0], mu: 1400 }]
+    },
+    {
+      name: '02 · 双星', hint: '两颗星本来就在拉扯。再补一颗，让路线拐第二道弯。',
+      turret: { p: [-38, -28, -38], dir: [0.592, 0.624, 0.51] },
+      target: [23.71, 5.98, 33.68], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -24, -24] },
+      bodies: [{ kind: 'planet', p: [-11, 3, 9], mu: 1250, r: 9 }, { kind: 'moon', p: [14, 8, -8], mu: 300 }]
+    },
+    {
+      name: '03 · 巨行星与环', hint: '巨行星引力很凶，天体摆远一点，别让球被吞掉。',
+      turret: { p: [0, -36, -40], dir: [0.604, 0.535, 0.59] },
+      target: [34.03, 20.44, 8.74], sol: { kind: "moon", r: 4.6, mu: 1800, p: [8, -8, -24] },
+      bodies: [{ kind: 'gas', p: [0, 2, 0], mu: 2500 }]
+    },
+    {
+      name: '04 · 恒星', hint: '碰到恒星就被烧掉。借它的引力，但保持距离。',
+      turret: { p: [-34, -32, -34], dir: [0.86, 0.28, 0.44] },
+      target: [34.99, 19.86, 10.61], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, -8, -24] },
+      bodies: [{ kind: 'sun', p: [0, 0, 0], mu: 2700 }]
+    },
+    {
+      name: '05 · 事件视界', hint: '掉进黑洞就没了。摆一颗天体，把球从视界边上拉回来。',
+      turret: { p: [-38, -32, -22], dir: [0.72, 0.4, 0.56] },
+      target: [29.38, 10.07, 27.87], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, -24, 8] },
+      bodies: [{ kind: 'blackhole', p: [0, 0, 0], mu: 3900 }]
+    },
+    {
+      name: '06 · 黑与白', hint: '黑洞吸、白洞推。一吸一推，才能拐出这个弯。',
+      turret: { p: [-40, -30, -30], dir: [0.635, 0.345, 0.691] },
+      target: [28.07, 2.38, 30.93], sol: { kind: "moon", r: 4.6, mu: 1800, p: [8, -8, 24] },
+      bodies: [{ kind: 'blackhole', p: [8, -3, 3], mu: 3600 }, { kind: 'whitehole', p: [-14, 9, 0], mu: -1750 }]
+    },
+    {
+      name: '07 · 中子星', hint: '中子星又小又狠。多试几个位置，差一点就万劫不复。',
+      turret: { p: [-38, -32, -38], dir: [0.461, 0.433, 0.775] },
+      target: [-0.7, 33.54, 25.22], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -8, -8] },
+      bodies: [{ kind: 'neutron', p: [0, 0, 0], mu: 2900 }]
+    },
+    {
+      name: '08 · 反弹墙', hint: '里面有反弹墙。撞一下换个方向，再靠引力收尾。',
+      turret: { p: [-36, -20, -36], dir: [0.7, 0.455, 0.55] },
+      target: [28.11, 30.82, 4.54], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, 8, -24] },
+      bodies: [{ kind: 'planet', p: [6, -4, 6], mu: 1000, r: 9 }],
+      bounces: [{ p: [0, 34, 0], size: [40, 4, 40] }]
+    }
+  ];
+
+  /* ───────── 状态 ───────── */
+  const cam = { yaw: .8, pitch: .15, dist: 136, bias: .22 };
+  const lookAt = new V();
+  const pivot = new V();
+  const state = {
+    mode: 'play', level: 0, phase: 'aim', placed: [],
+    st: { p: new V(), v: new V() }, flight: 0, time: 0
+  };
+  const st = state.st;
+  let curL = LEVELS[0];
+
+  const el = {
+    lv: document.getElementById('lv'), hint: document.getElementById('hint'),
+    fire: document.getElementById('fire'),
+    over: document.getElementById('over'), otitle: document.getElementById('otitle'),
+    osub: document.getElementById('osub'), obtn: document.getElementById('obtn'),
+    panel: document.getElementById('panel'), editBtn: document.getElementById('editBtn'),
+    placeBtn: document.getElementById('placeBtn')
+  };
+
+  function clearLevel() {
+    while (bodyGroup.children.length) bodyGroup.remove(bodyGroup.children[0]);
+    while (bounceGroup.children.length) bounceGroup.remove(bounceGroup.children[0]);
+    bodies = []; bounces = [];
+  }
+
+  // 场地 = 关卡自带天体 + 玩家自己摆的天体
+  function buildField() {
+    clearLevel();
+    for (const c of (curL.bodies || [])) bodies.push(makeBody(c));
+    for (const c of state.placed) bodies.push(makeBody(c));
+    for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
+    updatePreview();
+  }
+
+  function applyLevel(L, custom) {
+    state.custom = !!custom;
+    curL = L;
+    state.placed = [];
+    turret.position.set(L.turret.p[0], L.turret.p[1], L.turret.p[2]);
+    aimDir.set(L.turret.dir[0], L.turret.dir[1], L.turret.dir[2]).normalize();
+    barrel.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
+
+    target.pos.set(L.target[0], L.target[1], L.target[2]);
+    targetGroup.position.copy(target.pos);
+
+    const out = turret.position.clone().normalize();
+    // 支点放在“炮台 → 靶子”中间偏炮台一侧，好把两头顶在同一画面里
+    pivot.copy(turret.position).lerp(target.pos, .45);
+    // 机位垂直于“炮台→靶子”这条线，并且站在离场地中心更远的一侧，
+    // 这样天体不会挡在镜头和靶子中间
+    const line = new V().subVectors(target.pos, turret.position); line.y = 0;
+    if (line.lengthSq() < 1e-4) line.set(out.x, 0, out.z);
+    line.normalize();
+    const side = new V(-line.z, 0, line.x);
+    if (side.dot(pivot) < 0) side.negate();
+    cam.yaw = Math.atan2(side.x, side.z);
+    cam.pitch = Math.max(.12, Math.min(.42, Math.asin(out.y) + .26));
+    const span = turret.position.distanceTo(target.pos);
+    cam.dist = Math.max(140, Math.min(240, span * 1.25 + 46));
+
+    st.p.copy(turret.position); st.v.set(0, 0, 0);
+    ball.visible = false; trailClear();
+    state.phase = 'aim'; state.flight = 0;
+    el.lv.textContent = L.name || '自建关卡';
+    el.hint.textContent = L.hint || '';
+    el.over.classList.remove('on');
+    buildField();
+    seedPlacePoint();
+    renderList();
+    if (typeof syncLevelBar === 'function') syncLevelBar();
+  }
+
+  /* ───────── 预演：整条轨迹都给你看 ───────── */
+  const pst = { p: new V(), v: new V() };
+  function updatePreview() {
+    pst.p.copy(turret.position).addScaledVector(aimDir, 13);
+    pst.v.copy(aimDir).multiplyScalar(VLAUNCH);
+    const a = prevGeo.attributes.position;
+    const d = dotGeo.attributes.position;
+    let n = 0, dn = 0; const dt = 1 / 120, steps = Math.round(6 / dt);
+    for (let i = 0; i < steps; i++) {
+      rk4(pst, dt);
+      const ev = judge(pst, false);
+      if (i % 2 === 0 && n < PREV_MAX) { a.setXYZ(n, pst.p.x, pst.p.y, pst.p.z); n++; }
+      if (i % 8 === 0 && dn < PREV_MAX) { d.setXYZ(dn, pst.p.x, pst.p.y, pst.p.z); dn++; }
+      if (ev) break;
+    }
+    a.needsUpdate = true; prevGeo.setDrawRange(0, n);
+    d.needsUpdate = true; dotGeo.setDrawRange(0, dn);
+  }
+
+  /* ───────── 发射 / 结果 ───────── */
+  function fire() {
+    if (state.mode === 'fly' || state.phase !== 'aim') return;
+    st.p.copy(turret.position).addScaledVector(aimDir, 13);
+    st.v.copy(aimDir).multiplyScalar(VLAUNCH);
+    ball.position.copy(st.p); ball.visible = true;
+    trailClear(); trailPush(st.p);
+    state.phase = 'fly'; state.flight = 0;
+    prevGeo.setDrawRange(0, 0); dotGeo.setDrawRange(0, 0);
+  }
+  function finish(ok, why) {
+    state.phase = 'done';
+    ball.visible = false;
+    el.otitle.textContent = ok ? '通过' : '未通过';
+    if (state.custom) {
+      el.osub.textContent = ok ? '你摆的场能过。' : why;
+      el.obtn.textContent = ok ? '再试一次' : '重来';
+    } else {
+      el.osub.textContent = ok ? (state.level < LEVELS.length - 1 ? '下一关。' : '八关全过。编辑器在右上角。') : why;
+      el.obtn.textContent = ok ? (state.level < LEVELS.length - 1 ? '下一关' : '重玩第一关') : '重来';
+    }
+    el.over.classList.add('on');
+  }
+
+  /* ───────── 输入 ───────── */
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    cam.yaw -= dx * .0052;
+    cam.pitch = Math.max(-1.15, Math.min(1.15, cam.pitch + dy * .0042));
+  });
+  const endDrag = e => {
+    if (drag && drag.id === e.pointerId) {
+      if (drag.moved < 8 && panelMode === 'play' && state.mode === 'play') pickPoint(e);
+      drag = null;
+    }
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(88, Math.min(280, cam.dist + e.deltaY * .09)); }, { passive: false });
+  let pinch = null;
+  canvas.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && pinch) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      cam.dist = Math.max(88, Math.min(280, cam.dist * (pinch / d))); pinch = d;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => { pinch = null; });
+
+  el.fire.addEventListener('click', fire);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); fire(); }
+    if (e.code === 'KeyR') applyLevel(state.mode === 'edit' ? curL : LEVELS[state.level]);
+  });
+  el.obtn.addEventListener('click', () => {
+    if (state.custom) { refreshDraft(); return; }
+    if (el.otitle.textContent === '通过' && state.level < LEVELS.length - 1) { state.level++; applyLevel(LEVELS[state.level]); }
+    else if (el.otitle.textContent === '通过') { state.level = 0; applyLevel(LEVELS[0]); }
+    else applyLevel(LEVELS[state.level]);
+    if (state.mode === 'edit') setMode('play');
+  });
+
+/* ───────── 摆天体面板（闯关 / 造关共用） ───────── */
+  const P = {
+    panel: document.getElementById('panel'), title: document.getElementById('p-title'),
+    kind: document.getElementById('p-kind'), x: document.getElementById('p-x'),
+    y: document.getElementById('p-y'), z: document.getElementById('p-z'),
+    mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'),
+    add: document.getElementById('p-add'), clear: document.getElementById('p-clear'),
+    list: document.getElementById('p-list'), info: document.getElementById('p-info'),
+    editOnly: document.getElementById('p-editonly'),
+    tx: document.getElementById('p-tx'), ty: document.getElementById('p-ty'), tz: document.getElementById('p-tz'),
+    ux: document.getElementById('p-ux'), uy: document.getElementById('p-uy'), uz: document.getElementById('p-uz'),
+    play: document.getElementById('p-play')
+  };
+  const draft = {
+    bodies: [{ kind: 'planet', p: [0, 0, 0], mu: 1400 }],
+    target: [34, 26, 34],
+    turret: { p: [-36, -30, -36], dir: [0.62, 0.42, 0.66] }
+  };
+  let panelMode = null;                    // null / 'play' / 'edit'
+  function num(v, d) { const n = parseFloat(v); return isFinite(n) ? n : d; }
+
+  function maxCores() { return curL.maxCores === undefined ? 3 : curL.maxCores; }
+
+  // 默认放置点：炮口后方 12 格（想给球借力，就把排斥天体摆在这儿）
+  function seedPlacePoint() {
+    const p = turret.position.clone().lerp(target.pos, .5);
+    P.x.value = Math.round(p.x); P.y.value = Math.round(p.y); P.z.value = Math.round(p.z);
+  }
+
+  function renderList() {
+    P.list.innerHTML = '';
+    const arr = panelMode === 'edit' ? draft.bodies : state.placed;
+    arr.forEach((b, i) => {
+      const row = document.createElement('div');
+      row.className = 'erow';
+      const sign = b.mu >= 0 ? '吸引' : '排斥';
+      row.innerHTML = '<span>' + (i + 1) + '. ' + (sign + ' ' + Math.abs(b.mu)) +
+        '<br><i>(' + b.p.map(n => Math.round(n)).join(', ') + ')</i></span>';
+      const del = document.createElement('button');
+      del.textContent = '删';
+      del.onclick = (ev) => {
+        ev.stopPropagation();
+        if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
+        else { state.placed.splice(i, 1); buildField(); renderList(); }
+      };
+      row.appendChild(del);
+      // 点整行 = 把它取出来，改完坐标再放回去（相当于挪位置）
+      row.onclick = () => {
+        P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
+        P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
+        P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
+        if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
+        else { state.placed.splice(i, 1); buildField(); renderList(); }
+        showGhost();
+        P.info.textContent = '取出来了，改完坐标点「放置」。';
+      };
+      P.list.appendChild(row);
+    });
+    if (panelMode === 'edit') {
+      P.title.textContent = '造关 · 放天体';
+      P.info.textContent = '天体 ' + draft.bodies.length + ' 个 · 靶子在（' + draft.target.map(n => Math.round(n)).join(', ') + '）';
+    } else {
+      P.title.textContent = '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
+      P.info.textContent = '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
+    }
+  }
+
+  function refreshDraft() {
+    applyLevel({
+      name: '造关 · 试玩', hint: '这是你摆的场，初速固定 ' + VLAUNCH + '。拖动看，空格发射。',
+      turret: { p: draft.turret.p.slice(), dir: draft.turret.dir.slice() },
+      target: draft.target.slice(),
+      bodies: draft.bodies.map(b => ({ kind: b.kind, p: b.p.slice(), mu: b.mu })),
+      bounces: []
+    }, true);
+  }
+
+  function addCore() {
+    const repel = P.kind.value === 'repel';
+    const muAbs = Math.abs(num(P.mu.value, 1400));
+    const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
+    for (let i = 0; i < 3; i++) p[i] = Math.max(-(HALF - 5), Math.min(HALF - 5, p[i]));
+    const cfg = repel
+      ? { kind: 'whitehole', r: 3.4, mu: -muAbs, p: p }
+      : { kind: 'moon', r: 4.6, mu: muAbs, p: p };
+    if (panelMode === 'edit') {
+      draft.bodies.push(cfg); renderList(); refreshDraft(); return;
+    }
+    if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
+    state.placed.push(cfg); buildField(); renderList();
+  }
+
+  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; });
+  P.add.addEventListener('click', addCore);
+  P.clear.addEventListener('click', () => {
+    if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
+    else { state.placed = []; buildField(); renderList(); }
+  });
+  const syncTarget = () => { draft.target = [num(P.tx.value, 0), num(P.ty.value, 0), num(P.tz.value, 0)]; renderList(); refreshDraft(); };
+  [P.tx, P.ty, P.tz].forEach(i => i.addEventListener('change', syncTarget));
+  const setDir = () => {
+    const d = new V(num(P.ux.value, 0), num(P.uy.value, 0), num(P.uz.value, 1));
+    if (d.lengthSq() < 1e-6) return;
+    draft.turret.dir = d.normalize().toArray(); refreshDraft();
+  };
+  [P.ux, P.uy, P.uz].forEach(i => i.addEventListener('change', setDir));
+  P.play.addEventListener('click', () => {
+    setMode('play'); refreshDraft();
+  });
+
+  function openPanel(m) {
+    panelMode = m;
+    P.panel.style.display = 'block';
+    P.editOnly.style.display = m === 'edit' ? 'block' : 'none';
+    el.placeBtn.textContent = m === 'play' ? '收起' : '摆天体';
+    if (m === 'edit') {
+      P.tx.value = draft.target[0]; P.ty.value = draft.target[1]; P.tz.value = draft.target[2];
+      P.ux.value = draft.turret.dir[0].toFixed(2); P.uy.value = draft.turret.dir[1].toFixed(2); P.uz.value = draft.turret.dir[2].toFixed(2);
+    }
+    renderList(); showGhost();
+  }
+  function closePanel() {
+    panelMode = null;
+    P.panel.style.display = 'none';
+    el.placeBtn.textContent = '摆天体';
+    showGhost();
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    el.editBtn.textContent = m === 'edit' ? '返回试玩' : '造关';
+    if (m === 'edit') {
+      openPanel('edit'); refreshDraft();
+    } else {
+      closePanel();
+      applyLevel(LEVELS[state.level]);
+    }
+  }
+  el.editBtn.addEventListener('click', () => setMode(state.mode === 'edit' ? 'play' : 'edit'));
+  el.placeBtn.addEventListener('click', () => {
+    if (state.mode === 'edit') return;
+    if (panelMode === 'play') closePanel(); else openPanel('play');
+  });
+
+  /* ───────── 点屏幕取坐标 ───────── */
+  const pickRay = new T.Raycaster();
+  const pickHit = new V();
+  const ghost = new T.Mesh(new T.IcosahedronGeometry(2.2, 1),
+    new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .45, wireframe: true, depthWrite: false }));
+  ghost.visible = false; scene.add(ghost);
+
+  function showGhost() {
+    ghost.position.set(num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0));
+    ghost.visible = panelMode === 'play' && state.mode === 'play';
+  }
+  function pickPoint(e) {
+    const nx = (e.clientX / innerWidth) * 2 - 1;
+    const ny = -(e.clientY / innerHeight) * 2 + 1;
+    pickRay.setFromCamera({ x: nx, y: ny }, camera);
+    const n = new V(); camera.getWorldDirection(n);
+    const plane = new T.Plane().setFromNormalAndCoplanarPoint(n, new V(0, 0, 0));
+    if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
+    const c = v => Math.round(Math.max(-(HALF - 5), Math.min(HALF - 5, v)));
+    P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
+    showGhost();
+  }
+  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', showGhost));
+
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight, false);
+  });
+
+  /* ───────── 主循环 ───────── */
+  const clock = new T.Clock();
+  let bucket = 0;
+
+  function updateCamera() {
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    camera.position.set(
+      pivot.x + Math.sin(cam.yaw) * cp * cam.dist,
+      pivot.y + sp * cam.dist,
+      pivot.z + Math.cos(cam.yaw) * cp * cam.dist
+    );
+    camera.lookAt(pivot);
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    let dt = clock.getDelta();
+    if (dt > 1 / 20) dt = 1 / 20;
+    state.time += dt;
+
+    for (const b of bodies) {
+      b.obj.rotation.y += dt * (b.kind === 'neutron' ? 1.4 : .2);
+      if (b.disk) b.disk.rotation.z += dt * .55;
+      if (b.cloud) b.cloud.rotation.y -= dt * .06;
+      if (b.beams) b.beams.rotation.y += dt * 2.2;
+      if (b.rings) for (const rg of b.rings) {
+        const ph = (state.time * .55 + rg.userData.ph) % 1, s = 1 + ph * 3.4;
+        rg.scale.set(s, s, 1); rg.material.opacity = .5 * (1 - ph);
+      }
+    }
+    targetGroup.rotation.y += dt * .5;
+    targetGroup.rotation.x += dt * .22;
+
+    updateCamera();
+    key.position.copy(camera.position);
+    rim.position.copy(camera.position).multiplyScalar(-1).setY(camera.position.y * -.4 - 40);
+
+    if (state.mode === 'play') {
+      if (state.phase === 'fly') {
+        bucket += dt;
+        while (bucket >= SUB) {
+          bucket -= SUB;
+          rk4(st, SUB);
+          const ev = judge(st, true);
+          state.flight += SUB;
+          if (ev) {
+            if (ev.type === 'target') { finish(true); break; }
+            if (ev.type === 'dead') { finish(false, '球撞上死墙——出界即死。'); break; }
+            if (ev.type === 'body') {
+              const nm = { sun: '恒星', blackhole: '黑洞', planet: '行星', gas: '巨行星', moon: '卫星', neutron: '中子星', whitehole: '白洞' }[ev.body.kind] || '天体';
+              finish(false, '球撞在' + nm + '上。'); break;
+            }
+          }
+          if (state.flight > 20) { finish(false, '球在场地里飞到头了。'); break; }
+        }
+        ball.position.copy(st.p);
+        trailPush(st.p);
+      } else bucket = 0;
+      if (state.phase === 'aim') updatePreview();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  /* ───────── 调试钩子 ───────── */
+  function simShot() {
+    const t = { p: turret.position.clone().addScaledVector(aimDir, 13), v: aimDir.clone().multiplyScalar(VLAUNCH) };
+    const dt = 1 / 240;
+    for (let i = 0; i < 240 * 20; i++) {
+      rk4(t, dt);
+      const ev = judge(t, true);
+      if (ev && ev.type === 'target') return { hit: 'target', t: +(i * dt).toFixed(2), p: t.p.clone() };
+      if (ev && ev.type === 'dead') return { hit: 'dead', t: +(i * dt).toFixed(2), p: t.p.clone() };
+      if (ev && ev.type === 'body') return { hit: 'body:' + ev.body.kind, t: +(i * dt).toFixed(2), p: t.p.clone() };
+    }
+    return { hit: 'timeout', p: t.p.clone() };
+  }
+  window.__G = {
+    scene, camera, renderer, state, cam, LEVELS, bodies: () => bodies, draft,
+    load(i) { state.level = i; applyLevel(LEVELS[i]); },
+    setCam(y, p, d) { cam.yaw = y; cam.pitch = p; cam.dist = d; updateCamera(); },
+    fire() { fire(); },
+    sim: simShot,
+    // 试摆：临时加一颗天体，飞一次，再撤掉 —— 用来验证“摆在这里能不能过”
+    tryAdd(cfg) {
+      const b = makeBody(cfg); bodies.push(b);
+      const r = simShot();
+      bodies.pop(); bodyGroup.remove(b.obj);
+      return r;
+    },
+    // 造关用：整条轨迹（每 every 步一个点）
+    path(every) {
+      every = every || 8;
+      const t = { p: turret.position.clone().addScaledVector(aimDir, 13), v: aimDir.clone().multiplyScalar(VLAUNCH) };
+      const dt = 1 / 240, pts = [];
+      for (let i = 0; i < 240 * 20; i++) {
+        rk4(t, dt);
+        const ev = judge(t, true);
+        if (i % every === 0) pts.push([+t.p.x.toFixed(2), +t.p.y.toFixed(2), +t.p.z.toFixed(2)]);
+        if (ev) { pts.push(['END', ev.type]); break; }
+      }
+      return pts;
+    },
+    // 带一颗试摆天体的整条轨迹
+    tryPath(cfg, every) {
+      const b = makeBody(cfg); bodies.push(b);
+      const pts = this.path(every);
+      bodies.pop(); bodyGroup.remove(b.obj);
+      return pts;
+    },
+    turretP: () => turret.position.toArray(),
+    aim: () => aimDir.toArray(),
+    place(cfg) { state.placed.push(cfg); buildField(); renderList(); },
+    // 调试：模拟一次“点屏幕取坐标”
+    testPick(cx, cy) { pickPoint({ clientX: cx, clientY: cy }); return [P.x.value, P.y.value, P.z.value]; },
+    openPanel(m) { openPanel(m); },
+    panelState: () => ({ mode: panelMode, list: state.placed.length, ghost: ghost.visible }),
+    clearPlaced() { state.placed = []; buildField(); renderList(); },
+    hud(on) {
+      for (const id of ['top', 'fire', 'tip', 'editBtn', 'placeBtn']) {
+        const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none';
+      }
+    }
+  };
+
+  /* ───────── 关卡选择小条（原来的关卡列表在 3D 里就是这个） ───────── */
+  const levelBar = document.getElementById('levels');
+  const levelBtns = LEVELS.map((L, i) => {
+    const b = document.createElement('button');
+    b.textContent = String(i + 1).padStart(2, '0');
+    b.onclick = () => { state.level = i; setMode('play'); };
+    levelBar.appendChild(b);
+    return b;
+  });
+  function syncLevelBar() {
+    levelBtns.forEach((b, i) => b.classList.toggle('on', !state.custom && i === state.level));
+  }
+
+  applyLevel(LEVELS[0]);
+  syncLevelBar();
+  animate();
+})();
