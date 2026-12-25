@@ -2,7 +2,6 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>引力井 · 深空（3D DLC）</title>
 <style>
@@ -66,6 +65,11 @@
     backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
     box-shadow:0 14px 40px rgba(0,0,0,.55)}
   #p-title{font-size:12px;font-weight:500;letter-spacing:.14em;color:#a9c9e8;margin-bottom:10px}
+  /* 手机：面板变成底部抽屉，只占下半屏，选中的那颗天体留在上面看得见 */
+  @media (max-width:560px){
+    #panel{left:8px;right:8px;top:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);
+      width:auto;max-height:52vh;padding:12px 12px 14px;border-radius:14px}
+  }
   .erowline{display:flex;align-items:center;gap:7px;margin-bottom:7px}
   .erowline label{font-size:11px;color:#7f97b0;letter-spacing:.06em;min-width:26px}
   #panel input[type=number]{width:100%;min-width:0;padding:6px 7px;border-radius:7px;
@@ -89,6 +93,8 @@
   .erow button{padding:3px 8px;border-radius:8px;border:1px solid rgba(255,140,140,.34);
     background:rgba(60,24,28,.7);color:#ffb6b6;font-size:10.5px;font-family:inherit}
   #p-info{margin-top:8px;font-size:10.5px;line-height:1.6;color:#6d879f;letter-spacing:.04em}
+#p-read{margin:-4px 0 10px;font-size:11px;line-height:1.75;color:#bfe4ff;letter-spacing:.03em;word-break:break-all}
+#p-read b{color:#9fe4ff;font-weight:500}
   #p-hr{height:1px;background:rgba(110,175,240,.16);margin:12px 0}
   #p-editonly{display:none}
   #p-editonly h4{font-size:11px;font-weight:500;letter-spacing:.14em;color:#8fb2d4;margin:10px 0 7px}
@@ -119,6 +125,7 @@
 
 <div id="panel">
   <div id="p-title">摆天体</div>
+  <div id="p-read"></div>
   <div class="erowline"><label>类型</label>
     <select id="p-kind">
       <option value="attract">吸引（把球拉过来）</option>
@@ -128,6 +135,8 @@
   <div class="erowline"><label>X</label><input id="p-x" type="number" step="1" value="0">
     <label>Y</label><input id="p-y" type="number" step="1" value="0">
     <label>Z</label><input id="p-z" type="number" step="1" value="0"></div>
+  <div class="erowline"><label>大小</label><input id="p-r" type="range" min="2" max="9" step="0.1" value="4.6">
+    <span id="p-rv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">4.6</span></div>
   <div class="erowline"><label>强度</label></div>
   <div class="erowline"><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
     <span id="p-muv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">1200</span></div>
@@ -150,7 +159,6 @@
 </div>
 
 <script src="lib/three.global.js"></script>
-<script src="game.js?v=6"></script>
-<script src="../../orient.js?v=1"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>
