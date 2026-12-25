@@ -1558,6 +1558,89 @@ for (let i = 0; i < 9; i++) {
     pool.position.set(w.width / 2, 0.012, 4.2);
     wallGroup.add(pool);
 
+    /* ─── 把「一块墙」变成「一个馆」：摔跤垫、地上道具、钢架射灯 ───
+       原来岩壁下面就是一大片空地板，转视角只有墙和地，读成一块板子立在空场里。 */
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x333b43, roughness: .58, metalness: .42 });
+    const matCv = document.createElement('canvas');
+    matCv.width = matCv.height = 128;
+    const mg2 = matCv.getContext('2d');
+    mg2.fillStyle = '#2b3540'; mg2.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 3200; i++) {
+      const v = Math.random();
+      mg2.fillStyle = v > .5 ? 'rgba(255,255,255,' + (0.018 + Math.random() * 0.05).toFixed(3) + ')'
+                             : 'rgba(0,0,0,' + (0.03 + Math.random() * 0.09).toFixed(3) + ')';
+      mg2.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.6, 1 + Math.random() * 1.4);
+    }
+    const matTex = new THREE.CanvasTexture(matCv);
+    matTex.wrapS = matTex.wrapT = THREE.RepeatWrapping;
+    matTex.repeat.set(2.2, 1.7);
+    matTex.colorSpace = THREE.SRGBColorSpace;
+    const matMat = new THREE.MeshStandardMaterial({ map: matTex, color: 0xffffff, roughness: .99 });
+    const matTopMat = new THREE.MeshStandardMaterial({ map: matTex, color: 0x9aa6b2, roughness: .97 });
+
+    /* 摔跤垫：贴墙一排，接缝错开 */
+    for (let i = 0; i < 3; i++) {
+      const mw = 1.85, md = 1.35, mx = 0.55 + i * (mw + 0.04);
+      if (mx + mw > w.width - 0.35) break;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.15, md), matMat);
+      m.position.set(mx + mw / 2, 0.075, 0.42 + md / 2);
+      m.castShadow = true; m.receiveShadow = true;
+      wallGroup.add(m);
+      const mt = new THREE.Mesh(new THREE.BoxGeometry(mw - 0.06, 0.028, md - 0.06), matTopMat);
+      mt.position.set(m.position.x, 0.158, m.position.z);
+      wallGroup.add(mt);
+    }
+
+    /* 地上：粉袋桶、刷子杯、水壶、盘起来的绳 */
+    const gearMat = new THREE.MeshStandardMaterial({ color: 0xe4e7e9, roughness: .72 });
+    const gearDark = new THREE.MeshStandardMaterial({ color: 0x3d4a56, roughness: .84 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb8552f, roughness: .93 });
+    const chalkBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.145, 0.30, 14), gearMat);
+    chalkBucket.position.set(1.05, 0.15, 1.62); chalkBucket.castShadow = true; wallGroup.add(chalkBucket);
+    const bucketRim = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.018, 6, 16), gearDark);
+    bucketRim.rotation.x = Math.PI / 2; bucketRim.position.set(1.05, 0.30, 1.62); wallGroup.add(bucketRim);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.36, 12), gearDark);
+    cup.position.set(1.46, 0.18, 1.80); cup.castShadow = true; wallGroup.add(cup);
+    for (let i = 0; i < 3; i++) {
+      const hdy = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.40, 6), new THREE.MeshStandardMaterial({ color: 0xc9ae86, roughness: .9 }));
+      hdy.position.set(1.46 + Math.cos(i * 2.1) * 0.035, 0.40, 1.80 + Math.sin(i * 2.1) * 0.035);
+      hdy.rotation.z = Math.cos(i * 2.1) * 0.22; hdy.rotation.x = Math.sin(i * 2.1) * 0.22;
+      wallGroup.add(hdy);
+    }
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.23, 12), new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: .5, metalness: .1 }));
+    bottle.position.set(1.78, 0.115, 1.60); bottle.castShadow = true; wallGroup.add(bottle);
+    const bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 10), gearDark);
+    bottleCap.position.set(1.78, 0.25, 1.60); wallGroup.add(bottleCap);
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 7, 18), ropeMat);
+    coil.rotation.x = Math.PI / 2; coil.position.set(w.width - 1.25, 0.06, 1.85);
+    coil.castShadow = true; wallGroup.add(coil);
+
+    /* 顶部钢架：横梁 + 吊杆 + 三盏射灯，岩壁是「装上墙的」，不是立在空场里的 */
+    const beamY = w.height * 1.045;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w.width + 1.0, 0.17, 0.17), steelMat);
+    beam.position.set(w.width / 2, beamY, 0.66); beam.castShadow = true; wallGroup.add(beam);
+    for (let i = 0; i <= 6; i++) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.40, 6), steelMat);
+      rod.position.set(0.30 + (w.width - 0.60) * i / 6, beamY - 0.28, 0.66);
+      wallGroup.add(rod);
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 6), steelMat);
+      nut.position.set(rod.position.x, beamY - 0.09, 0.66);
+      wallGroup.add(nut);
+    }
+    const spotBody = new THREE.MeshStandardMaterial({ color: 0x252b31, roughness: .66, metalness: .45 });
+    const spotGlow = new THREE.MeshBasicMaterial({ color: 0xfff1da, fog: false });
+    for (let i = 0; i < 3; i++) {
+      const sx = w.width * (0.20 + i * 0.30);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.36, 6), steelMat);
+      arm.position.set(sx, beamY - 0.46, 0.90); arm.rotation.x = 0.42; wallGroup.add(arm);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.165, 0.27, 14), spotBody);
+      head.position.set(sx, beamY - 0.64, 1.06); head.rotation.x = 0.60;
+      head.castShadow = true; wallGroup.add(head);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.132, 14), spotGlow);
+      lens.position.set(sx, beamY - 0.75, 1.16); lens.rotation.x = -Math.PI / 2 + 0.60;
+      wallGroup.add(lens);
+    }
+
     seedDust(w);
   } else {
     dust.visible = false;
@@ -2742,7 +2825,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v30';
+  d.textContent = '3D v32';
   document.body.appendChild(d);
   return d;
 })();
