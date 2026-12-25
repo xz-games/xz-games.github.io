@@ -263,6 +263,72 @@
     }
   })();
 
+  /* ───────── 坐标轴：X 红 / Y 绿 / Z 蓝，每 8 格一个刻度 ───────── */
+  function textSprite(txt, css, w, plate) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.font = 'bold 40px "Segoe UI", system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    function draw(s, col) {
+      g.clearRect(0, 0, 256, 64);
+      if (plate) {
+        g.fillStyle = 'rgba(8,14,22,.62)';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(6, 6, 244, 52, 12); else g.rect(6, 6, 244, 52);
+        g.fill();
+      }
+      g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 12;
+      g.fillStyle = col || css; g.fillText(s, 128, 34); g.shadowBlur = 0;
+    }
+    draw(txt, css);
+    const t = new T.CanvasTexture(c);
+    if ('colorSpace' in t) t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, opacity: .92, depthWrite: false }));
+    sp.scale.set(w, w / 4, 1);
+    sp.userData.set = (s, col) => { draw(s, col); t.needsUpdate = true; };
+    return sp;
+  }
+
+  const axisGroup = new T.Group(); scene.add(axisGroup);
+  const AXC = [0xff8a78, 0x8dffa8, 0x8ab8ff];
+  (function buildAxes() {
+    const L = HALF;
+    const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], names = ['X', 'Y', 'Z'];
+    dirs.forEach((d, i) => {
+      const col = AXC[i], hex = '#' + col.toString(16).padStart(6, '0');
+      axisGroup.add(new T.Line(
+        new T.BufferGeometry().setFromPoints([new V(-d[0] * L, -d[1] * L, -d[2] * L), new V(d[0] * L, d[1] * L, d[2] * L)]),
+        new T.LineBasicMaterial({ color: col, transparent: true, opacity: .5, depthWrite: false })));
+      // 细圆柱当轴芯，保证任何缩放下都看得见
+      const cyl = new T.Mesh(new T.CylinderGeometry(.11, .11, L * 2, 6),
+        new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .55, depthWrite: false }));
+      cyl.position.set(0, 0, 0);
+      if (i === 0) cyl.rotation.z = Math.PI / 2;
+      if (i === 2) cyl.rotation.x = Math.PI / 2;
+      axisGroup.add(cyl);
+      const pts = [];
+      for (let s = -40; s <= 40; s += 8) if (s) pts.push(new V(d[0] * s, d[1] * s, d[2] * s));
+      axisGroup.add(new T.Points(new T.BufferGeometry().setFromPoints(pts),
+        new T.PointsMaterial({ color: col, size: 3, sizeAttenuation: false, transparent: true, opacity: .75, depthWrite: false })));
+      // 轴名放在两端，深度测试开着：挡在星球后面的那个自然被挡住
+      for (const e of [1, -1]) {
+        const nm = textSprite(names[i], hex, 15, true);
+        nm.material.opacity = .95;
+        nm.position.set(d[0] * (L + 7) * e, d[1] * (L + 7) * e, d[2] * (L + 7) * e);
+        axisGroup.add(nm);
+      }
+      for (const s of [-40, 40]) {
+        const tg = textSprite((s > 0 ? '+' : '−') + Math.abs(s), hex, 11, true);
+        tg.material.opacity = .7;
+        tg.position.set(d[0] * s, d[1] * s, d[2] * s).add(new V(0, 3.4, 0));
+        axisGroup.add(tg);
+      }
+    });
+    axisGroup.add(new T.Mesh(new T.SphereGeometry(.9, 10, 8),
+      new T.MeshBasicMaterial({ color: 0xdfefff, transparent: true, opacity: .85 })));
+  })();
+
   /* ───────── 天体 ───────── */
   const KIND = {
     planet: { r: 11, tag: '行星' },
@@ -860,11 +926,12 @@
       state.placed[sel] = cfg;
       buildField();
       P.info.textContent = '已改：第 ' + (sel + 1) + ' 颗 → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs;
+      paintPick(null);
       deselect();
       return;
     }
     if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
-    state.placed.push(cfg); buildField(); renderList();
+    state.placed.push(cfg); buildField(); renderList(); paintPick(null);
   }
 
   P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; });
@@ -930,13 +997,62 @@
     new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .95, depthWrite: false, blending: T.AdditiveBlending }));
   selRing.visible = false; scene.add(selRing);
 
+  // 选中天的坐标标注：浮在它上方的坐标数字 + 三条虚线连到 X/Y/Z 轴 + 三个落点
+  const selGuide = new T.Group(); scene.add(selGuide);
+  const coordLab = textSprite('(0, 0, 0)', '#eaf7ff', 26, true);
+  coordLab.material.depthTest = false; coordLab.renderOrder = 20;
+  selGuide.add(coordLab);
+  const dashLines = AXC.map(c => {
+    const l = new T.Line(new T.BufferGeometry(),
+      new T.LineDashedMaterial({ color: c, dashSize: 1.9, gapSize: 1.5, transparent: true, opacity: .85, depthWrite: false }));
+    selGuide.add(l); return l;
+  });
+  const dashDots = AXC.map(c => {
+    const m = new T.Mesh(new T.SphereGeometry(.75, 8, 6),
+      new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthWrite: false }));
+    selGuide.add(m); return m;
+  });
+  function paintSelGuide(b) {
+    if (!b) { selGuide.visible = false; return; }
+    selGuide.visible = true;
+    const p = b.p, r = (b.r || 4.6);
+    coordLab.position.set(p[0], p[1] + r + 7.5, p[2]);
+    coordLab.userData.set('(' + p.map(n => Math.round(n)).join(', ') + ')');
+    const ax = [[p[0], 0, 0], [0, p[1], 0], [0, 0, p[2]]];
+    for (let i = 0; i < 3; i++) {
+      dashLines[i].geometry.dispose();
+      dashLines[i].geometry = new T.BufferGeometry().setFromPoints([new V(p[0], p[1], p[2]), new V(ax[i][0], ax[i][1], ax[i][2])]);
+      dashLines[i].computeLineDistances();
+      dashDots[i].position.set(ax[i][0], ax[i][1], ax[i][2]);
+    }
+  }
+
   function paintSel() {
     const b = sel >= 0 ? state.placed[sel] : null;
+    paintSelGuide(b);
     if (!b) { selRing.visible = false; return; }
     selRing.visible = true;
     selRing.position.set(b.p[0], b.p[1], b.p[2]);
     const r = (b.r || 4.6) * 1.45;
     selRing.scale.setScalar(r);
+  }
+
+  // 点空白时的“要放这里”预览：位置环 + 坐标数字
+  const pickMark = new T.Group(); scene.add(pickMark); pickMark.visible = false;
+  const pickLab = textSprite('(0, 0, 0)', '#bfeaff', 20, true);
+  pickLab.material.depthTest = false; pickLab.renderOrder = 14;
+  pickMark.add(pickLab);
+  const pickRing = new T.Mesh(new T.TorusGeometry(1.5, .075, 8, 48),
+    new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .6, depthWrite: false }));
+  pickMark.add(pickRing);
+  function paintPick(p) {
+    if (!p) { pickMark.visible = false; return; }
+    pickMark.visible = true;
+    pickMark.position.set(p.x, p.y, p.z);
+    pickRing.position.set(0, 0, 0);
+    pickRing.lookAt(camera.position);
+    pickLab.position.set(0, 5, 0);
+    pickLab.userData.set('(' + [p.x, p.y, p.z].map(n => Math.round(n)).join(', ') + ')');
   }
 
   function bodyAt(e) {
@@ -962,6 +1078,8 @@
     if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
     const c = v => Math.round(Math.max(-(HALF - 5), Math.min(HALF - 5, v)));
     P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
+    pickHit.x = +P.x.value; pickHit.y = +P.y.value; pickHit.z = +P.z.value;
+    paintPick(pickHit);
   }
 
   // 点场上自己摆的天体：把它现在的设置读进面板，改完点「应用改动」
@@ -975,6 +1093,7 @@
     P.title.textContent = '改第 ' + (idx + 1) + ' 颗天体';
     P.add.textContent = '应用改动';
     P.info.textContent = '改强度或坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
+    paintPick(null);
     paintSel();
   }
   function deselect() {
@@ -1023,6 +1142,8 @@
     targetGroup.rotation.x += dt * .22;
 
     updateCamera();
+    if (pickMark.visible) pickRing.lookAt(camera.position);
+    if (selGuide.visible) selGuide.children[0].quaternion.copy(camera.quaternion);
     key.position.copy(camera.position);
     rim.position.copy(camera.position).multiplyScalar(-1).setY(camera.position.y * -.4 - 40);
 
@@ -1112,7 +1233,7 @@
     },
     openPanel(m) { openPanel(m); },
     panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
-    clearPlaced() { state.placed = []; sel = -1; paintSel(); buildField(); renderList(); },
+    clearPlaced() { state.placed = []; sel = -1; paintSel(); paintPick(null); buildField(); renderList(); },
     hud(on) {
       for (const id of ['top', 'fire', 'tip', 'editBtn', 'placeBtn']) {
         const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none';
