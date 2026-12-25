@@ -296,12 +296,12 @@
       nm.position.set(mid[0] + inw[0] * 3.2, mid[1] + inw[1] * 3.2, mid[2] + inw[2] * 3.2);
       frameGroup.add(nm);
       // 数字：底面的 X/Z 棱 + 前面两条竖棱，每 16 一个
-      const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && a[0] === H);
+      const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && a[0] === H && a[2] === H);
       if (labelable) for (let s = -32; s <= 32; s += 16) {
         const p = [0, 0, 0];
         p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 9, true);
-        tg.material.opacity = .55;
+        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 8.5, true);
+        tg.material.opacity = .5;
         tg.position.set(p[0] + inw[0] * 4, p[1] + inw[1] * 4, p[2] + inw[2] * 4);
         frameGroup.add(tg);
       }
