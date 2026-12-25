@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /test/
+Disallow: /node_modules/
+Disallow: /_frames-knightfall/
+Disallow: /_frames-mistbell/
+Disallow: /_frames-mistbell2/
+# 内部脚本/工具页不收录
+Disallow: /stats.html
+Disallow: /trailer-knightfall.html
+Disallow: /*.cjs$
+
+User-agent: Googlebot-Image
+Allow: /
+
+# 站点：XSZ 小游戏 · XZ Games
+Sitemap: https://xz-games.github.io/sitemap.xml
