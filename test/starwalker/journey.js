@@ -208,7 +208,7 @@ let sailOpen=0;
 // 第一人称手持：右手法杖（木杆 + 金箍 + 顶端聚星宝石），挂在镜头上，只在第一人称显示
 scene.add(camera);
 const vm=new T.Group();camera.add(vm);
-vm.position.set(.27,-.19,-.44);vm.scale.setScalar(.19);
+vm.position.set(.30,-.27,-.40);vm.scale.setScalar(.27);
 const vmWand=group(vm);
 // 一柄手削法杖：带弧度的锥形木身（平滑过渡，不是一节一节的竹节）、树瘤、缠皮握把、
 // 铜箍与三爪铜托抱住一颗刻面晶体。整体压小挂在右下，只在第一人称出现。
@@ -216,7 +216,9 @@ const WD=0x6b452a,WD2=0x7a5030,WD3=0x472c18,BR=0xb08a4a,BR2=0x8a6a34,LE=0x3a3029
 const vmShaft=[[.004,-.205,.002,.0425],[.007,-.075,0,.039],[.011,.062,.002,.0355],[.014,.196,.003,.0333],
  [.013,.334,.002,.0313],[.009,.466,0,.029],[.004,.582,0,.0265]];
 for(let i=1;i<vmShaft.length;i++){const a=vmShaft[i-1],b=vmShaft[i];
- link(vmWand,WD,[a[0],a[1],a[2]],[b[0],b[1],b[2]],a[3],b[3])}
+ // 木身走木纹图集，细杆上才看得出是手削的木头而不是一根光滑塑料棍
+ const seg=link(vmWand,WD,[a[0],a[1],a[2]],[b[0],b[1],b[2]],a[3],b[3]);
+ seg.material=paintTile(WD,9)}
 const vmKnob=new T.SphereGeometry(1,10,8);
 put(vmWand,vmKnob,WD2,.012,.152,.003,.0355,.012,.0355);           // 树瘤
 put(vmWand,vmKnob,WD3,.010,.298,.003,.0313,.008,.0313);           // 深色节痕
@@ -237,18 +239,21 @@ for(let i=0;i<3;i++){                                             // 三爪铜�
  link(vmWand,BR2,[ox*.026,.632,oz*.026],[ox*.026,.678,oz*.026],.0085,.0075,5);
  link(vmWand,BR2,[ox*.026,.678,oz*.026],[ox*.0115,.732,oz*.0115],.0075,.004,5)}
 const vmShade=(c,k)=>((Math.round(((c>>16)&255)*k)<<16)|(Math.round(((c>>8)&255)*k)<<8)|Math.round((c&255)*k));
-const wandGemMat=new T.MeshPhongMaterial({color:0xe9dfd0,emissive:allColors[0],emissiveIntensity:.34,
- shininess:80,specular:0xfffaf0,flatShading:true});
-const vmCrystal=new T.IcosahedronGeometry(1,0);
+const wandGemMat=new T.MeshPhongMaterial({color:0xe9dfd0,emissive:allColors[0],emissiveIntensity:.42,
+ shininess:120,specular:0xfffaf0,flatShading:true,transparent:true,opacity:.9});
+// 六棱双锥水晶：低分段旋转体配平面着色，小尺寸下也能看出切面折光
+const vmCrystal=new T.LatheGeometry([
+ new T.Vector2(0,-1),new T.Vector2(.50,-.56),new T.Vector2(.62,.04),
+ new T.Vector2(.52,.60),new T.Vector2(0,1)],6);
 const wandGem=new T.Mesh(vmCrystal,wandGemMat);
-wandGem.scale.set(.048,.072,.048);wandGem.position.set(0,.702,0);wandGem.rotation.set(.24,.5,.14);vmWand.add(wandGem);
+wandGem.scale.set(.062,.10,.062);wandGem.position.set(0,.712,0);wandGem.rotation.set(.20,.42,.10);vmWand.add(wandGem);
 const wandCore=new T.Mesh(vmCrystal,new T.MeshBasicMaterial({color:0xfff6e4,transparent:true,opacity:.3,blending:T.AdditiveBlending,depthWrite:false}));
 wandCore.scale.set(.019,.032,.019);wandCore.position.copy(wandGem.position);vmWand.add(wandCore);
 const haloMat=new T.MeshBasicMaterial({color:allColors[0],transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false});
 const vmGlowGeo=new T.SphereGeometry(1,14,10);
 const wandHalo=new T.Mesh(vmGlowGeo,haloMat);
 wandHalo.scale.set(.062,.082,.062);wandHalo.position.copy(wandGem.position);vmWand.add(wandHalo);
-vmWand.rotation.set(-.3,0,.14);
+vmWand.rotation.set(-.3,0,.30);
  function vmDraw(){
  const on=fpView&&mode==='play'&&!flight&&!soaring&&!P.diving&&!P.mounted;
  vm.visible=on;if(!on)return
@@ -262,13 +267,13 @@ vmWand.rotation.set(-.3,0,.14);
  const poke=Math.sin(PI*a)*.55;
  wandGemMat.emissive.setHex(allColors[school]);
  vmWand.position.set(sway-.03*poke,.05+bounce-.02*push+.03*poke,-.06*push-.05*poke);
- vmWand.rotation.set(-.3-.46*push-.3*poke,0,.14-.2*push+.12*poke);
+ vmWand.rotation.set(-.3-.46*push-.3*poke,0,.30-.2*push+.12*poke);
  const flare=push*.9+a*.4;
  haloMat.color.setHex(allColors[school]);haloMat.opacity=.07+.48*Math.min(1,flare*1.2);
  const hs=1+.12*Math.sin(clock*3)+.5*flare;
  wandHalo.scale.set(.062*hs,.082*hs,.062*hs);
  wandHalo.rotation.y=clock*2.4;
- wandGem.scale.set(.048*(1+.24*flare),.072*(1+.24*flare),.048*(1+.24*flare));
+ wandGem.scale.set(.062*(1+.24*flare),.10*(1+.24*flare),.062*(1+.24*flare));
  wandCore.material.opacity=.3+.5*Math.min(1,flare*1.3);
 }
 function heroDraw(){
