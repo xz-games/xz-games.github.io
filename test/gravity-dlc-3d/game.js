@@ -740,6 +740,10 @@
     state.placed.forEach((c, i) => {
       const b = makeBody(c);
       b.obj.userData.placedIndex = i;
+      // 点选用的“大气层”：看不见，但把可点范围放大到半径 2.2 倍，手机上也能一点就中
+      const hit = new T.Mesh(new T.SphereGeometry(Math.max(b.r * 2.2, 9), 12, 8),
+        new T.MeshBasicMaterial({ visible: false }));
+      b.obj.add(hit);
       bodies.push(b);
     });
     for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
@@ -843,10 +847,13 @@
   });
   const endDrag = e => {
     if (drag && drag.id === e.pointerId) {
-      if (drag.moved < 8 && panelMode === 'play' && state.mode === 'play') {
+      if (drag.moved < 8 && state.mode === 'play') {
         const idx = bodyAt(e);
-        if (idx >= 0) selectBody(idx);
-        else { deselect(); pickPoint(e); }
+        if (idx >= 0) {
+          // 点场上的天体就选中它：面板没开也自动打开，不用先去点「摆天体」
+          if (panelMode !== 'play') openPanel('play');
+          selectBody(idx);
+        } else if (panelMode === 'play') { deselect(); pickPoint(e); }
       }
       drag = null;
     }
@@ -883,6 +890,8 @@
     kind: document.getElementById('p-kind'), x: document.getElementById('p-x'),
     y: document.getElementById('p-y'), z: document.getElementById('p-z'),
     mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'),
+    r: document.getElementById('p-r'), rv: document.getElementById('p-rv'),
+    read: document.getElementById('p-read'),
     add: document.getElementById('p-add'), clear: document.getElementById('p-clear'),
     list: document.getElementById('p-list'), info: document.getElementById('p-info'),
     editOnly: document.getElementById('p-editonly'),
@@ -914,7 +923,7 @@
       row.className = 'erow';
       const sign = b.mu >= 0 ? '吸引' : '排斥';
       row.innerHTML = '<span>' + (i + 1) + '. ' + (sign + ' ' + Math.abs(b.mu)) +
-        '<br><i>(' + b.p.map(n => Math.round(n)).join(', ') + ')</i></span>';
+        '<br><i>(' + b.p.map(n => Math.round(n)).join(', ') + ') · 半径 ' + (b.r || 4.6).toFixed(1) + '</i></span>';
       const del = document.createElement('button');
       del.textContent = '删';
       del.onclick = (ev) => {
@@ -942,13 +951,15 @@
     if (panelMode === 'edit') {
       P.title.textContent = '造关 · 放天体';
       P.info.textContent = '天体 ' + draft.bodies.length + ' 个 · 靶子在（' + draft.target.map(n => Math.round(n)).join(', ') + '）';
+      paintRead(null);
     } else {
       P.title.textContent = sel >= 0
         ? '改第 ' + (sel + 1) + ' 颗天体'
         : '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
       P.info.textContent = sel >= 0
-        ? '改强度或坐标后点「应用改动」。要拆掉就在下面列表里点「删」。'
+        ? '改大小 / 强度 / 坐标后点「应用改动」。要拆掉就在下面列表里点「删」。'
         : '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
+      paintRead(sel >= 0 ? state.placed[sel] : null, sel);
     }
   }
 
@@ -962,30 +973,49 @@
     }, true);
   }
 
+  function readRadius(def) {
+    const v = num(P.r.value, def);
+    return Math.max(2, Math.min(9, v));
+  }
+
+  // 面板顶部那行：把选中的这颗天体的一切摊开写清楚
+  function paintRead(b, idx) {
+    if (!b) { P.read.innerHTML = ''; return; }
+    const sign = b.mu >= 0 ? '吸引' : '排斥';
+    P.read.innerHTML = '<b>第 ' + (idx + 1) + ' 颗</b> · ' + sign + ' ' + Math.abs(Math.round(b.mu)) +
+      ' · 半径 ' + (b.r || 4.6).toFixed(1) +
+      '<br><b>(' + b.p.map(n => Math.round(n)).join(', ') + ')</b>';
+  }
+
   function addCore() {
     const repel = P.kind.value === 'repel';
     const muAbs = Math.abs(num(P.mu.value, 1400));
+    const r = readRadius(repel ? 3.4 : 4.6);
     const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
     for (let i = 0; i < 3; i++) p[i] = Math.max(-(HALF - 5), Math.min(HALF - 5, p[i]));
     const cfg = repel
-      ? { kind: 'whitehole', r: 3.4, mu: -muAbs, p: p }
-      : { kind: 'moon', r: 4.6, mu: muAbs, p: p };
+      ? { kind: 'whitehole', r: r, mu: -muAbs, p: p }
+      : { kind: 'moon', r: r, mu: muAbs, p: p };
     if (panelMode === 'edit') {
       draft.bodies.push(cfg); renderList(); refreshDraft(); return;
     }
     if (sel >= 0 && state.placed[sel]) {
-      state.placed[sel] = cfg;
+      const k = sel;
+      state.placed[k] = cfg;
       buildField();
-      P.info.textContent = '已改：第 ' + (sel + 1) + ' 颗 → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs;
       paintPick(null);
-      deselect();
+      selectBody(k);                       // 改完仍然选着它，面板上直接看新的大小和坐标
+      renderList();                        // 列表里那行也跟着刷新
+      P.info.textContent = '已改：第 ' + (k + 1) + ' 颗 → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1);
       return;
     }
     if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
     state.placed.push(cfg); buildField(); renderList(); paintPick(null);
+    selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
   }
 
   P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); });
+  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); });
   P.kind.addEventListener('change', refreshPreview);
   [P.x, P.y, P.z].forEach(i => i.addEventListener('input', refreshPreview));
   P.add.addEventListener('click', addCore);
@@ -1125,7 +1155,7 @@
   function paintPick(p) {
     if (!p) { pickMark.visible = false; setPreviewCfg(null); return; }
     const repel = P.kind.value === 'repel';
-    const r = repel ? 3.4 : 4.6;
+    const r = readRadius(repel ? 3.4 : 4.6);
     const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
     pickMark.visible = true;
     pickMark.position.set(p.x, p.y, p.z);
@@ -1183,15 +1213,18 @@
     sel = idx;
     P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
+    P.r.value = (b.r || 4.6).toFixed(1); P.rv.textContent = (b.r || 4.6).toFixed(1);
     P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
     P.title.textContent = '改第 ' + (idx + 1) + ' 颗天体';
     P.add.textContent = '应用改动';
-    P.info.textContent = '改强度或坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
+    P.info.textContent = '改大小 / 强度 / 坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
+    paintRead(b, idx);
     paintPick(null);
     paintSel();
   }
   function deselect() {
     sel = -1;
+    paintRead(null);
     paintSel();
     P.add.textContent = '放置';
     renderList();
@@ -1332,6 +1365,11 @@
     pathLen: () => prevGeo.drawRange.count,
     turn(rad) { cam.yaw += rad; },
     panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
+    // 调试：世界坐标 → 屏幕像素（用来模拟真实点按）
+    screenOf(p) {
+      const v = new V(p[0], p[1], p[2]).project(camera);
+      return { x: Math.round((v.x * .5 + .5) * innerWidth), y: Math.round((-v.y * .5 + .5) * innerHeight) };
+    },
     clearPlaced() { state.placed = []; sel = -1; paintSel(); paintPick(null); buildField(); renderList(); },
     hud(on) {
       for (const id of ['top', 'fire', 'tip', 'editBtn', 'placeBtn']) {
