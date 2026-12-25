@@ -736,14 +736,23 @@
   // 场地 = 关卡自带天体 + 玩家自己摆的天体
   function buildField() {
     clearLevel();
-    for (const c of (curL.bodies || [])) bodies.push(makeBody(c));
+    (curL.bodies || []).forEach((c, i) => {
+      const b = makeBody(c);
+      b.obj.userData.lvIndex = i;          // 关卡自带的也能点开看它自己的设置（只读）
+      const hit = new T.Mesh(new T.SphereGeometry(Math.max(b.r * 1.8, 9), 12, 8),
+        new T.MeshBasicMaterial({ visible: false }));
+      hit.userData.isProxy = true;
+      b.obj.add(hit);
+      bodies.push(b);
+    });
     state.placedObj = [];
     state.placed.forEach((c, i) => {
       const b = makeBody(c);
       b.obj.userData.placedIndex = i;
-      // 点选用的“大气层”：看不见，但把可点范围放大到半径 2.2 倍，手机上也能一点就中
-      const hit = new T.Mesh(new T.SphereGeometry(Math.max(b.r * 2.2, 9), 12, 8),
+      // 点选用的“大气层”：看不见，但把可点范围放大，手机上也能一点就中
+      const hit = new T.Mesh(new T.SphereGeometry(Math.max(b.r * 1.8, 9), 12, 8),
         new T.MeshBasicMaterial({ visible: false }));
+      hit.userData.isProxy = true;
       b.obj.add(hit);
       bodies.push(b);
       state.placedObj.push(b);
@@ -756,6 +765,7 @@
     state.custom = !!custom;
     curL = L;
     state.placed = [];
+    sel = -1; lvSel = -1; lockFields(false);
     turret.position.set(L.turret.p[0], L.turret.p[1], L.turret.p[2]);
     aimDir.set(L.turret.dir[0], L.turret.dir[1], L.turret.dir[2]).normalize();
     barrel.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
@@ -850,13 +860,13 @@
   const endDrag = e => {
     if (drag && drag.id === e.pointerId) {
       if (drag.moved < 18 && state.mode === 'play') {     // 手指点按容易抖，容差放宽到 18px
-        const idx = bodyAt(e);
-        if (idx >= 0) {
-          // 点场上的天体就选中它：面板没开也自动打开，不用先去点「摆天体」
+        const hit = bodyAt(e);
+        if (hit) {
+          // 点到任何一颗球（自己摆的 / 关卡自带的）都进它自己的设置，不是“放新球”
           if (panelMode !== 'play') openPanel('play');
-          selectBody(idx);
+          if (hit.own) selectBody(hit.idx); else selectLevelBody(hit.idx);
         } else {
-          // 点空处：面板没开就先开，再按选定的平面落点
+          // 点的是空白处：面板没开就先开，再按选定的平面落点
           if (panelMode !== 'play') openPanel('play');
           deselect();
           pickPoint(e);
@@ -992,10 +1002,11 @@
   }
 
   // 面板顶部那行：把选中的这颗天体的一切摊开写清楚
-  function paintRead(b, idx) {
+  function paintRead(b, idx, head) {
     if (!b) { P.read.innerHTML = ''; return; }
     const sign = b.mu >= 0 ? '吸引' : '排斥';
-    P.read.innerHTML = '<b>第 ' + (idx + 1) + ' 颗</b> · ' + sign + ' ' + Math.abs(Math.round(b.mu)) +
+    const name = head || ('第 ' + (idx + 1) + ' 颗');
+    P.read.innerHTML = '<b>' + name + '</b> · ' + sign + ' ' + Math.abs(Math.round(b.mu)) +
       ' · 半径 ' + (b.r || 4.6).toFixed(1) +
       '<br><b>(' + b.p.map(n => Math.round(n)).join(', ') + ')</b>';
   }
@@ -1100,6 +1111,7 @@
   const pickRay = new T.Raycaster();
   const pickHit = new V();
   let sel = -1;                        // 当前选中的是第几颗自己摆的天体
+  let lvSel = -1;                      // 当前选中的是第几颗“关卡自带”的天体（只读）
 
   // 选中环（只在选中时出现，不是幽灵球）
   const selRing = new T.Mesh(new T.TorusGeometry(1, .12, 10, 64),
@@ -1137,7 +1149,9 @@
   }
 
   function paintSel() {
-    const b = sel >= 0 ? state.placed[sel] : null;
+    // 自己摆的（sel）或关卡自带的（lvSel）都能选中看它自己的设置
+    const b = sel >= 0 ? state.placed[sel]
+      : (lvSel >= 0 ? ((curL && curL.bodies) || [])[lvSel] : null);
     paintSelGuide(b);
     if (!b) { selRing.visible = false; return; }
     selRing.visible = true;
@@ -1243,12 +1257,22 @@
     const ny = -(e.clientY / innerHeight) * 2 + 1;
     pickRay.setFromCamera({ x: nx, y: ny }, camera);
     const hits = pickRay.intersectObjects(bodyGroup.children, true);
+    let proxy = null;
     for (const h of hits) {
+      // 光晕 / 喷流那些 Sprite 不算可点（它们比星球大好几倍，会把整片天都抢走）
+      if (h.object && h.object.isSprite) continue;
       let o = h.object;
-      while (o && o.userData.placedIndex === undefined) o = o.parent;
-      if (o) return o.userData.placedIndex;
+      while (o && o.userData.placedIndex === undefined && o.userData.lvIndex === undefined) o = o.parent;
+      if (!o) continue;
+      const res = o.userData.placedIndex !== undefined
+        ? { own: true, idx: o.userData.placedIndex }
+        : { own: false, idx: o.userData.lvIndex };
+      // 真几何命中优先；放大用的隐形球只当兜底，免得大星球把旁边自己摆的小球抢走
+      const isProxy = !!(h.object && h.object.userData && h.object.userData.isProxy);
+      if (!isProxy) return res;
+      if (!proxy) proxy = res;
     }
-    return -1;
+    return proxy;
   }
 
   // 点空白：按面板选的平面落点。
@@ -1326,7 +1350,8 @@
   function selectBody(idx) {
     const b = state.placed[idx];
     if (!b) return;
-    sel = idx;
+    sel = idx; lvSel = -1;
+    lockFields(false);
     P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
     P.r.value = (b.r || 4.6).toFixed(1); P.rv.textContent = (b.r || 4.6).toFixed(1);
@@ -1340,10 +1365,37 @@
   }
   function deselect() {
     sel = -1;
+    lvSel = -1;
+    lockFields(false);
     paintRead(null);
     paintSel();
     P.add.textContent = '放置';
     renderList();
+  }
+
+  // 关卡自带的天体：点它就是看它自己的设置（强度 / 大小 / 坐标），只读不给改
+  const KINDNAME = k => ((KIND[k] || {}).tag || k);
+  function lockFields(on) {
+    [P.kind, P.mu, P.r, P.x, P.y, P.z].forEach(e => { if (e) e.disabled = !!on; });
+    if (P.add) P.add.disabled = !!on;
+  }
+  function selectLevelBody(idx) {
+    const cfg = ((curL && curL.bodies) || [])[idx];
+    if (!cfg) return;
+    lvSel = idx; sel = -1;
+    const r = cfg.r || ((KIND[cfg.kind] || {}).r) || 4.6;
+    const mu = cfg.mu || 0;
+    P.kind.value = mu >= 0 ? 'attract' : 'repel';
+    P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
+    P.r.value = r.toFixed(1); P.rv.textContent = r.toFixed(1);
+    P.x.value = Math.round(cfg.p[0]); P.y.value = Math.round(cfg.p[1]); P.z.value = Math.round(cfg.p[2]);
+    P.title.textContent = '关卡自带 · ' + KINDNAME(cfg.kind);
+    P.add.textContent = '关卡自带（改不了）';
+    lockFields(true);
+    P.info.textContent = '这是这一关自己的天体，只给你看清楚它的强度、大小和坐标。想动场子就在空白处摆你自己的天体。';
+    paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + KINDNAME(cfg.kind));
+    paintPick(null);
+    paintSel();
   }
 
   window.addEventListener('resize', () => {
@@ -1466,14 +1518,21 @@
     turretP: () => turret.position.toArray(),
     aim: () => aimDir.toArray(),
     place(cfg) { state.placed.push(cfg); buildField(); renderList(); },
-    // 调试：模拟一次“点屏幕”（点天体＝选中，点空白＝定坐标）
+    // 调试：模拟一次“点屏幕”（点天体＝选中它自己的设置，点空白＝定坐标）
     tap(cx, cy) {
       const e = { clientX: cx, clientY: cy };
-      const idx = bodyAt(e);
-      if (idx >= 0) { selectBody(idx); return { picked: idx, fields: [P.x.value, P.y.value, P.z.value], mu: P.mu.value }; }
+      const hit = bodyAt(e);
+      if (hit && hit.own) { selectBody(hit.idx); return { picked: hit.idx, kind: 'own', fields: [P.x.value, P.y.value, P.z.value], mu: P.mu.value }; }
+      if (hit) { selectLevelBody(hit.idx); return { picked: hit.idx, kind: 'level', fields: [P.x.value, P.y.value, P.z.value], mu: P.mu.value }; }
       deselect(); pickPoint(e);
-      return { picked: -1, fields: [P.x.value, P.y.value, P.z.value] };
+      return { picked: -1, kind: 'empty', fields: [P.x.value, P.y.value, P.z.value] };
     },
+    // 调试：当前选中的是哪一颗、面板按钮写的是什么
+    selState: () => ({
+      sel: sel, lvSel: lvSel,
+      addLabel: P.add.textContent, addDisabled: !!P.add.disabled,
+      locked: !!P.r.disabled, read: P.read.textContent.trim(), title: P.ttl.textContent
+    }),
     openPanel(m) { openPanel(m); },
     preview: () => pvBody
       ? { kind: pvBody.kind, mu: pvBody.mu, p: [+pvBody.pos.x.toFixed(1), +pvBody.pos.y.toFixed(1), +pvBody.pos.z.toFixed(1)], mark: pickMark.visible, bodies: bodies.length }
