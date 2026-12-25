@@ -1082,7 +1082,8 @@ function openList(kind){
 el('listBack').addEventListener('click', () => { click(); setScreen('menu'); });
 
 /* ---------- 造关 ---------- */
-const edit = { tool:'wall', lvl:null, drag:null, hist:[], fut:[], passed:false, selPortal:-1, aimDrag:false };
+const edit = { tool:'wall', lvl:null, drag:null, hist:[], fut:[], passed:false, selPortal:-1, aimDrag:false,
+               hold:null, aimAt:null };
 
 /* ---------- 传送门：名字、目标、删除 ---------- */
 function nextPortalName(){
@@ -1159,7 +1160,7 @@ function openEditor(lv){
   el('eNote').value = edit.lvl.note || '';
   el('eMax').value = edit.lvl.maxCores || 3;
   setScreen('edit');
-  toast('拖动画墙 · 点一下挪靶心 · 试玩通过才能发布');
+  toast('拖动画墙 · 点一下挪靶心 · 按住发射筒不放可以转朝向');
 }
 function setTool(t){
   edit.tool = t;
@@ -1168,7 +1169,7 @@ function setTool(t){
     wall:'按住在纸上拖，画一堵墙',
     kill:'拖一面死墙 —— 球一碰到就碎，得绕着走',
     target:'点一下，靶心就挪到那儿',
-    launch:'左键挪发射筒的位置；右键拖（或拖筒口红钮）转朝向',
+    launch:'点一下挪发射筒；按住筒身不放，抓住后手指拖到哪，炮管就朝哪',
     portal:'点空白放一道新门；点已有的门可以改名字、改它通向哪一道',
     erase:'点一面墙（或一个门），把它擦掉'
   })[t] || '';
@@ -1190,20 +1191,22 @@ function edUndo(){
   if (!edit.hist.length){ toast('没得撤了'); return; }
   edit.fut.push(snapEdit());
   applySnapshot(edit.hist.pop()); edit.passed = false; click();
+  setTool(edit.tool);        // 朝向可能被撤回去了，提示条跟着刷新
 }
 function edRedo(){
   if (!edit.fut.length){ toast('没得重做了'); return; }
   edit.hist.push(snapEdit());
   applySnapshot(edit.fut.pop()); edit.passed = false; click();
+  setTool(edit.tool);
 }
 el('eUndo').addEventListener('click', edUndo);
 el('eRedo').addEventListener('click', edRedo);
 
 /* 画布上的造关操作 */
-function edDown(e){
-  const p = toField(e);
+function edDown(e){ edDownAt(toField(e)); }
+function edDownAt(p){
   // 拖筒口红钮也能转朝向（触屏没有右键，用这颗钮代替）
-  if ((edit.lvl.aim || 0) > 0 && onAimKnob(p)){ pushHist(); edit.aimDrag = true; edit.aimPending = true; return; }
+  if (onAimKnob(p)){ pushHist(); edit.aimDrag = true; edit.aimPending = true; edit.aimAt = null; return; }
   if (edit.tool === 'wall' || edit.tool === 'kill'){ edit.drag = { x:p.x, y:p.y, x2:p.x, y2:p.y }; }
   else if (edit.tool === 'target'){
     pushHist();
@@ -1259,10 +1262,11 @@ function setEdAngle(p){
   const l = edit.lvl.launch;
   l.a = Math.atan2(p.y - l.y, p.x - l.x);
   l.a0 = l.a;
-  el('eHint').textContent = '朝向 ' + Math.round(l.a * DEG) + '° · 按住筒身可以拖到任意角度';
+  edit.aimAt = { x:p.x, y:p.y };
+  el('eHint').textContent = '朝向 ' + Math.round(l.a * DEG) + '° · 手指往哪拖，炮管就朝哪';
 }
 function edUp(){
-  if (edit.aimDrag){ edit.aimDrag = false; edit.aimPending = false; return; }
+  if (edit.aimDrag){ edit.aimDrag = false; edit.aimPending = false; edit.aimAt = null; return; }
   if (!edit.drag) return;
   const d = edit.drag; edit.drag = null;
   const x = Math.min(d.x, d.x2), y = Math.min(d.y, d.y2);
@@ -1376,9 +1380,18 @@ function deleteWell(i){
   syncPanel();
   tone(300, .1, 'sine', .03, 160);
 }
-const onLauncher = p => !!L.launch && Math.hypot(p.x - L.launch.x, p.y - L.launch.y) < 82;
+const onLauncher = p => !!L.launch && Math.hypot(p.x - L.launch.x, p.y - L.launch.y) < 86;
+// 长按抓炮管用的范围放宽一点：手机上纸页缩得很小，手指又不准
+const onLauncherGrab = p => !!L.launch && (onLauncher(p) || Math.hypot(p.x - L.launch.x, p.y - L.launch.y) < 112);
 const aimKnob = () => ({ x: L.launch.x + Math.cos(L.launch.a) * 106, y: L.launch.y + Math.sin(L.launch.a) * 106 });
-const onAimKnob = p => { const k = aimKnob(); return Math.hypot(p.x - k.x, p.y - k.y) < 20; };
+const onAimKnob = p => { const k = aimKnob(); return Math.hypot(p.x - k.x, p.y - k.y) < 26; };
+// 长按筒身（或筒口那颗钮）就「抓住」炮管：手指往哪拖，炮管就朝哪。手机上不用再找那颗小钮。
+const HOLD_MS = 160, HOLD_SLOP = 14;
+function grabTimer(){
+  clearTimeout(edit.hold && edit.hold.t);
+  const h = edit.hold; edit.hold = null;
+  return h;
+}
 function setAimFromPoint(p){
   const l = L.launch;
   l.a = clampAimTo(L, Math.atan2(p.y - l.y, p.x - l.x));
@@ -1390,8 +1403,29 @@ cvs.addEventListener('contextmenu', e => {
 cvs.addEventListener('pointerdown', e => {
   if (screen === 'edit'){
     cvs.setPointerCapture(e.pointerId);
+    const p = toField(e);
     // 右键 = 转发射筒朝向
-    if (e.button === 2){ pushHist(); edit.aimDrag = true; edit.aimPending = true; return; }
+    if (e.button === 2){ pushHist(); edit.aimDrag = true; edit.aimPending = true; edit.aimAt = null; return; }
+    // 直接拖筒口那颗红钮：立刻就能转，不用等
+    if (e.button === 0 && !edit.drag && onAimKnob(p)){
+      pushHist(); edit.aimDrag = true; edit.aimPending = true; edit.aimAt = p; return;
+    }
+    // 按住筒身不放 = 抓住炮管（手机上没有右键，这是转朝向的主要办法）
+    if (e.button === 0 && !edit.drag && onLauncherGrab(p)){
+      grabTimer();
+      edit.hold = { cx:e.clientX, cy:e.clientY, p:p, active:false,
+        t:setTimeout(() => {
+          const h = edit.hold;
+          if (!h || h.active) return;
+          h.active = true;
+          pushHist();
+          edit.aimDrag = true; edit.aimPending = false;
+          setEdAngle(h.p);
+          try{ navigator.vibrate && navigator.vibrate(14); }catch(_){}
+          toast('炮管抓住了 —— 手指往哪拖，炮管就朝哪');
+        }, HOLD_MS) };
+      return;
+    }
     return edDown(e);
   }
   if (screen !== 'play') return;
@@ -1414,7 +1448,19 @@ cvs.addEventListener('pointerdown', e => {
   syncPanel();
 });
 cvs.addEventListener('pointermove', e => {
-  if (screen === 'edit'){ edMove(e); return; }
+  if (screen === 'edit'){
+    if (edit.hold){
+      const h = edit.hold;
+      if (h.active){ setEdAngle(toField(e)); return; }             // 已经抓住了：手指到哪，炮管指哪
+      if (Math.hypot(e.clientX - h.cx, e.clientY - h.cy) > HOLD_SLOP){  // 一按就滑走 = 不是长按，交回原来的工具
+        grabTimer();
+        if (edit.tool === 'target' || edit.tool === 'portal' || edit.tool === 'erase') edDownAt(h.p);
+        return;
+      }
+      return;
+    }
+    edMove(e); return;
+  }
   if (screen !== 'play') return;
   if (aimDrag && mode === 'aim'){ aimPending = false; setAimFromPoint(toField(e)); return; }
   if (drag === null || mode !== 'aim') return;
@@ -1424,10 +1470,27 @@ cvs.addEventListener('pointermove', e => {
 });
 function endDrag(){ drag = null; aimDrag = false; aimPending = false; }
 cvs.addEventListener('pointerup', e => {
-  if (screen === 'edit'){ edUp(); return; }
+  if (screen === 'edit'){
+    if (edit.hold){
+      const h = edit.hold; grabTimer();
+      if (h.active){ edit.aimDrag = false; edit.aimPending = false; edit.aimAt = null;
+        toast('朝向定好了：' + Math.round(edit.lvl.launch.a * DEG) + '°'); return; }
+      // 按一下就松手 = 当成一次普通点击（挪靶心 / 放门 / 擦东西）
+      if (edit.tool === 'target' || edit.tool === 'portal' || edit.tool === 'erase'){ edDownAt(h.p); edUp(); }
+      return;
+    }
+    edUp(); return;
+  }
   endDrag();
 });
-cvs.addEventListener('pointercancel', () => { if (screen === 'edit'){ edit.drag = null; return; } endDrag(); });
+cvs.addEventListener('pointercancel', () => {
+  if (screen === 'edit'){
+    grabTimer();
+    if (edit.aimDrag){ edit.aimDrag = false; edit.aimPending = false; edit.aimAt = null; }
+    edit.drag = null; return;
+  }
+  endDrag();
+});
 cvs.addEventListener('wheel', e => {
   if (screen !== 'play') return;
   if (mode !== 'aim') return;
@@ -1730,6 +1793,7 @@ function drawWalls(){
 function drawLauncher(){
   const { x, y, a } = L.launch;
   const lim = aimLimit(L), base = aimBase(L);
+  const editAim = (screen === 'edit');     // 造关时永远给一颗能抓的钮（后面还能长按筒身抓）
   // 可以微调朝向的关：先画一条铅笔扇面，标出能转到哪儿
   if (lim > 0 && mode === 'aim'){
     const R = 106;
@@ -1744,10 +1808,22 @@ function drawLauncher(){
                   x + Math.cos(t) * (R + 10), y + Math.sin(t) * (R + 10), 8),
           { w:1, amp:.9, seed:884 + t * 10, color:'rgba(40,50,62,.20)', smooth:false });
     }
+  }
+  if ((lim > 0 && mode === 'aim') || editAim){
+    const R = 106;
+    // 造关时把「抓这里」的范围画出来，手机上才不会点空
+    const grabbed = editAim && edit.aimDrag;
+    if (editAim){
+      ink(arcPts(x, y, grabbed ? 40 : 34, 26), { w:1.2, amp:1.8, seed:879,
+        color: grabbed ? 'rgba(166,54,42,.55)' : 'rgba(40,50,62,.22)' });
+      ink(linePts(x, y, x + Math.cos(a) * (R - 14), y + Math.sin(a) * (R - 14), 20),
+          { w:1, amp:1.6, seed:882, color:'rgba(166,54,42,.30)', smooth:false });
+    }
     // 筒口外侧那颗可以抓的红钮
     const hx = x + Math.cos(a) * R, hy = y + Math.sin(a) * R;
-    fillShape(arcPts(hx, hy, 7, 14), 'rgba(242,233,213,.96)', 1, 890);
-    ink(arcPts(hx, hy, 7, 14), { w:1.6, amp:.8, seed:892, color:'rgba(166,54,42,.75)' });
+    fillShape(arcPts(hx, hy, grabbed ? 9 : 7, 14), 'rgba(242,233,213,.96)', 1, 890);
+    ink(arcPts(hx, hy, grabbed ? 9 : 7, 14), { w:1.6, amp:.8, seed:892,
+      color: grabbed ? 'rgba(166,54,42,.95)' : 'rgba(166,54,42,.75)' });
     handText(Math.round(a * DEG) + '°', hx + Math.cos(a) * 36, hy + Math.sin(a) * 36 + 5,
              { size:13, color:'rgba(166,54,42,.85)', rot:-.03 });
   }
@@ -2128,6 +2204,15 @@ function drawEditLayer(){
   // 发射方向示意（造关时才画，玩的时候不画虚线）
   ink(linePts(lc.x + 26, lc.y, lc.x + 92, lc.y, 14),
       { w:1, amp:2.4, seed:909, color:'rgba(40,50,62,.20)', smooth:false });
+  // 抓住炮管时：从筒心拉一根线到手指，手上那颗点圈起来，看得见「抓到了」
+  if (edit.aimDrag && edit.aimAt){
+    ink(linePts(lc.x, lc.y, edit.aimAt.x, edit.aimAt.y, 18),
+        { w:1.3, amp:1.8, seed:930, color:'rgba(166,54,42,.45)', smooth:false });
+    ink(arcPts(edit.aimAt.x, edit.aimAt.y, 13, 18),
+        { w:1.6, amp:1.4, seed:931, color:'rgba(166,54,42,.55)' });
+    ink(arcPts(edit.aimAt.x, edit.aimAt.y, 5, 12),
+        { w:1.2, amp:1, seed:932, color:'rgba(166,54,42,.45)' });
+  }
 }
 
 /* ------------------------- 主循环 ------------------------- */
