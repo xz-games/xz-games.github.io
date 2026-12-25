@@ -1432,6 +1432,16 @@
   const clock = new T.Clock();
   let bucket = 0;
 
+  // 自适应清晰度：手机先按屏幕真实分辨率跑；一掉帧就把像素比降一档，稳住之后再慢慢升回来。
+  // 画面尺寸不变、材质不变，只是少画些像素 —— 弱机帧率能明显上来，强机还是全清晰。
+  const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);
+  let dprNow = DPR_MAX, fAcc = 0, fN = 0, goodWin = 0;
+  function setDPR(v) {
+    v = Math.max(1, Math.min(DPR_MAX, +v.toFixed(2)));
+    if (v === dprNow) return;
+    dprNow = v; renderer.setPixelRatio(v);
+  }
+
   function updateCamera() {
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     camera.position.set(
@@ -1444,9 +1454,18 @@
 
   function animate() {
     requestAnimationFrame(animate);
-    let dt = clock.getDelta();
-    if (dt > 1 / 20) dt = 1 / 20;
+    const raw = clock.getDelta();          // 真实帧时（没夹过），自适应清晰度按它判断
+    let dt = raw > 1 / 20 ? 1 / 20 : raw;  // 物理步进用夹过的，防止卡一下球就飞出去
     state.time += dt;
+
+    // 每 45 帧看一次平均帧时：太慢就降像素比，快了再升回去
+    fAcc += raw; fN++;
+    if (fN >= 45) {
+      const avg = fAcc / fN; fAcc = 0; fN = 0;
+      if (avg > 1 / 42 && dprNow > 1) { setDPR(dprNow - .25); goodWin = 0; }
+      else if (avg < 1 / 57 && dprNow < DPR_MAX) { if (++goodWin >= 2) { setDPR(dprNow + .25); goodWin = 0; } }
+      else goodWin = 0;
+    }
 
     for (const b of bodies) {
       b.obj.rotation.y += dt * (b.kind === 'neutron' ? 1.4 : .2);
@@ -1509,6 +1528,11 @@
   }
   window.__G = {
     scene, camera, renderer, state, cam, LEVELS, bodies: () => bodies, draft,
+    // 调试：这一帧花了多少绘制、多少三角面
+    perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+      geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures,
+      pr: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled,
+      size: [renderer.domElement.width, renderer.domElement.height] }),
     load(i) { state.level = i; applyLevel(LEVELS[i]); },
     setCam(y, p, d) { cam.yaw = y; cam.pitch = p; cam.dist = d; updateCamera(); },
     fire() { fire(); },
