@@ -201,14 +201,14 @@ function buildDepth(w, W) {
       /* 树脂点现在是真几何（buildHoldField），墙面这里必须留平，不然岩点跟隆起叠成两层 */
     } else {
       /* 天然缝：挖一道有深度的槽，槽口两侧堆起一圈磨亮的唇 */
-      carve(x1, y1, x2, y2, r, -0.085);
-      ridge(x1, y1, x2, y2, r * 1.05, r * 2.15, 0.016);
+      carve(x1, y1, x2, y2, r * 1.85, -0.035);
+      ridge(x1, y1, x2, y2, r * 1.05, r * 2.15, 0.012);
     }
   }  /* 4) 裂缝：沿折线挖成沟 */
   for (const pts of seamPolylines(w)) {
     for (let k = 0; k < pts.length - 1; k++) {
       const p0 = pts[k], p1 = pts[k + 1];
-      carve(p0.x, p0.y, p1.x, p1.y, 0.072, -0.118);
+      carve(p0.x, p0.y, p1.x, p1.y, 0.150, -0.040);
     }
   }
 
@@ -743,14 +743,20 @@ function makeSkyDomeTex(env) {
       const stretch = Math.min(6, 1 / Math.max(0.17, Math.cos(lat)));
       const cx0 = Math.random() * W;
       const baseR = 14 + Math.random() * 30;
-      g.globalAlpha = 0.075 + Math.random() * 0.085;
-      g.fillStyle = cy > H2 * 0.30 ? 'rgba(255,206,166,1)' : 'rgba(206,216,238,1)';
+      const cc = cy > H2 * 0.30 ? '255,206,166' : '206,216,238';
+      const ca = 0.10 + Math.random() * 0.09;
       for (let j = 0; j < 6; j++) {
         const ox = (j - 2.5) * baseR * 1.25 * stretch;
         const oy = Math.sin(j * 1.7 + i) * baseR * 0.34;
         const r = baseR * (0.62 + Math.random() * 0.55);
+        const qx = cx0 + ox, qy = cy + oy;
+        const rg = g.createRadialGradient(qx, qy, 0, qx, qy, Math.max(2, r * stretch));
+        rg.addColorStop(0, 'rgba(' + cc + ',' + (ca * 0.85).toFixed(3) + ')');
+        rg.addColorStop(0.55, 'rgba(' + cc + ',' + (ca * 0.40).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(' + cc + ',0)');
+        g.fillStyle = rg;
         g.beginPath();
-        g.ellipse(cx0 + ox, cy + oy, r * stretch, r * 0.72, 0, 0, 6.2832);
+        g.ellipse(qx, qy, r * stretch, r * 0.72, 0, 0, 6.2832);
         g.fill();
       }
     }
@@ -791,6 +797,44 @@ function makeSkyDomeTex(env) {
     ridgePath(amp, seed, 0);
     g.fillStyle = col; g.fill();
     g.globalAlpha = 1;
+  }
+
+  /* 地平线上的台地 / 岩塔：背景要有「石头」的形，不能只剩几条软波浪。
+     全部画在缝合线以外，绕一圈接得上。 */
+  if (!night) {
+    const butte = (u, wt, wb, hgt, col, alpha) => {
+      const x = u * W, baseY = HZ + 1;
+      g.globalAlpha = alpha; g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x - wb / 2, baseY);
+      g.lineTo(x - wt / 2 - wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x - wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2 + wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x + wb / 2, baseY);
+      g.closePath(); g.fill();
+      /* 迎光的一侧略亮：岩塔才有体积，不是一块剪影 */
+      g.globalAlpha = alpha * 0.5; g.fillStyle = '#c9a68a';
+      g.beginPath();
+      g.moveTo(x + wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2 + wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x + wb / 2, baseY);
+      g.lineTo(x + wb / 2 - wb * 0.10, baseY);
+      g.closePath(); g.fill();
+      g.globalAlpha = 1;
+    };
+    const B = [
+      [0.055, 56, 158, 92, '#8a766c', .50], [0.165, 34, 98, 60, '#7a675e', .58],
+      [0.300, 74, 198, 108, '#6d5a4f', .66], [0.455, 46, 126, 76, '#645046', .72],
+      [0.610, 28, 84, 52, '#5a463d', .78], [0.775, 62, 176, 96, '#523f36', .84],
+      [0.905, 40, 108, 66, '#493830', .88]
+    ];
+    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a);
+    /* 地平线薄雾：把岩塔的脚压进雾里，远近才分得开 */
+    const hz = g.createLinearGradient(0, HZ - 46, 0, HZ + 6);
+    hz.addColorStop(0, 'rgba(240,206,176,0)');
+    hz.addColorStop(1, 'rgba(240,206,176,.42)');
+    g.fillStyle = hz; g.fillRect(0, HZ - 46, W, 52);
   }
 
   /* 最前一层山脊上的林线 + （夜里）谷底灯火 */
@@ -1244,7 +1288,7 @@ function buildWorld3D(w, forced) {
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTex, roughness: indoorW ? .88 : .95, metalness: 0,
     normalMap: buildNormalMap(state.depth, w.height / w.width),
-    normalScale: new THREE.Vector2(indoorW ? 0.45 : 0.95, indoorW ? 0.45 : 0.95),
+    normalScale: new THREE.Vector2(indoorW ? 0.45 : 0.60, indoorW ? 0.45 : 0.60),
     side: THREE.FrontSide
   });
   const mat = indoorW ? addGymDetail(wallMat) : addRockDetail(wallMat);
@@ -1363,17 +1407,17 @@ function buildWorld3D(w, forced) {
   /* 户外：脚边的巨石、草丛和远处的针叶树。
      不参与碰撞、不进玩法，只是让这块岩壁「站在一个地方」而不是悬在空中。 */
   if (!indoor) {
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a6450, roughness: .96, flatShading: true });
-    const rockMat2 = new THREE.MeshStandardMaterial({ color: 0x554a3e, roughness: .98, flatShading: true });
+    const rockMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8a7159, roughness: .96, flatShading: true }));
+    const rockMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6a5c4c, roughness: .98, flatShading: true }));
     const mossMat = new THREE.MeshStandardMaterial({ color: 0x4c5a3a, roughness: 1, flatShading: true });
     /* 底边那条裙已经换成暗部材质（暖褐 + 极轻自发光），
        低角度看是一块处在阴影里的岩体侧面，不再需要额外铺一层坡带 ——
        之前那条坡在近景里比地面亮一截，读成一条水泥坡道。 */
 
     /* 坡带上的碎石：小、贴地、不投影（投影会把坡面压成一块黑），串在坡上来回 */
-    const screeMat = new THREE.MeshStandardMaterial({ color: 0x7c6a58, roughness: .95, flatShading: true });
+    const screeMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8c7964, roughness: .95, flatShading: true }));
     const screeMat2 = new THREE.MeshStandardMaterial({ color: 0x9a8874, roughness: .93, flatShading: true });
-    const screeMat3 = new THREE.MeshStandardMaterial({ color: 0x554b40, roughness: .98, flatShading: true });
+    const screeMat3 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6b5e50, roughness: .98, flatShading: true }));
     const NSCR = Math.max(14, Math.round(w.width * 0.75));
     for (let i = 0; i < NSCR; i++) {
       const sx = (i + 0.5) / NSCR * w.width + (Math.random() - .5) * 0.8;
@@ -1385,8 +1429,8 @@ function buildWorld3D(w, forced) {
       }
       gg3.computeVertexNormals();
       const mm = new THREE.Mesh(gg3, i % 4 === 0 ? screeMat3 : (i % 3 === 0 ? screeMat2 : screeMat));
-      const outward = 0.25 + Math.random() * 0.75;
-      mm.position.set(sx, -0.02 + sc * 0.30, outward * 1.55);
+      const outward = 0.20 + Math.random() * 0.55;
+      mm.position.set(sx, -0.02 + sc * 0.30, outward * 1.05);
       mm.rotation.set(Math.random() * .35, Math.random() * 6.28, Math.random() * .35);
       mm.receiveShadow = true;
       wallGroup.add(mm);
@@ -1395,8 +1439,8 @@ function buildWorld3D(w, forced) {
 for (let i = 0; i < 9; i++) {
       const sgn = i % 2 ? 1 : -1;
       const bx = sgn * (w.width / 2 + 0.7 + Math.random() * 3.4) + w.width / 2;
-      const bz = 1.4 + Math.random() * 5.2;
-      const sc = 0.30 + Math.random() * 0.62;
+      const bz = 0.55 + Math.random() * 0.85;
+      const sc = 0.20 + Math.random() * 0.34;
       const gg = new THREE.IcosahedronGeometry(sc, 0);
       const gp = gg.attributes.position;
       for (let k = 0; k < gp.count; k++) {
@@ -1456,36 +1500,56 @@ for (let i = 0; i < 9; i++) {
     /* ─── 岩壁要「长在山里」：背后一大块岩体、两侧肩部、脚下乱石 ───
        之前从侧面看就是一块薄板立在空地上，边缘齐得像切过的木板。 */
     function rockBlob(amp, seed) {
-      const g = new THREE.IcosahedronGeometry(1, 1);
+      const g = new THREE.IcosahedronGeometry(1, 2);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const n = 1 + amp * (Math.sin(x * 3.1 + seed) * 0.5 + Math.sin(y * 4.3 + seed * 1.7) * 0.32 + Math.sin(z * 2.7 + seed * 2.3) * 0.2);
+        const n = 1 + amp * (Math.sin(x * 3.1 + seed) * 0.5 + Math.sin(y * 4.3 + seed * 1.7) * 0.32 + Math.sin(z * 2.7 + seed * 2.3) * 0.2)
+                    + amp * 0.34 * Math.sin(x * 9.1 + y * 7.3 + z * 5.7 + seed * 3.3);
         p.setXYZ(i, x * n, y * n, z * n);
       }
       g.computeVertexNormals();
       return g;
     }
-    const massMat = new THREE.MeshStandardMaterial({ color: 0x74513a, roughness: .97, flatShading: true });
-    const massMat2 = new THREE.MeshStandardMaterial({ color: 0x5d4030, roughness: .98, flatShading: true });
+    const massMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8a6547, roughness: .97, flatShading: true }));
+    const massMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x77543c, roughness: .98, flatShading: true }));
 
     /* 壁背后的主体岩块：全部压在 z<0，不挡抓点 */
-    const core = new THREE.Mesh(rockBlob(0.13, 1.7), massMat);
-    core.position.set(w.width / 2, w.height * 0.40, -2.15);
-    core.scale.set(w.width * 0.55, w.height * 0.58, 1.60);
-    core.receiveShadow = true;
+    const MASS_D = 5.8, MASS_W = w.width + 2.4, MASS_H = w.height + 2.6;
+    const bg = new THREE.BoxGeometry(MASS_W, MASS_H, MASS_D, 18, 26, 8);
+    {
+      const bp2 = bg.attributes.position, bn2 = bg.attributes.normal;
+      for (let i = 0; i < bp2.count; i++) {
+        const vx = bp2.getX(i), vy = bp2.getY(i), vz = bp2.getZ(i);
+        if (vz > MASS_D / 2 - 0.001) continue;   /* 前脸保持平：它是贴墙那面 */
+        const n1 = Math.sin(vx * 0.9 + vy * 1.7) * 0.5 + Math.sin(vy * 2.3 + vz * 1.9) * 0.3 + Math.sin(vx * 3.7 + vz * 2.7) * 0.2
+                 + Math.sin(vx * 7.1 + vy * 5.3 + vz * 4.1) * 0.16;
+        const off = n1 * 0.42;
+        bp2.setXYZ(i, vx + bn2.getX(i) * off, vy + bn2.getY(i) * off, vz + bn2.getZ(i) * off);
+      }
+      bg.computeVertexNormals();
+    }
+    const core = new THREE.Mesh(bg, massMat);
+    core.position.set(w.width / 2, w.height * 0.5 + 0.10, -0.32 - MASS_D / 2);
+    core.castShadow = true; core.receiveShadow = true;
     wallGroup.add(core);
 
+    const foot = new THREE.Mesh(rockBlob(0.20, 4.4), massMat2);
+    foot.position.set(w.width / 2, -0.48, -0.72);
+    foot.scale.set(w.width * 0.5 + 0.75, 0.88, 1.62);
+    foot.receiveShadow = true;
+    wallGroup.add(foot);
+
     /* 两侧肩部：把薄板的左右边缘埋进岩体，转视角不再是一条直边 */
-    for (const sgn of [-1, 1]) {
+    for (const sgn of []) {
       const sh = new THREE.Mesh(rockBlob(0.17, 2.9 + sgn * 1.3), massMat2);
-      sh.position.set(w.width / 2 + sgn * (w.width * 0.50 + 1.30), w.height * 0.24, -1.45);
+      sh.position.set(w.width / 2 + sgn * (w.width * 0.50 + 1.05), w.height * 0.22, -2.15);
       sh.scale.set(1.15, w.height * 0.40, 1.50);
       sh.castShadow = true; sh.receiveShadow = true;
       wallGroup.add(sh);
       /* 肩部顶上再压一块，轮廓才不是个规整的球 */
       const cap3 = new THREE.Mesh(rockBlob(0.22, 5.1 + sgn), massMat);
-      cap3.position.set(w.width / 2 + sgn * (w.width * 0.45 + 1.1), w.height * 0.54, -1.55);
+      cap3.position.set(w.width / 2 + sgn * (w.width * 0.45 + 0.95), w.height * 0.50, -1.95);
       cap3.scale.set(0.95, 0.85, 1.2);
       wallGroup.add(cap3);
     }
@@ -1505,21 +1569,41 @@ for (let i = 0; i < 9; i++) {
     }
 
     /* 墙的左右边缘用一摞岩块包住：不然从侧面看就是一块切得笔直的板 */
-    for (const sgn of [-1, 1]) {
+    for (const sgn of []) {
       for (let k = 0; k < 9; k++) {
         const yy = 0.25 + (w.height - 0.6) * k / 8 + (Math.random() - .5) * 0.22;
-        const rr = 0.55 + Math.random() * 0.75;
+        const rr = 0.48 + Math.random() * 0.46;
         const edge = new THREE.Mesh(rockBlob(0.26, k * 3.1 + sgn * 1.7 + yy), k % 2 ? massMat : massMat2);
         edge.position.set(
-          w.width / 2 + sgn * (w.width * 0.5 + rr * 0.55 + Math.random() * 0.25),
+          w.width / 2 + sgn * (w.width * 0.5 + rr * 0.26 + Math.random() * 0.12),
           yy,
-          -0.30 - Math.random() * 0.55
+          -1.25 - Math.random() * 0.45
         );
         edge.scale.set(rr * 0.95, rr * (1.0 + Math.random() * .5), rr * 0.85);
         edge.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
         edge.castShadow = true;
         wallGroup.add(edge);
       }
+    }
+
+    /* 墙顶一道岩檐：绕着往上看，顶边不再是切齐的一条线 */
+    const crest = new THREE.Mesh(rockBlob(0.16, 8.8), massMat);
+    crest.position.set(w.width / 2, w.height * 0.985, -1.05);
+    crest.scale.set(w.width * 0.5 + 0.35, 1.15, 1.75);
+    crest.castShadow = true;
+    wallGroup.add(crest);
+
+    /* 墙脚乱石堆：把墙和地面接上，别让墙像插在地上的一块板 */
+    for (let i = 0; i < 14; i++) {
+      const tt = (i + 0.5) / 14;
+      const bx2 = w.width * (tt * 0.98 + 0.01) + (Math.random() - .5) * 0.6;
+      const sc2 = 0.42 + Math.random() * 0.55;
+      const bl = new THREE.Mesh(rockBlob(0.22, 11 + i * 1.7), i % 2 ? massMat : massMat2);
+      bl.position.set(bx2, sc2 * 0.30 - 0.10, -0.18 - Math.random() * 0.55);
+      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.72 + Math.random() * .4), sc2 * (1.0 + Math.random() * .4));
+      bl.rotation.set(Math.random() * .5, Math.random() * 6.28, Math.random() * .5);
+      bl.castShadow = true; bl.receiveShadow = true;
+      wallGroup.add(bl);
     }
 
     /* 远处另一座岩塔：从侧面看过去有「山」的层次，不是一大片空天 */
@@ -2810,7 +2894,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v35';
+  d.textContent = '3D v43';
   document.body.appendChild(d);
   return d;
 })();
