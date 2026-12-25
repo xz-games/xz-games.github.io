@@ -64,7 +64,12 @@
     background:rgba(12,20,33,.9);border:1px solid rgba(110,175,240,.26);
     backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
     box-shadow:0 14px 40px rgba(0,0,0,.55)}
-  #p-title{font-size:12px;font-weight:500;letter-spacing:.14em;color:#a9c9e8;margin-bottom:10px}
+  #p-title{font-size:12px;font-weight:500;letter-spacing:.14em;color:#a9c9e8;margin-bottom:10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+  #p-mini{font-size:10px;letter-spacing:.06em;color:#7fa6c6}
+  /* 收起：只留标题和那行数值，露出整屏好点空处 */
+  #panel.mini{padding:9px 12px}
+  #panel.mini > *:not(#p-title):not(#p-read){display:none}
+  #panel.mini #p-read{margin:0}
   /* 手机：面板变成底部抽屉，只占下半屏，选中的那颗天体留在上面看得见 */
   @media (max-width:560px){
     #panel{left:8px;right:8px;top:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);
@@ -95,6 +100,7 @@
   #p-info{margin-top:8px;font-size:10.5px;line-height:1.6;color:#6d879f;letter-spacing:.04em}
 #p-read{margin:-4px 0 10px;font-size:11px;line-height:1.75;color:#bfe4ff;letter-spacing:.03em;word-break:break-all}
 #p-read b{color:#9fe4ff;font-weight:500}
+  #p-planehint{font-size:10px;line-height:1.5;color:#6d879f;margin:-2px 0 8px;letter-spacing:.03em}
   #p-hr{height:1px;background:rgba(110,175,240,.16);margin:12px 0}
   #p-editonly{display:none}
   #p-editonly h4{font-size:11px;font-weight:500;letter-spacing:.14em;color:#8fb2d4;margin:10px 0 7px}
@@ -124,7 +130,7 @@
 </div></div>
 
 <div id="panel">
-  <div id="p-title">摆天体</div>
+  <div id="p-title"><span id="p-ttl">摆天体</span><span id="p-mini">收起 ▾</span></div>
   <div id="p-read"></div>
   <div class="erowline"><label>类型</label>
     <select id="p-kind">
@@ -135,6 +141,15 @@
   <div class="erowline"><label>X</label><input id="p-x" type="number" step="1" value="0">
     <label>Y</label><input id="p-y" type="number" step="1" value="0">
     <label>Z</label><input id="p-z" type="number" step="1" value="0"></div>
+  <div class="erowline"><label>点空处</label>
+    <select id="p-plane">
+      <option value="auto">正对镜头的面（三个都改）</option>
+      <option value="xz">XZ 地面（只改 X、Z）</option>
+      <option value="xy">XY 正面（只改 X、Y）</option>
+      <option value="yz">YZ 侧面（只改 Y、Z）</option>
+    </select>
+  </div>
+  <div id="p-planehint"></div>
   <div class="erowline"><label>大小</label><input id="p-r" type="range" min="2" max="9" step="0.1" value="4.6">
     <span id="p-rv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">4.6</span></div>
   <div class="erowline"><label>强度</label></div>
@@ -159,6 +174,6 @@
 </div>
 
 <script src="lib/three.global.js"></script>
-<script src="game.js?v=8"></script>
+<script src="game.js?v=9"></script>
 </body>
 </html>
