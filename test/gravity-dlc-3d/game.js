@@ -622,7 +622,11 @@
   function buildField() {
     clearLevel();
     for (const c of (curL.bodies || [])) bodies.push(makeBody(c));
-    for (const c of state.placed) bodies.push(makeBody(c));
+    state.placed.forEach((c, i) => {
+      const b = makeBody(c);
+      b.obj.userData.placedIndex = i;
+      bodies.push(b);
+    });
     for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
     updatePreview();
   }
@@ -662,6 +666,7 @@
     buildField();
     seedPlacePoint();
     renderList();
+    sel = -1; paintSel();
     if (typeof syncLevelBar === 'function') syncLevelBar();
   }
 
@@ -721,7 +726,11 @@
   });
   const endDrag = e => {
     if (drag && drag.id === e.pointerId) {
-      if (drag.moved < 8 && panelMode === 'play' && state.mode === 'play') pickPoint(e);
+      if (drag.moved < 8 && panelMode === 'play' && state.mode === 'play') {
+        const idx = bodyAt(e);
+        if (idx >= 0) selectBody(idx);
+        else { deselect(); pickPoint(e); }
+      }
       drag = null;
     }
   };
@@ -793,19 +802,23 @@
       del.textContent = '删';
       del.onclick = (ev) => {
         ev.stopPropagation();
+        sel = -1; paintSel();
         if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
         else { state.placed.splice(i, 1); buildField(); renderList(); }
       };
       row.appendChild(del);
-      // 点整行 = 把它取出来，改完坐标再放回去（相当于挪位置）
+      // 点整行 = 选中它（和直接点场上那颗一样），改完点「应用改动」
       row.onclick = () => {
-        P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
-        P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
-        P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
-        if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
-        else { state.placed.splice(i, 1); buildField(); renderList(); }
-        showGhost();
-        P.info.textContent = '取出来了，改完坐标点「放置」。';
+        if (panelMode === 'edit') {
+          P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
+          P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
+          P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
+          draft.bodies.splice(i, 1); renderList(); refreshDraft();
+          P.info.textContent = '取出来了，改完坐标点「放置」。';
+          return;
+        }
+        selectBody(i);
+        P.info.textContent = '已选中第 ' + (i + 1) + ' 颗：改强度或坐标，点「应用改动」。';
       };
       P.list.appendChild(row);
     });
@@ -813,8 +826,12 @@
       P.title.textContent = '造关 · 放天体';
       P.info.textContent = '天体 ' + draft.bodies.length + ' 个 · 靶子在（' + draft.target.map(n => Math.round(n)).join(', ') + '）';
     } else {
-      P.title.textContent = '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
-      P.info.textContent = '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
+      P.title.textContent = sel >= 0
+        ? '改第 ' + (sel + 1) + ' 颗天体'
+        : '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
+      P.info.textContent = sel >= 0
+        ? '改强度或坐标后点「应用改动」。要拆掉就在下面列表里点「删」。'
+        : '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
     }
   }
 
@@ -838,6 +855,13 @@
       : { kind: 'moon', r: 4.6, mu: muAbs, p: p };
     if (panelMode === 'edit') {
       draft.bodies.push(cfg); renderList(); refreshDraft(); return;
+    }
+    if (sel >= 0 && state.placed[sel]) {
+      state.placed[sel] = cfg;
+      buildField();
+      P.info.textContent = '已改：第 ' + (sel + 1) + ' 颗 → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs;
+      deselect();
+      return;
     }
     if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
     state.placed.push(cfg); buildField(); renderList();
@@ -863,6 +887,7 @@
 
   function openPanel(m) {
     panelMode = m;
+    if (m === 'play') { sel = -1; paintSel(); }
     P.panel.style.display = 'block';
     P.editOnly.style.display = m === 'edit' ? 'block' : 'none';
     el.placeBtn.textContent = m === 'play' ? '收起' : '摆天体';
@@ -870,13 +895,13 @@
       P.tx.value = draft.target[0]; P.ty.value = draft.target[1]; P.tz.value = draft.target[2];
       P.ux.value = draft.turret.dir[0].toFixed(2); P.uy.value = draft.turret.dir[1].toFixed(2); P.uz.value = draft.turret.dir[2].toFixed(2);
     }
-    renderList(); showGhost();
+    renderList();
   }
   function closePanel() {
     panelMode = null;
     P.panel.style.display = 'none';
     el.placeBtn.textContent = '摆天体';
-    showGhost();
+    sel = -1; paintSel();
   }
 
   function setMode(m) {
@@ -895,17 +920,39 @@
     if (panelMode === 'play') closePanel(); else openPanel('play');
   });
 
-  /* ───────── 点屏幕取坐标 ───────── */
+  /* ───────── 点屏幕：点天体＝改它，点空白＝定新位置 ───────── */
   const pickRay = new T.Raycaster();
   const pickHit = new V();
-  const ghost = new T.Mesh(new T.IcosahedronGeometry(2.2, 1),
-    new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .45, wireframe: true, depthWrite: false }));
-  ghost.visible = false; scene.add(ghost);
+  let sel = -1;                        // 当前选中的是第几颗自己摆的天体
 
-  function showGhost() {
-    ghost.position.set(num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0));
-    ghost.visible = panelMode === 'play' && state.mode === 'play';
+  // 选中环（只在选中时出现，不是幽灵球）
+  const selRing = new T.Mesh(new T.TorusGeometry(1, .12, 10, 64),
+    new T.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: .95, depthWrite: false, blending: T.AdditiveBlending }));
+  selRing.visible = false; scene.add(selRing);
+
+  function paintSel() {
+    const b = sel >= 0 ? state.placed[sel] : null;
+    if (!b) { selRing.visible = false; return; }
+    selRing.visible = true;
+    selRing.position.set(b.p[0], b.p[1], b.p[2]);
+    const r = (b.r || 4.6) * 1.45;
+    selRing.scale.setScalar(r);
   }
+
+  function bodyAt(e) {
+    const nx = (e.clientX / innerWidth) * 2 - 1;
+    const ny = -(e.clientY / innerHeight) * 2 + 1;
+    pickRay.setFromCamera({ x: nx, y: ny }, camera);
+    const hits = pickRay.intersectObjects(bodyGroup.children, true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && o.userData.placedIndex === undefined) o = o.parent;
+      if (o) return o.userData.placedIndex;
+    }
+    return -1;
+  }
+
+  // 点空白：把射线打到“过原点、正对相机”的平面上，坐标填进输入框
   function pickPoint(e) {
     const nx = (e.clientX / innerWidth) * 2 - 1;
     const ny = -(e.clientY / innerHeight) * 2 + 1;
@@ -915,9 +962,27 @@
     if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
     const c = v => Math.round(Math.max(-(HALF - 5), Math.min(HALF - 5, v)));
     P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
-    showGhost();
   }
-  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', showGhost));
+
+  // 点场上自己摆的天体：把它现在的设置读进面板，改完点「应用改动」
+  function selectBody(idx) {
+    const b = state.placed[idx];
+    if (!b) return;
+    sel = idx;
+    P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
+    P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
+    P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
+    P.title.textContent = '改第 ' + (idx + 1) + ' 颗天体';
+    P.add.textContent = '应用改动';
+    P.info.textContent = '改强度或坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
+    paintSel();
+  }
+  function deselect() {
+    sel = -1;
+    paintSel();
+    P.add.textContent = '放置';
+    renderList();
+  }
 
   window.addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -1037,11 +1102,17 @@
     turretP: () => turret.position.toArray(),
     aim: () => aimDir.toArray(),
     place(cfg) { state.placed.push(cfg); buildField(); renderList(); },
-    // 调试：模拟一次“点屏幕取坐标”
-    testPick(cx, cy) { pickPoint({ clientX: cx, clientY: cy }); return [P.x.value, P.y.value, P.z.value]; },
+    // 调试：模拟一次“点屏幕”（点天体＝选中，点空白＝定坐标）
+    tap(cx, cy) {
+      const e = { clientX: cx, clientY: cy };
+      const idx = bodyAt(e);
+      if (idx >= 0) { selectBody(idx); return { picked: idx, fields: [P.x.value, P.y.value, P.z.value], mu: P.mu.value }; }
+      deselect(); pickPoint(e);
+      return { picked: -1, fields: [P.x.value, P.y.value, P.z.value] };
+    },
     openPanel(m) { openPanel(m); },
-    panelState: () => ({ mode: panelMode, list: state.placed.length, ghost: ghost.visible }),
-    clearPlaced() { state.placed = []; buildField(); renderList(); },
+    panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
+    clearPlaced() { state.placed = []; sel = -1; paintSel(); buildField(); renderList(); },
     hud(on) {
       for (const id of ['top', 'fire', 'tip', 'editBtn', 'placeBtn']) {
         const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none';
