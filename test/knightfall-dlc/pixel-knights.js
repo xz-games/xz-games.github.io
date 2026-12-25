@@ -370,6 +370,11 @@
       }
     }
     const shy = e.fly ? (e.homeY - camera.y) : sy + 2;
+    // 背光衬边 + 接触光池：暗场里怪不再是「贴在黑底上的一块颜色」
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    el('rgba(108,148,204,.075)', sx, sy - h * .5, w * .92, h * .6);
+    if (!e.fly) el(`rgba(${tint},${(.10 + pulse * .08).toFixed(3)})`, sx, shy + 2, w * 1.15, 11);
+    ctx.restore();
     el(`rgba(0,0,0,${e.fly ? .35 : .5})`, sx, shy, w * (e.fly ? .5 : .7), 6);
     // 飞行怪的光晕
     if (e.fly) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const hg = ctx.createRadialGradient(sx, sy - h * .5, 2, sx, sy - h * .5, w * 1.2); hg.addColorStop(0, `rgba(${tint},.22)`); hg.addColorStop(1, 'transparent'); ctx.fillStyle = hg; ctx.fillRect(sx - w * 1.2, sy - h * .5 - w * 1.2, w * 2.4, w * 2.4); ctx.restore(); }
