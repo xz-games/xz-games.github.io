@@ -195,9 +195,22 @@ function inkEdge(g,scale=1){
  }
  return g
 }
-const shadowMat=new T.MeshBasicMaterial({transparent:true,opacity:.29,color:0x122e3b,depthWrite:false});
+/* 落地影原来是一块 16 段纯色硬边圆片（opacity .29），在明亮草地上要么看不见、
+   要么像一块脏斑。改成径向渐变的柔边落影：中心略深、边缘收到全透明，人才像踩在地上。 */
+const shadowTex=(()=>{
+ const c=document.createElement('canvas');c.width=c.height=64;
+ const g2=c.getContext('2d');
+ const rg=g2.createRadialGradient(32,32,1.5,32,32,32);
+ rg.addColorStop(0,'rgba(255,255,255,.92)');
+ rg.addColorStop(.46,'rgba(255,255,255,.58)');
+ rg.addColorStop(.76,'rgba(255,255,255,.20)');
+ rg.addColorStop(1,'rgba(255,255,255,0)');
+ g2.fillStyle=rg;g2.fillRect(0,0,64,64);
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
+})();
+const shadowMat=new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.46,color:0x122e3b,depthWrite:false});
 function shade(g,x,y,z,r,d=r){
- const o=put(g,shape('disc',()=>new T.CircleGeometry(1,16)),shadowMat,x,y,z,r,d,1);o.rotation.x=-PI/2;return o
+ const o=put(g,shape('disc',()=>new T.PlaneGeometry(2,2)),shadowMat,x,y,z,r,d,1);o.rotation.x=-PI/2;return o
 }
 const gold=0xffb73b,ink=0x10243b,blue=0x175370,leather=0x6f3622,cloth=0xc32544,linen=0xffebbb;
 function walker(){
