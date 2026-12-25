@@ -762,7 +762,7 @@
       state.placedObj.push(b);
     });
     for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
-    updatePreview();
+    updatePreview(true);
   }
 
   function applyLevel(L, custom) {
@@ -808,7 +808,21 @@
 
   /* ───────── 预演：整条轨迹都给你看 ───────── */
   const pst = { p: new V(), v: new V() };
-  function updatePreview() {
+  /* 预演每帧都在算整条路线（720 步 RK4）—— 可瞄准期里炮口和天体大多没动，
+     算出来的线跟上一帧一模一样。记个指纹，没变就直接跳过，手机能省一大块 CPU。 */
+  let pvSig = null, pvSolves = 0;
+  function previewSig() {
+    let h = aimDir.x * 1310 + aimDir.y * 977 + aimDir.z * 953 + turret.position.x * 7.7;
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i], o = b.obj.position;
+      h += b.mu * .0131 + o.x * .71 + o.y * .313 + o.z * .537 + b.r * 3.17;
+    }
+    return Math.round(h * 128);
+  }
+  function updatePreview(force) {
+    const sig = previewSig();
+    if (!force && sig === pvSig) return;
+    pvSig = sig; pvSolves++;
     pst.p.copy(turret.position).addScaledVector(aimDir, 13);
     pst.v.copy(aimDir).multiplyScalar(VLAUNCH);
     const a = prevGeo.attributes.position;
@@ -1199,7 +1213,7 @@
   function setPreviewCfg(cfg) {
     if (!cfg) {
       if (pvBody) { const i = bodies.indexOf(pvBody); if (i >= 0) bodies.splice(i, 1); pvBody = null; }
-      updatePreview();
+      updatePreview(true);
       return;
     }
     if (!pvBody) {
@@ -1532,6 +1546,7 @@
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
       geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures,
       pr: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled,
+      pv: pvSolves,
       size: [renderer.domElement.width, renderer.domElement.height] }),
     load(i) { state.level = i; applyLevel(LEVELS[i]); },
     setCam(y, p, d) { cam.yaw = y; cam.pitch = p; cam.dist = d; updateCamera(); },
