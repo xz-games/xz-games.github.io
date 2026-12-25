@@ -401,7 +401,7 @@
     const r = cfg.r || k.r;
     const mu = cfg.mu;                       // 正=吸引，负=排斥
     const g = new T.Group(); g.position.set(cfg.p[0], cfg.p[1], cfg.p[2]);
-    const b = { kind: cfg.kind, r, mu, pos: g.position, obj: g };
+    const b = { kind: cfg.kind, r, r0: r, mu, pos: g.position, obj: g };
 
     if (cfg.kind === 'sun') {
       g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: TEX.sun, color: 0xffd9a0 })));
@@ -737,6 +737,7 @@
   function buildField() {
     clearLevel();
     for (const c of (curL.bodies || [])) bodies.push(makeBody(c));
+    state.placedObj = [];
     state.placed.forEach((c, i) => {
       const b = makeBody(c);
       b.obj.userData.placedIndex = i;
@@ -745,6 +746,7 @@
         new T.MeshBasicMaterial({ visible: false }));
       b.obj.add(hit);
       bodies.push(b);
+      state.placedObj.push(b);
     });
     for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
     updatePreview();
@@ -915,6 +917,12 @@
     P.x.value = Math.round(p.x); P.y.value = Math.round(p.y); P.z.value = Math.round(p.z);
   }
 
+  function rowInner(i, b) {
+    const sign = b.mu >= 0 ? '吸引' : '排斥';
+    return (i + 1) + '. ' + (sign + ' ' + Math.abs(b.mu)) +
+      '<br><i>(' + b.p.map(n => Math.round(n)).join(', ') + ') · 半径 ' + (b.r || 4.6).toFixed(1) + '</i>';
+  }
+
   function renderList() {
     P.list.innerHTML = '';
     const arr = panelMode === 'edit' ? draft.bodies : state.placed;
@@ -922,8 +930,7 @@
       const row = document.createElement('div');
       row.className = 'erow';
       const sign = b.mu >= 0 ? '吸引' : '排斥';
-      row.innerHTML = '<span>' + (i + 1) + '. ' + (sign + ' ' + Math.abs(b.mu)) +
-        '<br><i>(' + b.p.map(n => Math.round(n)).join(', ') + ') · 半径 ' + (b.r || 4.6).toFixed(1) + '</i></span>';
+      row.innerHTML = '<span>' + rowInner(i, b) + '</span>';
       const del = document.createElement('button');
       del.textContent = '删';
       del.onclick = (ev) => {
@@ -1014,10 +1021,10 @@
     selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
   }
 
-  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); });
-  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); });
-  P.kind.addEventListener('change', refreshPreview);
-  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', refreshPreview));
+  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); queueLive(); });
+  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); queueLive(); });
+  P.kind.addEventListener('change', () => { if (sel >= 0) addCore(); else refreshPreview(); });
+  [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); queueLive(); }));
   P.add.addEventListener('click', addCore);
   P.clear.addEventListener('click', () => {
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
@@ -1177,6 +1184,39 @@
   function refreshPreview() {
     if (!pickMark.visible) return;
     paintPick(new V(+P.x.value || 0, +P.y.value || 0, +P.z.value || 0));
+  }
+
+  // 选中一颗天体时，拖「大小 / 强度」或改坐标：场上那颗当场就变，不用先点「应用改动」
+  let liveQueued = false;
+  function liveEdit() {
+    if (sel < 0 || !state.placed[sel]) return;
+    const cfg = state.placed[sel];
+    const b = (state.placedObj || [])[sel];
+    const repel = P.kind.value === 'repel';
+    const r = readRadius(repel ? 3.4 : 4.6);
+    const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
+    const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
+    cfg.r = r; cfg.mu = mu; cfg.p = p;
+    if (b) {
+      b.r = r; b.mu = mu;
+      b.obj.position.set(p[0], p[1], p[2]);
+      const base = b.r0 || 4.6;
+      b.obj.scale.setScalar(Math.max(.2, r / base));
+    }
+    paintSel();
+    paintRead(cfg, sel);
+    const row = P.list.children[sel];       // 列表那一行也跟着实时改，不用等「应用改动」
+    if (row) {
+      const sp = row.querySelector('span');
+      if (sp) sp.innerHTML = rowInner(sel, cfg);
+    }
+    P.info.textContent = '实时改：' + (repel ? '排斥' : '吸引') + ' ' + Math.abs(mu) + ' · 半径 ' + r.toFixed(1) +
+      ' · (' + p.map(n => Math.round(n)).join(', ') + ')';
+  }
+  function queueLive() {
+    if (liveQueued || sel < 0) return;
+    liveQueued = true;
+    requestAnimationFrame(() => { liveQueued = false; liveEdit(); });
   }
 
   function bodyAt(e) {
@@ -1365,6 +1405,7 @@
     pathLen: () => prevGeo.drawRange.count,
     turn(rad) { cam.yaw += rad; },
     panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
+    selInfo: () => { const b = (state.placedObj || [])[sel]; return b ? { scale: +b.obj.scale.x.toFixed(2), r: +b.r.toFixed(1), p: [+b.obj.position.x.toFixed(1), +b.obj.position.y.toFixed(1), +b.obj.position.z.toFixed(1)], mu: b.mu } : null; },
     // 调试：世界坐标 → 屏幕像素（用来模拟真实点按）
     screenOf(p) {
       const v = new V(p[0], p[1], p[2]).project(camera);
