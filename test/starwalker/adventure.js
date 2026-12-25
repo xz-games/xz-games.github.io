@@ -1,5 +1,6 @@
 'use strict';
-const hero=walker(),foot=shade(scene,0,0,0,.53,.36),shots=[],effects=[],active=[];
+// 落地影铺到比肩更宽，才不会被身体整个盖住（原来 .53×.36，脚边几乎看不见影子）
+const hero=walker(),foot=shade(scene,0,0,0,1.05,.72),shots=[],effects=[],active=[];
 inkEdge(hero.g);
 const saveKey='starwalker:run:1',keys=new Set(),sticky={x:0,z:0},map=Math.hypot;
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
