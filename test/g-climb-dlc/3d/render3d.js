@@ -2640,7 +2640,7 @@ function syncClimber(G) {
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p, 0.044, MAT.sleeveTube, 1.02, 1.02, 1.0);
+    ball(p.clone().addScaledVector(TO_WALL, 0.012), 0.030, MAT.sleeveTube, 1.02, 1.02, 1.0);
 
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
@@ -2742,7 +2742,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v29';
+  d.textContent = '3D v30';
   document.body.appendChild(d);
   return d;
 })();
