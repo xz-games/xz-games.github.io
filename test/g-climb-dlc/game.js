@@ -2653,6 +2653,30 @@
     }
   }
 
+  /* 电影感边框：右上斜射的暖光 + 四角压暗。只叠一层，不动任何世界绘制；尺寸变了才重烘 */
+  var _cfW = 0, _cfH = 0, _cfCv = null;
+  function cinemaFrame() {
+    if (_cfW !== W || _cfH !== H || !_cfCv) {
+      _cfW = W; _cfH = H;
+      _cfCv = document.createElement('canvas');
+      _cfCv.width = Math.max(2, Math.round(W * 0.5));
+      _cfCv.height = Math.max(2, Math.round(H * 0.5));
+      var g = _cfCv.getContext('2d'), w = _cfCv.width, h = _cfCv.height;
+      var rg = g.createRadialGradient(w * 0.58, h * 0.40, Math.min(w, h) * 0.20, w * 0.5, h * 0.52, Math.max(w, h) * 0.80);
+      rg.addColorStop(0, 'rgba(0,0,0,0)');
+      rg.addColorStop(0.66, 'rgba(0,0,0,0.08)');
+      rg.addColorStop(1, 'rgba(0,0,0,0.30)');
+      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+      var lg = g.createLinearGradient(w, 0, w * 0.12, h * 0.92);
+      lg.addColorStop(0, 'rgba(255,228,176,0.12)');
+      lg.addColorStop(0.42, 'rgba(255,214,154,0.035)');
+      lg.addColorStop(1, 'rgba(255,210,150,0)');
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = lg; g.fillRect(0, 0, w, h);
+    }
+    ctx.drawImage(_cfCv, 0, 0, W, H);
+  }
+
   function render() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -2676,6 +2700,7 @@
       drawPlayer();
       if (P.depth) drawNoses(G.world);
       ambientLight(G.world);
+      cinemaFrame();
     }
     drawFx();
     if (G.state === 'play') { drawTiltBands(); drawDynoHint(); }
