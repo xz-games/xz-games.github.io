@@ -1410,16 +1410,19 @@ function resampleRadial(pts, N) {
     for (let i = 0; i < M; i++) n2[i] = (r[(i - 1 + M) % M] + 2 * r[i] + r[(i + 1) % M]) / 4;
     r = n2;
   }
+  /* 用平滑的参数化轮廓替代逐点插值：原画轮廓上的拇指窝是内凹的，
+     绕一圈采样会把它绕成一个楔形缺口（看着像被咬掉一口）。这里只取它的
+     平均半径做尺度，形状用两三个周期很低的谐波叠出来 —— 不规则但不缺口。 */
+  const ph1 = (rMean * 37.13) % 6.283;
+  const ph2 = (rMean * 91.7) % 6.283;
   const out = [];
   for (let i = 0; i < N; i++) {
     const th = i / N * Math.PI * 2;
-    let j = 0;
-    while (j < M - 1 && arr[j + 1][1] <= th) j++;
-    let j2 = (j + 1) % M;
-    let th1 = arr[j2][1] + (j + 1 >= M ? Math.PI * 2 : 0);
-    const th0 = arr[j][1];
-    const tt = th1 > th0 ? Math.max(0, Math.min(1, (th - th0) / (th1 - th0))) : 0;
-    const rt = r[j] * (1 - tt) + r[j2] * tt;
+    let rt = 1
+      + 0.085 * Math.sin(3 * th + ph1)
+      + 0.050 * Math.sin(5 * th + ph2)
+      + 0.040 * Math.cos(2 * th + ph1 * 0.5);
+    rt = Math.max(0.84, Math.min(1.18, rt)) * rMean;
     out.push([Math.cos(th) * rt, Math.sin(th) * rt]);
   }
   return out;
@@ -1482,13 +1485,34 @@ function buildHoldField(w) {
     const pts = resampleRadial(ptsA.map(p => [p[0] - ox, p[1] - oy]), 44);
     const cx = 0, cy = 0;
     const top = holdTop(h);
+    /* 岩点覆盖的那一圈里，壁面自己是有起伏的。只按中心点取基准深度，
+       只要旁边有一处比它更凸，岩壁就会从点中间穿出来，把一颗树脂点切成两半
+       （截图里那些「被三角形切掉一角的岩点」就是这个）。
+       基准取覆盖范围内最靠外的那一处（depthAt 越小越凸），整颗点从最凸的壁面起算。 */
+    const dMinHolds = (function () {
+      let rr2 = 0;
+      for (const p of pts) { const dd = p[0] * p[0] + p[1] * p[1]; if (dd > rr2) rr2 = dd; }
+      const R = Math.sqrt(rr2) * 1.05;
+      let d = depthAt(h.x, h.y);
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8;
+        const d2 = depthAt(h.x + Math.cos(a) * R * 0.9, h.y + Math.sin(a) * R * 0.9);
+        if (d2 < d) d = d2;
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + 0.4;
+        const d2 = depthAt(h.x + Math.cos(a) * R * 0.5, h.y + Math.sin(a) * R * 0.5);
+        if (d2 < d) d = d2;
+      }
+      return d;
+    })();
     _hc.set(holdTint(h));
     const base = PP.length / 3;
     const wx = h.x - w.width / 2, wy = h.y - w.height / 2;
     /* 中心的螺栓窝只用顶点色画：一颗平的暗圆盘 + 一圈受光的孔口亮边。
        两个要点：孔底必须是一整片同色（中心点与第一圈同色），否则 44 个三角
        从圆心散开时各自的明暗梯度方向不同，顶面会拉出一圈「包子褶」 */
-    PP.push(wx, wy, -depthAt(h.x, h.y) + top * 1.00);
+    PP.push(wx, wy, -dMinHolds + top * 1.00);
     CC.push(_hc.r * 0.62, _hc.g * 0.62, _hc.b * 0.62);
     /* 每个点长得不一样：腰圈外凸、顶面鼓起各按自身坐标取一个数，
        不然一墙都是同一个模子倒出来的圆包 */
@@ -1521,7 +1545,7 @@ function buildHoldField(w) {
     /* 顶面与侧面统一用一个基准深度：树脂点是从壁面上凸出来的一整块，
        顶面跟着岩壁的起伏一起皱，就会拉出一圈放射褶（「包子褶」的真因）。
        只有最外那一圈贴壁裙边才用各自的壁面深度。 */
-    const dBase = depthAt(h.x, h.y);
+    const dBase = dMinHolds;
     for (const rg of rings) {
       const rr = rg.hole ? rg.r : (rg.r > 0.99 ? rg.r : rg.r * bulge);
       const zz = rg.hole || rg.r > 0.99 ? rg.z : 1 + (rg.z - 1) * dome;
@@ -1609,7 +1633,7 @@ function bonePart(geo, a, b, mat, rScale) {
   return m;
 }
 const MAT = {
-  jacket: bumpIt(stdMatV(0xffffff, .88, TEX.jacket), 0.010),
+  jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.006),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
   skin: bumpIt(stdMatV(0xffffff, .74, TEX.skin), 0.0045),
@@ -1991,7 +2015,7 @@ function syncClimber(G) {
       const hnd = slot(FIG.hand, MAT.skinP);
       hnd.position.copy(C).addScaledVector(TO_WALL, 0.002);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.04, 1.08, 1.00);
+      hnd.scale.set(1.14, 1.18, 1.08);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -2003,8 +2027,10 @@ function syncClimber(G) {
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
       bonePart(FIG.thigh, A, knee, MAT.pants, 1.00);
-      ball(knee, 0.048, MAT.pants, .94, 1.0, .94);
-      bonePart(FIG.shin, knee, C, MAT.skinP, 1.02);
+      ball(knee, 0.047, MAT.pants, .94, 1.0, .94);
+      /* 小腿露在外面时，暖光下就是一截发亮的肉色，远看像穿了橙色长袜；
+       并进长裤，整条腿是一色，人物轮廓才干净 */
+      bonePart(FIG.shin, knee, C, MAT.pants, 1.03);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
