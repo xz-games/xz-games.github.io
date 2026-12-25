@@ -28,9 +28,18 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
 
+/* 设备档位：手机(iPad) 屏幕小、GPU 弱，阴影贴图和清晰度按档给，桌面保持原来的高配 */
+const IS_TOUCH = (navigator.maxTouchPoints || 0) > 0;
+const SMALL_SCREEN = Math.min(screen.width || 9999, screen.height || 9999) < 720;
+const LOW_DEVICE = IS_TOUCH && SMALL_SCREEN;
+const DPR_CAP = LOW_DEVICE ? 1.5 : 1.6;
+const DPR_MIN = 0.85;
+
 const sun = new THREE.DirectionalLight(0xfff3e2, 2.18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2560, 2560);
+/* 手机上 2560 的阴影贴图每帧要多烘焙 650 万像素，直接砍到 1536：
+   岩壁那么大一片，肉眼看不出差别，帧率却能实打实上来 */
+sun.shadow.mapSize.set(LOW_DEVICE ? 1536 : 2560, LOW_DEVICE ? 1536 : 2560);
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.012;
 sun.shadow.radius = 1.4;
@@ -2647,6 +2656,8 @@ function oball(geo, mat, p, yDir, zHint, sx, sy, sz) {
   return m;
 }
 const UP = new THREE.Vector3(0, 1, 0);
+const X_AXIS = new THREE.Vector3(1, 0, 0);     // 每帧要用，别在循环里 new
+const V_TMP_DIR = new THREE.Vector3();
 const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
 const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -2959,10 +2970,25 @@ function frame(G, w, info) {
   const W = info.W, H2 = info.H, dpr = info.DPR || 1;
   if (state.W !== W || state.H !== H2 || state.dpr !== dpr) {
     state.W = W; state.H = H2; state.dpr = dpr;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    state.prNow = state.prNow || Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    renderer.setPixelRatio(state.prNow);
     renderer.setSize(W, H2, false);
     canvas.style.width = W + 'px';
     canvas.style.height = H2 + 'px';
+  }
+  /* 自适应清晰度：每 40 帧看一次真实帧时，掉帧就降一点像素比，稳住了再升回去 */
+  const rawMs = state.lastReal ? Math.min(200, performance.now() - state.lastReal) : 16;
+  state.lastReal = performance.now();
+  state.qAcc = (state.qAcc || 0) + rawMs; state.qN = (state.qN || 0) + 1;
+  if (state.qN >= 40) {
+    const avg = state.qAcc / state.qN; state.qAcc = 0; state.qN = 0;
+    const cap = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    let pr = state.prNow || cap;
+    if (avg > 24 && pr > DPR_MIN) { pr = Math.max(DPR_MIN, pr - .15); state.qGood = 0; }
+    else if (avg < 17 && pr < cap) { if ((state.qGood = (state.qGood || 0) + 1) >= 2) { pr = Math.min(cap, pr + .15); state.qGood = 0; } }
+    else state.qGood = 0;
+    pr = +pr.toFixed(2);
+    if (pr !== state.prNow) { state.prNow = pr; renderer.setPixelRatio(pr); }
   }
   /* 环绕惯性：松手后余速衰减，别一停就硬刹车 */
   if (performance.now() - (state.lastOrbitT || 0) > 90) {
@@ -2977,7 +3003,7 @@ function frame(G, w, info) {
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
-  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(new THREE.Vector3(1, 0, 0), 1.2);
+  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(X_AXIS, 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   syncClimber(G);
@@ -2990,7 +3016,7 @@ function frame(G, w, info) {
     skyDome.position.copy(camera.position);
   } else {
     const bd = 80, bh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * bd;
-    const dir = new THREE.Vector3();
+    const dir = V_TMP_DIR;
     camera.getWorldDirection(dir);
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
