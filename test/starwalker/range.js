@@ -52,7 +52,7 @@ function makeStag(){
 const stag=makeStag();
 let bond=0,hooves=0;
 function releaseRide(){
- P.mounted=false;P.pace=P.gallop=0;foot.scale.set(.53,.36,1)
+ P.mounted=false;P.pace=P.gallop=0;foot.scale.set(1.05,.72,1)
 }
 function resetRide(){
  releaseRide();bond=hooves=0;stag.root.visible=false
