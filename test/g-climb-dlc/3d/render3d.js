@@ -701,7 +701,7 @@ function makeSkyDomeTex(env) {
   /* 脚下：地平线以下，被地面遮住大半，绕视角时露出来的部分要和地面同色系 */
   const low = g.createLinearGradient(0, HZ, 0, H2);
   if (night) { low.addColorStop(0, '#33506b'); low.addColorStop(0.16, '#243748'); low.addColorStop(0.55, '#131d27'); low.addColorStop(1, '#080b10'); }
-  else { low.addColorStop(0, '#c3a37c'); low.addColorStop(0.14, '#a68d6e'); low.addColorStop(0.42, '#86735c'); low.addColorStop(1, '#5c503f'); }
+  else { low.addColorStop(0, '#e6c4a2'); low.addColorStop(0.06, '#c3a37c'); low.addColorStop(0.16, '#a68d6e'); low.addColorStop(0.42, '#86735c'); low.addColorStop(1, '#5c503f'); }
   g.fillStyle = low; g.fillRect(0, HZ, W, H2 - HZ);
 
   /* 星 / 云 */
@@ -737,13 +737,13 @@ function makeSkyDomeTex(env) {
   } else {
     /* 云：一团一团的，不是一排细线。靠近地平线的地方按纬度拉宽，
        否则等距柱状图一压，圆团就被挤成一条横线。 */
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       const cy = H2 * (0.10 + Math.random() * 0.32);
       const lat = (0.5 - cy / H2) * Math.PI;
       const stretch = Math.min(6, 1 / Math.max(0.17, Math.cos(lat)));
       const cx0 = Math.random() * W;
-      const baseR = 10 + Math.random() * 26;
-      g.globalAlpha = 0.045 + Math.random() * 0.060;
+      const baseR = 14 + Math.random() * 30;
+      g.globalAlpha = 0.075 + Math.random() * 0.085;
       g.fillStyle = cy > H2 * 0.30 ? 'rgba(255,206,166,1)' : 'rgba(206,216,238,1)';
       for (let j = 0; j < 6; j++) {
         const ox = (j - 2.5) * baseR * 1.25 * stretch;
@@ -1193,10 +1193,10 @@ function buildWorld3D(w, forced) {
      即使从低角度看见，也是一块处在阴影里的岩体侧面。 */
   const underMat = bodyMat.clone();
   if (underMat.emissive) {
-    underMat.emissive.setHex(w.env === 'indoor' ? 0x17120c : 0x241a12);
+    underMat.emissive.setHex(w.env === 'indoor' ? 0x1d1710 : 0x342a1e);
     underMat.emissiveIntensity = 1;
   }
-  underMat.color.set(w.env === 'indoor' ? 0x6f5942 : 0x5b6058);
+  underMat.color.set(w.env === 'indoor' ? 0x6f5942 : 0x6a6456);
   const skirtOf = (pts, mat) => {
     const v = [];
     for (let i = 0; i < pts.length - 1; i++) {
@@ -2542,7 +2542,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v26';
+  d.textContent = '3D v27';
   document.body.appendChild(d);
   return d;
 })();
