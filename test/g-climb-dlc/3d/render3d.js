@@ -9,6 +9,9 @@
    ========================================================= */
 /* 3D 渲染层：three 用普通脚本引入（file:// 双击也能跑，不需要本地服务器） */
 const THREE = window.THREE;
+/* 每帧都要用的向量：一开始就建好重复用，别在 frame() 里每帧 new（手机上会一直触发 GC 小停顿） */
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const V_SCRATCH = new THREE.Vector3();
 
 const H = () => window.__CLIMB_HOOKS;
 const state = {
@@ -3001,7 +3004,7 @@ function frame(G, w, info) {
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
-  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(new THREE.Vector3(1, 0, 0), 1.2);
+  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(AXIS_X, 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   syncClimber(G);
@@ -3020,7 +3023,7 @@ function frame(G, w, info) {
     skyDome.position.copy(camera.position);
   } else {
     const bd = 80, bh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * bd;
-    const dir = new THREE.Vector3();
+    const dir = V_SCRATCH;
     camera.getWorldDirection(dir);
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
