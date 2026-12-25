@@ -497,6 +497,12 @@
   /* ───────── 靶子 ───────── */
   const targetGroup = new T.Group(); scene.add(targetGroup);
   const target = { pos: new V(), r: TARGET_R };
+  /* 命中光环：一圈面片，命中通过时从靶心炸开再淡掉 */
+  const hitFx = new T.Mesh(new T.RingGeometry(.55, 1, 44),
+    new T.MeshBasicMaterial({ color: 0xa8ecff, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }));
+  hitFx.visible = false; scene.add(hitFx);
+  let hitT = 0;
+  const HIT_MS = .75;
   (function buildTarget() {
     const ring1 = new T.Mesh(new T.TorusGeometry(TARGET_R, .30, 12, 56), new T.MeshBasicMaterial({ color: 0x9dffd8, transparent: true, opacity: 1 }));
     const ring2 = ring1.clone(); ring2.rotation.y = Math.PI / 2;
@@ -783,6 +789,7 @@
     barrel.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
     /* 换关时把后坐、炮口闪光这些一次性表现清干净，别带着上一关的姿势 */
     recoil = 0; flashT = 0; barrel.position.y = 0; muzzleFlash.visible = false;
+    hitT = 0; hitFx.visible = false;
 
     target.pos.set(L.target[0], L.target[1], L.target[2]);
     targetGroup.position.copy(target.pos);
@@ -867,6 +874,8 @@
   function finish(ok, why) {
     state.phase = 'done';
     ball.visible = false;
+    /* 命中通过：靶心放一圈扩散的光环（纯表现，判定已经在上面算完了） */
+    if (ok) { hitT = .75; hitFx.visible = true; hitFx.position.copy(target.pos); }
     el.otitle.textContent = ok ? '通过' : '未通过';
     if (state.custom) {
       el.osub.textContent = ok ? '你摆的场能过。' : why;
@@ -1518,6 +1527,15 @@
       muzzleFlash.scale.setScalar(2.4 + (1 - k) * 6.6);
       muzzleFlash.material.opacity = k * .92;
       if (flashT === 0) muzzleFlash.visible = false;
+    }
+    if (hitT > 0) {
+      hitT = Math.max(0, hitT - dt);
+      const k = hitT / HIT_MS;                 // 1 → 0
+      const grow = 1 + (1 - k) * 7.5;
+      hitFx.scale.setScalar(TARGET_R * grow);
+      hitFx.quaternion.copy(camera.quaternion); // 永远正面朝镜头
+      hitFx.material.opacity = k * k * .85;
+      if (hitT === 0) hitFx.visible = false;
     }
     targetGroup.rotation.y += dt * .5;
     targetGroup.rotation.x += dt * .22;
