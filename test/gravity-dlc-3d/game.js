@@ -1470,6 +1470,9 @@
     requestAnimationFrame(animate);
     const raw = clock.getDelta();          // 真实帧时（没夹过），自适应清晰度按它判断
     let dt = raw > 1 / 20 ? 1 / 20 : raw;  // 物理步进用夹过的，防止卡一下球就飞出去
+    /* 页面被切到后台（手机切 App、iPad 锁屏、别的标签页）：这段什么都不用画，
+       直接跳过物理和渲染，省电也省发热；回来时 dt 已被夹到 1/20，不会一下飞很远 */
+    if (document.hidden) { fAcc = 0; fN = 0; goodWin = 0; return; }
     state.time += dt;
 
     // 每 45 帧看一次平均帧时：太慢就降像素比，快了再升回去
