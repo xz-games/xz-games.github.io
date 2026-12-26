@@ -3098,7 +3098,7 @@ function update(dt) {
           touchGesture.x = fp.x; touchGesture.y = fp.y;
           if (touchGesture.swipeCD <= 0 && !p.shellUp && p.lockT <= 0) {
             touchGesture.swipeCD = .16;                       // 一次滑动最多挥一刀
-            player.face = fp.x >= player.x ? 1 : -1;
+            player.face = (fp.x + camera.x) >= player.x ? 1 : -1;   // fp 是屏幕坐标，比朝向要换回世界坐标
             meleeAttack();
             handAct = .5;
           }
@@ -7429,8 +7429,9 @@ function touchRelease(ev) {
     if (held >= TOUCH_HOLD_MS) return;
     if (held < TOUCH_TAP_MS && !player.shellUp && player.lockT <= 0) {
       // 极短的点按（按下即抬）也强制朝手指方向，不依赖自动瞄准
-      touchAim.x = fp.x; touchAim.y = fp.y; touchAim.has = true;
-      player.face = fp.x >= player.x ? 1 : -1;
+      // fp 是屏幕逻辑坐标，touchAim 存的是世界坐标，必须补上相机偏移（少这一步方向会整体偏左上）
+      touchAim.x = fp.x + camera.x; touchAim.y = fp.y + camera.y; touchAim.has = true;
+      player.face = touchAim.x >= player.x ? 1 : -1;
       meleeAttack();
       touchAim.has = false;
     }
