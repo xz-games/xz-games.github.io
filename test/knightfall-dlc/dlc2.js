@@ -40,6 +40,10 @@
     add(8, 1, 'frostbinder', 2);
     add(9, 1, 'pendulum', 2);
     add(10, 1, 'mirror', 2);
+    add(8, 1, 'rootbinder', 2);
+    add(9, 2, 'rootbinder', 2);
+    add(10, 2, 'rootbinder', 2);
+    add(11, 1, 'rootbinder', 2);
   })();
 
   // 钟摆魔：挂在锚点上左右摆；镜影：每 3.4 秒换成你的镜像位置
@@ -304,7 +308,7 @@
     const baseStragglers = drawStragglers;
     drawStragglers = function () {
       const lifted = [];
-      for (const e of enemies) if (e.k === 'frostbinder' || e.k === 'pendulum' || e.k === 'mirror') { lifted.push([e, e.h]); e.h += 16; }
+      for (const e of enemies) if (e.k === 'frostbinder' || e.k === 'pendulum' || e.k === 'mirror' || e.k === 'rootbinder') { lifted.push([e, e.h]); e.h += 16; }
       try { baseStragglers(); } finally { for (const p of lifted) p[0].h = p[1]; }
     };
   }
@@ -314,6 +318,7 @@
     if (e.k === 'frostbinder') return drawFrostbinder(e);
     if (e.k === 'pendulum') return drawPendulum(e);
     if (e.k === 'mirror') return drawMirror(e);
+    if (e.k === 'rootbinder') return drawRootbinder(e);
     if (e.k === 'sinvow') return drawSinVow(e);
     return baseDrawEnemy(e);
   };
@@ -1414,6 +1419,119 @@
 
   };
 
+  // ═══════════════════ 五·六 缚根者：一发子弹都不打，只会从地里长东西 ═══════════════════
+  // 为什么要它：DLC 之前的新怪全是"换个颜色/换个角度射同一颗弹"，看着像敷衍。
+  // 这只怪一套子弹都没有，三招全是地面机制：缠脚（定身）／蔓沼（拖慢＋跳跃变矮）／荆棘（扎脚）。
+  ENEMY_DEF.rootbinder = {
+    hp: 260, speed: 74, reach: 84, dmg: 13, tele: .46, w: 34, h: 54,
+    color: '#243a24', glow: '#9fe08a', name: '缚根者',
+    // 注意：没有 shot —— 它不发射任何东西
+  };
+
+  function rootbinderTick(e, dt) {
+    if (e.rbT === undefined) { e.rbT = rand(1.6, 2.4); e.rbI = 0; }
+    if (e.stun > 0 || e.hp <= 0) return;
+    e.rbT -= dt;
+    e.face = player.x < e.x ? -1 : 1;
+    if (e.rbT > 0) return;
+    const dist = Math.abs(player.x - e.x);
+    if (dist > 640) { e.rbT = .5; return; }              // 太远就先走过来，别隔半个屏幕长草
+    e.rbI++;
+    const gy = player.y;                                 // 长在你脚下那块地上
+    if (e.rbI % 3 === 1) {
+      // ① 缠脚藤蔓：脚下并排三片一起窜，先亮芽再抽出藤
+      for (let i = -1; i <= 1; i++) {
+        const vx = clamp(player.x + i * 74, 40, ARENA.w - 40);
+        spawnHazard(vx, gy, { kind: 'vine', c: '120,200,120', dmg: 0, w: 40, tele: .72, life: 2.8 });
+      }
+      ringFx(e.x, e.y - 30, 62, '120,200,130', .34, 5);
+      floatText(e.x, e.y - e.h - 12, TR('缚 根', 'ROOTBIND'), '#9fe0a0', 14);
+      e.rbT = rand(2.6, 3.2);
+    } else if (e.rbI % 3 === 2) {
+      // ② 蔓沼：整片地面变泥沼，踩上去走不动（出圈才恢复）
+      spawnHazard(player.x, gy, { kind: 'bog', c: '90,150,90', dmg: 0, w: 96, tele: .85, life: 4.6, slow: true });
+      ringFx(e.x, e.y - 24, 56, '110,180,110', .3, 4);
+      floatText(e.x, e.y - e.h - 12, TR('蔓 沼', 'MIRE'), '#a8d98a', 14);
+      e.rbT = rand(2.8, 3.4);
+    } else {
+      // ③ 荆棘：从它脚下一路窜到你脚下（一排错开时间，得往侧边挪开）
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        const tx = e.x + (player.x - e.x) * (i / (n - 1));
+        spawnHazard(clamp(tx, 40, ARENA.w - 40), gy,
+          { kind: 'thorn', c: '150,170,120', dmg: Math.round(e.dmg * .8), w: 34, tele: .55 + i * .07, life: .95 });
+      }
+      e.rbT = rand(2.2, 2.9);
+    }
+  }
+
+  function drawRootbinder(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const t = performance.now();
+    const flash = e.flash > 0;
+    const OUT = '#0a120c', DK = '#22331f', MD = '#33492c', LT = '#4d6a3c', LEAF = '#a8d47a';
+    const X = Math.round(sx), Y = Math.round(sy);
+    const P = (x, y, w, h, c) => { ctx.fillStyle = flash ? '#e8ffd8' : c; ctx.fillRect(X + x, Y + y, w, h); };
+    const B = (x, y, w, h, c) => { ctx.fillStyle = OUT; ctx.fillRect(X + x - 2, Y + y - 2, w + 4, h + 4); P(x, y, w, h, c); };
+    ctx.save();
+    // 影
+    ctx.fillStyle = 'rgba(0,0,0,.42)';
+    ctx.beginPath(); ctx.ellipse(X, Y + 1, 21, 5, 0, 0, TAU); ctx.fill();
+    // 脚下一摊蔓延的根须（走起来会抽动）
+    const wob = Math.sin(t * .004) * 2;
+    for (let i = -2; i <= 2; i++) {
+      ctx.strokeStyle = i % 2 ? '#2a3d24' : '#1d2b1a'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(X + i * 6, Y - 7);
+      ctx.quadraticCurveTo(X + i * 12, Y - 1, X + i * 20 + wob, Y + 1); ctx.stroke();
+    }
+    // 腿：树根卷成的两根
+    B(-9, -19, 7, 13, DK); B(2, -19, 7, 13, DK);
+    P(-9, -8, 11, 2, '#101a10'); P(2, -8, 11, 2, '#101a10');
+    // 躯干：老树瘤
+    B(-13, -46, 26, 29, MD);
+    P(-11, -44, 4, 12, LT); P(7, -42, 3, 16, LT);
+    P(-13, -46, 26, 2, '#5d7c45');
+    // 年轮纹
+    ctx.strokeStyle = 'rgba(18,28,16,.7)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.ellipse(X + 0, Y - 33, 9 - i * 3, 7 - i * 2, 0, 0, 6.2832);
+      ctx.stroke();
+    }
+    // 头：一截树桩 + 两只绿眼
+    B(-9, -62, 18, 16, LT);
+    P(-9, -62, 18, 2, '#658f4c');
+    const eye = .55 + .45 * Math.sin(t * .006);
+    ctx.fillStyle = `rgba(190,255,140,${eye})`;
+    ctx.fillRect(X - 6, Y - 56, 4, 3); ctx.fillRect(X + 3, Y - 56, 4, 3);
+    ctx.fillStyle = 'rgba(60,90,40,.9)';
+    ctx.fillRect(X - 7, Y - 50, 14, 2);
+    // 肩上的嫩枝 + 叶子（会晃）
+    const sway = Math.sin(t * .0025) * 3;
+    ctx.strokeStyle = '#3f5a33'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(X - f * 8, Y - 44);
+    ctx.quadraticCurveTo(X - f * 16 + sway, Y - 58, X - f * 12 + sway * 1.6, Y - 70); ctx.stroke();
+    ctx.fillStyle = LEAF;
+    ctx.beginPath(); ctx.ellipse(X - f * 12 + sway * 1.6, Y - 72, 6, 3, -.6, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(X - f * 12 + sway * 1.6, Y - 74, 5, 2.6, .8, 0, TAU); ctx.fill();
+    // 手里垂着的一把藤（抬手时甩出去）
+    const raise = e.state === 'tele' ? 1 : 0;
+    ctx.strokeStyle = 'rgba(120,190,110,.9)'; ctx.lineWidth = 2.2;
+    for (let i = 0; i < 4; i++) {
+      const bx2 = X + f * 13 + i * 2, by2 = Y - 34 - raise * 10;
+      ctx.beginPath(); ctx.moveTo(bx2, by2);
+      ctx.quadraticCurveTo(bx2 + f * 6, by2 + 12 + i * 3, bx2 + f * 2 + Math.sin(t * .003 + i) * 3, by2 + 22 + i * 4);
+      ctx.stroke();
+    }
+    // 蓄力：脚下一圈绿光（放招前给你看清楚它在起手）
+    if (raise) {
+      const k = .4 + .6 * Math.abs(Math.sin(t * .008));
+      ctx.strokeStyle = `rgba(150,230,130,${.5 * k})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(X, Y, 30 + 6 * k, 9 + 2 * k, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // ═══════════════════ 六、挂到主循环上 ═══════════════════
   // 自由模式（不进塔）到第 8 关打完就收尾，9~12 层留给 DLC
   const baseNext = enterNextLevel;
@@ -1456,7 +1574,10 @@
     if (!T.on) return;
 
     // 新怪 + 老 Boss 新招 + 隐藏层 + 第二把剑
-    for (const e of enemies) if (e.k === 'frostbinder' || e.k === 'pendulum' || e.k === 'mirror') newEnemyTick(e, dt);
+    for (const e of enemies) {
+      if (e.k === 'frostbinder' || e.k === 'pendulum' || e.k === 'mirror') newEnemyTick(e, dt);
+      else if (e.k === 'rootbinder') rootbinderTick(e, dt);
+    }
     sigTick(dt);
     sinTick(dt);
     p2Tick(dt);
@@ -1478,6 +1599,20 @@
     if (T.on && T.duo) drawP2();
     if (T.on) drawCrack();
     if (T.cine && T.cine.on) cineDraw();
+  };
+
+  // 被藤蔓缠住时挥刀：一刀减 0.3 秒，三刀就挣脱（不砍就只能干等）
+  const baseMeleeAtk = meleeAttack;
+  meleeAttack = function () {
+    if (player.rootT > 0) {
+      player.rootT = Math.max(0, player.rootT - .3);
+      if (player.rootT === 0) {
+        floatText(player.x, player.y - 100, TR('挣 脱', 'BROKE FREE'), '#dff7c8', 15);
+        ringFx(player.x, player.y - 18, 54, '150,230,170', .3, 4);
+        kick(player.x, player.y - 6, 12, { c: '#a8e88a', sp0: 80, sp1: 300, grav: 120 });
+      }
+    }
+    return baseMeleeAtk.apply(this, arguments);
   };
 
   // 调试
