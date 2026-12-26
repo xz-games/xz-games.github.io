@@ -139,6 +139,9 @@
   .lrow .lb{font-size:.76em;color:var(--ink2);white-space:nowrap}
   .lrow button{font-size:.88em;padding:.3em .66em .26em;box-shadow:1.6px 2px 0 rgba(43,54,68,.16)}
   .lrow .mini-x{border-color:rgba(172,58,44,.55);color:#8f3125}
+  .lrow{flex-wrap:wrap}
+  .lrow .lbtns{display:flex;gap:.45em;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+  @media (max-width:560px){ .lrow .lbtns{flex:1 0 100%;justify-content:flex-end;margin-top:.28em} }
 
   /* 编辑器 */
   #edit{background:transparent;pointer-events:none;padding:0;overflow:hidden}
@@ -230,8 +233,9 @@
     <h2>引力井</h2>
     <p class="lead">一本潦草的物理实验记录本。放下<i>引力核</i>把球拽弯，让它砸在靶心上。</p>
     <button class="mbig fire" id="mChallenge">挑战<small>教学关 + 11 关实验记录</small></button>
-    <button class="mbig" id="mEditor">造关<small>自己画墙、放核、定靶心，做完了发链接给人玩</small></button>
+    <button class="mbig" id="mEditor">造关<small>自己画墙、放核、定靶心，做完了发给别人玩</small></button>
     <button class="mbig" id="mMine">我的关卡<small id="mMineSub">还没有存过</small></button>
+    <button class="mbig" id="mComm">公共大厅<small id="mCommSub">别人造好的关，点开就能玩</small></button>
     <div class="mfoot">
       <button id="mImport">导入分享码</button>
       <button id="mHelp">怎么玩</button>
@@ -299,7 +303,9 @@
 </div></div>
 
 <!-- 中英双语：所有界面文字 / 画布手写字在出口统一过一遍（切中文就还原） -->
-<script src="i18n.js?v=3"></script>
+<script src="i18n.js?v=4"></script>
+<!-- 公共大厅：把关卡存到云端，别人打开游戏就能看到（跟评论走同一个后端） -->
+<script src="../gwshare.js?v=1"></script>
 
 <script>
 'use strict';
@@ -885,7 +891,7 @@ function mineAll(){ try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[
 function mineSave(list){ try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch(e){} }
 function updateMineSub(){
   const n = mineAll().length;
-  el('mMineSub').textContent = n ? ('存了 ' + n + ' 关，能玩、能改、能发链接') : '还没有存过';
+  el('mMineSub').textContent = n ? ('存了 ' + n + ' 关，能玩、能改、能发布') : '还没有存过';
 }
 
 /* ---------- 分享码 ---------- */
@@ -986,6 +992,7 @@ el('dlgCancel').addEventListener('click', () => el('dlg').classList.remove('on')
 el('mChallenge').addEventListener('click', () => { click(); openList('challenge'); });
 el('mEditor').addEventListener('click', () => { click(); openEditor(null); });
 el('mMine').addEventListener('click', () => { click(); openList('mine'); });
+el('mComm').addEventListener('click', () => { click(); openList('community'); });
 el('mHelp').addEventListener('click', () => {
   click();
   dlg({
@@ -1048,28 +1055,38 @@ function openList(kind){
       };
       row.appendChild(b); body.appendChild(row);
     });
+  } else if (kind === 'community'){
+    el('listStamp').textContent = '大厅';
+    el('listTitle').textContent = '公共大厅';
+    el('listLead').innerHTML = '这些都是别人造的关，存在网上，点开就能玩。自己造的关在「造关」里按「发布」也会出现在这儿。';
+    openCommunity(body);
   } else {
     el('listStamp').textContent = '我的';
     el('listTitle').textContent = '我的关卡';
     const mine = mineAll();
     el('listLead').innerHTML = mine.length
-      ? '都存在这台机器的浏览器里。点「发链接」能把它发给别人玩。'
+      ? '都存在这台机器的浏览器里。按「发布」能把它送到公共大厅，别人打开游戏就能看到。'
       : '还没有存过关卡。去「造关」画一页，试玩通过后就能存下来。';
     mine.forEach(rec => {
       const row = document.createElement('div'); row.className = 'lrow';
-      row.innerHTML = '<span class="lc">' + (rec.lv.by || '匿名') + '</span>' +
-        '<span class="lt">' + (rec.lv.title || '没起名的一页') +
-        '<em>' + (rec.lv.walls || []).length + ' 堵墙 · 最多 ' + (rec.lv.maxCores || 3) + ' 颗核</em></span>';
+      const c1 = document.createElement('span'); c1.className = 'lc';
+      c1.textContent = rec.lv.by || '匿名';
+      const c2 = document.createElement('span'); c2.className = 'lt';
+      c2.textContent = rec.lv.title || '没起名的一页';
+      const em = document.createElement('em');
+      em.textContent = (rec.lv.walls || []).length + ' 堵墙 · 最多 ' + (rec.lv.maxCores || 3) + ' 颗核';
+      c2.appendChild(em);
       const b1 = document.createElement('button'); b1.textContent = '玩';
       b1.onclick = () => { click(); enterLevel(JSON.parse(JSON.stringify(rec.lv)), { backTo:'list' }); };
       const b2 = document.createElement('button'); b2.textContent = '改';
       b2.onclick = () => { click(); openEditor(JSON.parse(JSON.stringify(rec.lv))); };
-      const b3 = document.createElement('button'); b3.textContent = '发链接';
+      const b3 = document.createElement('button'); b3.textContent = '发布';
       b3.onclick = () => {
         click();
-        const url = shareURL(rec.lv);
-        dlg({ stamp:'SHARE', title:'这关的链接', lead:'发出去，别人点开就能玩你造的这关。',
-              body:url, ok:'复制链接' });
+        publishLevel(rec.lv, () => {
+          dlg({ stamp:'PUBLISH', title:'已经发到公共大厅', lead:'别人打开游戏，在「公共大厅」里就能看到并直接玩你这关。',
+                body:shareURL(rec.lv), ok:'复制链接' });
+        });
       };
       const b4 = document.createElement('button'); b4.className = 'mini-x'; b4.textContent = '×';
       b4.onclick = () => {
@@ -1077,10 +1094,60 @@ function openList(kind){
         const list = mineAll().filter(x => x.id !== rec.id); mineSave(list);
         updateMineSub(); openList('mine'); toast('删掉了');
       };
-      row.append(b1, b2, b3, b4); body.appendChild(row);
+      const bw = document.createElement('span'); bw.className = 'lbtns';
+      bw.append(b3, b1, b2, b4);
+      row.append(c1, c2, bw); body.appendChild(row);
     });
   }
   setScreen('list');
+}
+
+/* ---------- 公共大厅 ---------- */
+function whenText(ts){
+  const d = Math.max(0, Date.now() - (ts || 0));
+  if (d < 6e4) return '刚刚';
+  if (d < 36e5) return Math.floor(d / 6e4) + ' 分钟前';
+  if (d < 864e5) return Math.floor(d / 36e5) + ' 小时前';
+  return Math.floor(d / 864e5) + ' 天前';
+}
+function openCommunity(body){
+  body.innerHTML = '<div class="lrow"><span class="lt">正在从网上取名单…</span></div>';
+  GWShare.list('gw2d', (err, rows) => {
+    body.innerHTML = '';
+    if (!rows || !rows.length){
+      body.innerHTML = '<div class="lrow"><span class="lt">' + (err ? '没连上（可能没网）。' : '') +
+        '大厅还空着。去「造关」造一关，按「发布」就能放上来。</span></div>';
+      return;
+    }
+    rows.slice(0, 40).forEach(item => {
+      let lv = null;
+      try { lv = unpackLevel(item.code); } catch(e){ return; }
+      const row = document.createElement('div'); row.className = 'lrow';
+      const c1 = document.createElement('span'); c1.className = 'lc';
+      c1.textContent = String(item.by || '匿名').slice(0, 24);
+      const c2 = document.createElement('span'); c2.className = 'lt';
+      c2.textContent = String(item.title || '没起名的一页').slice(0, 60);
+      const em = document.createElement('em');
+      em.textContent = (lv.walls || []).length + ' 堵墙 · ' + (lv.portals || []).length + ' 个门 · 最多 ' +
+        (lv.maxCores || 3) + ' 颗核 · ' + whenText(item.ts);
+      c2.appendChild(em);
+      const b = document.createElement('button'); b.textContent = '玩';
+      b.onclick = () => { click(); enterLevel(lv, { backTo:'list' }); };
+      row.append(c1, c2, b); body.appendChild(row);
+    });
+  });
+}
+/* 把关卡送到公共大厅（不复制链接也能被看到） */
+function publishLevel(lv, done){
+  const code = packLevel(lv);
+  const n = Math.max(1, Math.ceil(code.length / 350));
+  toast('正在上传…');
+  const p = GWShare.publish('gw2d', { title: (lv.title || '没起名的一页').trim(), by: (lv.by || '匿名').trim() }, code);
+  GWShare.verify('gw2d', p, ok => {
+    if (ok) toast('已发到公共大厅');
+    else toast('发了 ' + n + ' 段，网有点慢，可能没传全');
+    if (done) done(ok);
+  });
 }
 el('listBack').addEventListener('click', () => { click(); setScreen('menu'); });
 
@@ -1310,10 +1377,14 @@ el('eShare').addEventListener('click', () => {
   }
   saveMine(true);
   const url = shareURL(edit.lvl);
-  dlg({
-    stamp:'PUBLISH', title:'发布 · 分享链接',
-    lead:'这条链接发给谁，谁点开就能玩你这关。<br><span style="color:#8f4738">现在还没有公共大厅，链接就是“发布”。</span>',
-    body:url, ok:'复制链接'
+  publishLevel(edit.lvl, ok => {
+    dlg({
+      stamp:'PUBLISH', title:'发布 · 公共大厅',
+      lead:(ok ? '已经存到网上。<b>别人打开游戏，「公共大厅」里就能看到、直接点开玩</b>，不用你发链接。'
+               : '这条链接也能直接发人。<span style="color:#8f4738">刚才网有点慢，大厅可能还没收到，过会儿再按一次「发布」。</span>') +
+             '<br>想单独发给谁，就把下面这条链接复制过去。',
+      body:url, ok:'复制链接'
+    });
   });
 });
 el('eExit').addEventListener('click', () => {
