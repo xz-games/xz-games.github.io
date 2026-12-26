@@ -6096,106 +6096,141 @@ function drawFx() {
       continue;
     }
     // ── 地面系（DLC 二期）：藤蔓 / 蔓沼 / 荆棘 —— 全从地里长出来，不是子弹 ──
+    // 这三样按"格子"画：坐标取整成整数格（一格 3px），没有曲线、没有抗锯齿椭圆，
+    // 跟本体像素密度一致；不然放到实机上就像贴上去的一块廉价贴图。
     if (h.kind === 'vine') {
+      const C = 3;
       const k5 = clamp(h.t / h.tele, 0, 1), after = h.t >= h.tele;
-      const rrv = h.w * (after ? 1 : .55 + .45 * k5);
-      ctx.fillStyle = `rgba(26,46,26,${.30 + .28 * k5})`;
-      ctx.beginPath(); ctx.ellipse(sxh, syh, rrv, rrv * .3, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = `rgba(120,200,120,${.30 + .45 * k5})`; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(sxh, syh, rrv, rrv * .3, 0, 0, TAU); ctx.stroke();
+      const bx = Math.round(sxh / C) * C, by = Math.round(syh / C) * C;
+      const tn = performance.now() * .001;
+      // 地面：台阶状土堆（边缘一格一格，不用 ellipse）
+      const rw = Math.round(h.w * (after ? 1 : .55 + .45 * k5) * 2 / C) * C;
+      ctx.fillStyle = `rgba(16,26,18,${.55 + .2 * k5})`;
+      ctx.fillRect(bx - rw / 2 + C, by - C, rw - C * 2, C);
+      ctx.fillRect(bx - rw / 2, by - C * 2, rw, C);
+      ctx.fillStyle = `rgba(48,74,44,${.45 + .2 * k5})`;
+      ctx.fillRect(bx - rw / 2 + C * 2, by - C * 3, rw - C * 4, C);
       if (after) {
-        const tn = performance.now() * .001;
-        const grow = clamp((h.t - h.tele) / .16, 0, 1);
+        const grow = clamp((h.t - h.tele) / .2, 0, 1);
         const fade = clamp(1 - (h.t - h.tele - 1.9) / .75, 0, 1);
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 5; i++) {
-          const off = (i - 2) * h.w * .36;
-          const hh = (62 + (i % 3) * 20) * grow;
-          const bend = Math.sin(tn * 1.5 + i * 1.7) * 11;
-          ctx.strokeStyle = `rgba(26,58,32,${.95 * fade})`; ctx.lineWidth = 5.8;
-          ctx.beginPath(); ctx.moveTo(sxh + off, syh + 2);
-          ctx.quadraticCurveTo(sxh + off + bend * .45, syh - hh * .55, sxh + off + bend, syh - hh); ctx.stroke();
-          ctx.strokeStyle = `rgba(108,186,96,${.92 * fade})`; ctx.lineWidth = 2.8;
-          ctx.beginPath(); ctx.moveTo(sxh + off, syh + 2);
-          ctx.quadraticCurveTo(sxh + off + bend * .45, syh - hh * .55, sxh + off + bend, syh - hh); ctx.stroke();
-          // 梢头卷须：往外勾一下，别像一根直竹竿
-          ctx.strokeStyle = `rgba(150,214,126,${.85 * fade})`; ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(sxh + off + bend, syh - hh);
-          ctx.quadraticCurveTo(sxh + off + bend + (i % 2 ? 9 : -9), syh - hh - 8,
-            sxh + off + bend + (i % 2 ? 4 : -4), syh - hh - 13);
-          ctx.stroke();
-          // 叶子
-          ctx.fillStyle = `rgba(150,212,124,${.85 * fade})`;
-          const lx = sxh + off + bend * .8, ly = syh - hh * .72;
-          ctx.beginPath(); ctx.ellipse(lx + 8, ly, 9, 3.8, -.5, 0, TAU); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(lx - 8, ly + 7, 8, 3.4, .5, 0, TAU); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(lx + 2, ly - 11, 7, 3, .2, 0, TAU); ctx.fill();
+        const N = 5;
+        for (let s = 0; s < N; s++) {
+          const base = Math.round((s - (N - 1) / 2) * (h.w * .36));
+          const tall = Math.max(1, Math.round((12 + (s % 3) * 5) * grow));
+          const ph = s * 1.7;
+          for (let i = 0; i < tall; i++) {
+            // 像素摆动：整格跳，不做平滑正弦
+            const off = base + Math.round(Math.sin(i * .5 + tn * 1.6 + ph) * 1.6) * C;
+            const yy = by - C * (i + 1);
+            ctx.fillStyle = `rgba(16,40,22,${.95 * fade})`;
+            ctx.fillRect(bx + off - C, yy, C, C);
+            ctx.fillStyle = `rgba(58,112,58,${.95 * fade})`;
+            ctx.fillRect(bx + off, yy, C, C);
+            ctx.fillStyle = `rgba(96,164,86,${.95 * fade})`;
+            ctx.fillRect(bx + off + C, yy, C, C);
+            if (i % 3 === 2) {
+              ctx.fillStyle = `rgba(150,208,124,${.92 * fade})`;
+              ctx.fillRect(bx + off + C, yy, C, C);
+            }
+          }
+          // 叶子：2×3 格的像素叶，尖端缺一个角
+          const tipOff = base + Math.round(Math.sin((tall - 1) * .5 + tn * 1.6 + ph) * 1.6) * C;
+          const lx = bx + tipOff + (s % 2 ? C : -C * 2);
+          const ly = by - C * Math.max(2, Math.round(tall * .62));
+          ctx.fillStyle = `rgba(88,156,80,${.92 * fade})`;
+          ctx.fillRect(lx, ly, C * 2, C);
+          ctx.fillRect(lx, ly + C, C * 2, C);
+          ctx.fillRect(lx + (s % 2 ? C : 0), ly + C * 2, C, C);
+          ctx.fillStyle = `rgba(126,190,104,${.85 * fade})`;
+          ctx.fillRect(lx + (s % 2 ? 0 : C), ly, C, C);
+          // 梢头卷须：一格一格往上勾
+          ctx.fillStyle = `rgba(120,186,100,${.88 * fade})`;
+          const tx = bx + tipOff, ty = by - C * tall, sd = s % 2 ? 1 : -1;
+          ctx.fillRect(tx + sd * C, ty - C, C, C);
+          ctx.fillRect(tx + sd * C * 2, ty - C, C, C);
+          ctx.fillRect(tx + sd * C * 2, ty - C * 2, C, C);
         }
-        ctx.lineCap = 'butt';
         if (h.grabbed) {
-          // 抓住脚：脚下一圈会收的活扣 + 上沿一道亮边
-          const px2 = player.x - camera.x, py2 = syh - 6;
-          const wob = Math.sin(tn * 6) * 1.6;
-          ctx.strokeStyle = 'rgba(176,238,150,.95)'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.ellipse(px2, py2, 21 + wob, 7, 0, 0, TAU); ctx.stroke();
-          ctx.strokeStyle = 'rgba(216,255,192,.85)'; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.ellipse(px2, py2 - 3, 13, 4.4, 0, 0, TAU); ctx.stroke();
+          // 抓住脚：脚下一圈像素活扣（一格格拼的环，不是椭圆描边）
+          const px2 = Math.round((player.x - camera.x) / C) * C, py2 = by - C * 2;
+          const wob = Math.round(Math.sin(tn * 8)) * C;
+          ctx.fillStyle = 'rgba(176,238,150,.95)';
+          for (const s2 of [-7, -5, -3, 2, 4, 6]) ctx.fillRect(px2 + s2 * C + wob, py2, C, C);
+          ctx.fillRect(px2 - C * 6 + wob, py2 + C, C, C); ctx.fillRect(px2 + C * 5 + wob, py2 + C, C, C);
+          ctx.fillRect(px2 - C * 6 + wob, py2 - C, C, C); ctx.fillRect(px2 + C * 5 + wob, py2 - C, C, C);
         }
       }
       continue;
     }
     if (h.kind === 'bog') {
+      const C = 3;
       const k5 = clamp(h.t / h.tele, 0, 1), after = h.t >= h.tele;
-      const rr = h.w * (after ? 1 : .5 + .5 * k5);
       const grow = after ? clamp(1 - (h.t - h.tele - (h.life - 1.1)) / 1.1, 0, 1) : 0;
-      ctx.fillStyle = `rgba(22,40,28,${.42 + .38 * grow})`;
-      ctx.beginPath(); ctx.ellipse(sxh, syh, rr, rr * .32, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = `rgba(58,92,56,${.34 + .4 * grow})`;
-      ctx.beginPath(); ctx.ellipse(sxh, syh - 4, rr * .84, rr * .24, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = `rgba(126,196,116,${.20 + .45 * grow})`; ctx.lineWidth = 1.6;
-      for (let i = 0; i < 4; i++) {
-        const yy = syh - 3 - i * 3.5, ww = rr * (.86 - i * .14);
-        ctx.beginPath();
-        for (let j = 0; j <= 8; j++) {
-          const xx = sxh - ww + (ww * 2) * (j / 8);
-          const yj = yy + Math.sin(performance.now() * .002 + i * 2 + j * .9) * 1.8;
-          if (j) ctx.lineTo(xx, yj); else ctx.moveTo(xx, yj);
-        }
-        ctx.stroke();
+      const kk = after ? grow : k5;
+      const rr = Math.round(h.w * (after ? 1 : .5 + .5 * k5) / C) * C;
+      const bx = Math.round(sxh / C) * C, by = Math.round(syh / C) * C;
+      // 池子：8 行像素按椭圆宽度一层层堆，边缘是台阶不是圆弧
+      const rows = 8;
+      for (let i = 0; i < rows; i++) {
+        const k8 = (i - (rows - 1) / 2) / (rows / 2);
+        const w2 = Math.round(rr * Math.sqrt(Math.max(.05, 1 - k8 * k8 * .82)) / C) * C;
+        const y = by - C * (rows - i);
+        ctx.fillStyle = i < 2 ? `rgba(12,24,16,${.55 + .32 * kk})`
+          : i < 5 ? `rgba(30,54,34,${.55 + .32 * kk})`
+            : `rgba(46,76,44,${.5 + .3 * kk})`;
+        ctx.fillRect(bx - w2, y, w2 * 2, C);
+        if (i % 2) ctx.fillRect(bx - w2 - C, y, C, C);   // 参差毛边
+        else ctx.fillRect(bx + w2, y, C, C);
       }
+      // 水面：三排断开的像素纹在挪（满屏点阵会看着像砂纸）
+      const ph = performance.now() * .0018;
+      for (let i = 0; i < 3; i++) {
+        const yy = by - C * (5 + i);
+        const span = Math.round(rr * (.7 - i * .12) / C);
+        const segLen = 5 - i, period = 9 - i * 2;
+        const shift = Math.round(ph * (2 + i)) % period;
+        for (let j = -span; j <= span; j++) {
+          if ((((j + shift) % period) + period) % period >= segLen) continue;
+          ctx.fillStyle = `rgba(150,214,132,${(.2 + .34 * grow) * (1 - i * .18)})`;
+          ctx.fillRect(bx + j * C, yy, C, C);
+        }
+      }
+      // 气泡：一格一格往上冒
       for (let i = 0; i < 4; i++) {
-        const ph = ((performance.now() * .00035 + i * .27) % 1);
-        ctx.fillStyle = `rgba(170,220,150,${.5 * (1 - ph) * grow})`;
-        ctx.beginPath();
-        ctx.ellipse(sxh + Math.sin(i * 2.3) * rr * .5, syh - 6 - ph * 16, 2.6 - ph * 1.2, 2 - ph * .9, 0, 0, TAU);
-        ctx.fill();
+        const p2 = ((performance.now() * .00035 + i * .27) % 1);
+        const bx2 = bx + Math.round(Math.sin(i * 2.3) * rr * .45 / C) * C;
+        ctx.fillStyle = `rgba(180,226,158,${.65 * (1 - p2) * grow})`;
+        ctx.fillRect(bx2, by - C * (rows + 1) - Math.round(p2 * 5) * C, C, C);
       }
       continue;
     }
     if (h.kind === 'thorn') {
+      const C = 3;
       const pre2 = h.t < h.tele;
       const chg2 = pre2 ? clamp(h.t / h.tele, 0, 1) : 1;
-      const out = pre2 ? 0 : clamp((h.t - h.tele) / .1, 0, 1);
+      const out = pre2 ? 0 : clamp((h.t - h.tele) / .12, 0, 1);
       const fade = pre2 ? 1 : clamp(1 - (h.t - h.tele - .34) / .36, 0, 1);
-      ctx.fillStyle = `rgba(0,0,0,${.16 + .3 * chg2})`;
-      ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * .9, h.w * .2, 0, 0, TAU); ctx.fill();
+      const bx = Math.round(sxh / C) * C, by = Math.round(syh / C) * C;
+      const rw = Math.round(h.w * 2 / C) * C;
+      // 土：像素台阶
+      ctx.fillStyle = `rgba(22,18,14,${.5 + .3 * chg2})`;
+      ctx.fillRect(bx - rw / 2 + C, by - C, rw - C * 2, C);
+      ctx.fillRect(bx - rw / 2, by - C * 2, rw, C);
       if (pre2) {
-        ctx.strokeStyle = `rgba(150,190,130,${.3 + .45 * chg2})`; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * (.5 + .5 * chg2), h.w * .16, 0, 0, TAU); ctx.stroke();
+        ctx.fillStyle = `rgba(150,190,130,${.2 + .3 * chg2})`;
+        for (let j = -3; j <= 3; j++) ctx.fillRect(bx + j * C * 2, by - C * 2, C, C);
       } else {
-        // 出土先拱起一撮土，再窜出一排尖刺（比单画三角形更像"从地里长出来"）
-        ctx.fillStyle = `rgba(28,34,24,${.85 * fade})`;
-        ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * .8, 5 * out, 0, 0, TAU); ctx.fill();
         for (let i = 0; i < 7; i++) {
-          const ox = (i - 3) * (h.w * .26);
-          const hh = (34 + (i % 2) * 20) * out;
-          ctx.fillStyle = `rgba(40,52,34,${.95 * fade})`;
-          ctx.beginPath(); ctx.moveTo(sxh + ox - 6, syh + 2); ctx.lineTo(sxh + ox + 6, syh + 2);
-          ctx.lineTo(sxh + ox + (i % 2 ? 1.6 : -1.6), syh - hh); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = `rgba(232,246,214,${.92 * fade})`;
-          ctx.beginPath(); ctx.moveTo(sxh + ox - 1.8, syh - hh * .5); ctx.lineTo(sxh + ox + 1.8, syh - hh * .5);
-          ctx.lineTo(sxh + ox + (i % 2 ? .9 : -.9), syh - hh); ctx.closePath(); ctx.fill();
+          const ox = Math.round((i - 3) * (h.w * .26) / C) * C;
+          const hh = Math.round((11 + (i % 2) * 7) * out);
+          for (let j = 0; j < hh; j++) {
+            const wCells = Math.max(1, Math.round((hh - j) / 4));   // 台阶：越往上越细
+            const yy = by - C * (j + 1);
+            ctx.fillStyle = `rgba(40,52,34,${.95 * fade})`;
+            ctx.fillRect(bx + ox - wCells * C, yy, wCells * C * 2, C);
+            ctx.fillStyle = `rgba(232,246,214,${.9 * fade})`;
+            ctx.fillRect(bx + ox, yy, C, C);
+          }
         }
       }
       continue;
