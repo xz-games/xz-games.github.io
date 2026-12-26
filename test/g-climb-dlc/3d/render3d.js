@@ -763,7 +763,9 @@ function makeSkyDomeTex(env) {
     /* 云：一团一团的，不是一排细线。靠近地平线的地方按纬度拉宽，
        否则等距柱状图一压，圆团就被挤成一条横线。 */
     for (let i = 0; i < 20; i++) {
-      const cy = H2 * (0.10 + Math.random() * 0.32);
+      /* 贴图上方靠近球极，等距柱状图在那里被横向压成一条竖丝 —— 云不带去那里，
+         画面上方那几根「飘在天上的黑线」就是云被压细的结果 */
+      const cy = H2 * (0.24 + Math.random() * 0.30);
       const lat = (0.5 - cy / H2) * Math.PI;
       const stretch = Math.min(6, 1 / Math.max(0.17, Math.cos(lat)));
       const cx0 = Math.random() * W;
@@ -854,7 +856,7 @@ function makeSkyDomeTex(env) {
       [0.610, 28, 84, 52, '#5a463d', .78], [0.775, 62, 176, 96, '#523f36', .84],
       [0.905, 40, 108, 66, '#493830', .88]
     ];
-    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a * 0.72);
+    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a);
     /* 地平线薄雾：把岩塔的脚压进雾里，远近才分得开 */
     const hz = g.createLinearGradient(0, HZ - 46, 0, HZ + 6);
     hz.addColorStop(0, 'rgba(240,206,176,0)');
@@ -1241,14 +1243,14 @@ function repaintGymWall(cv, w) {
    长裂缝与岩塔偏红褐、风口与潮湿岩壁是冷调玄武/湿岩。
    wall 是给烘焙贴图乘的色调，其余是岩体/碎石/雾/太阳/半球光/天球。 */
 const ROCK_PAL = {
-  'out-1': { wall: 0xffffff, massA: 0x8a6547, massB: 0x77543c, rockA: 0x8a7159, rockB: 0x6a5c4c, screeA: 0x8c7964, screeB: 0x9a8874, screeC: 0x6b5e50, fog: 0xe6c4a2, sun: 0xffe0b6, hemi: 0xa7bdd2, sky: 0xffffff, ridge1: 0x6f6a7d, ridge2: 0x565268 },
-  'out-2': { wall: 0xdfe4e8, massA: 0x8d8e8a, massB: 0x71736c, rockA: 0x9a9b95, rockB: 0x6e716b, screeA: 0x8f918b, screeB: 0xa0a29c, screeC: 0x6c6f69, fog: 0xdadfe2, sun: 0xfffbf2, hemi: 0xb6c7d8, sky: 0xd6e2ec, ridge1: 0x6d747c, ridge2: 0x565d66 },
-  'out-3': { wall: 0xc9d1d5, massA: 0x6d7274, massB: 0x565c5f, rockA: 0x757b7e, rockB: 0x4f5659, screeA: 0x6f7578, screeB: 0x7e8588, screeC: 0x51585b, fog: 0xc4ced6, sun: 0xfff4e6, hemi: 0x9db8cd, sky: 0xc6dae8, ridge1: 0x5d6b78, ridge2: 0x495663 },
-  'out-4': { wall: 0xe9e4d7, massA: 0xa29b8d, massB: 0x857e6e, rockA: 0x9f9686, rockB: 0x7c7464, screeA: 0x9a9282, screeB: 0xa8a090, screeC: 0x79715f, fog: 0xc0c1b3, sun: 0xfff5e2, hemi: 0x93a0a0, sky: 0xaab5b4, ridge1: 0x6b6a63, ridge2: 0x555650 },
-  'out-5': { wall: 0xe8d8c8, massA: 0x7c5b45, massB: 0x614431, rockA: 0x836851, rockB: 0x5d4a38, screeA: 0x7b6350, screeB: 0x8a7160, screeC: 0x5b4636, fog: 0xdbbea2, sun: 0xffdcb0, hemi: 0xa89a8a, sky: 0xf1dfc7, ridge1: 0x74594a, ridge2: 0x5b4538 },
-  'out-6': { wall: 0xf0d9c8, massA: 0x996148, massB: 0x784933, rockA: 0x9b6a4f, rockB: 0x734b36, screeA: 0x94684f, screeB: 0xa3775c, screeC: 0x6c4630, fog: 0xe7c7ab, sun: 0xffdbb6, hemi: 0xbaa08c, sky: 0xf7dfc5, ridge1: 0x8a6a58, ridge2: 0x6d5344 },
-  'out-7': { wall: 0xd7dee2, massA: 0x75797a, massB: 0x5c6163, rockA: 0x81868a, rockB: 0x585f62, screeA: 0x767b7e, screeB: 0x858b8e, screeC: 0x545a5d, fog: 0xcfd8de, sun: 0xf2f8ff, hemi: 0xa9c2d8, sky: 0xcfe0ec, ridge1: 0x63707d, ridge2: 0x4d5a66 },
-  'out-8': { wall: 0xbcc4c2, massA: 0x59605d, massB: 0x454b48, rockA: 0x606864, rockB: 0x414845, screeA: 0x5c635f, screeB: 0x69716c, screeC: 0x3f4643, fog: 0xb9c4c4, sun: 0xe8f2f6, hemi: 0x8fa6a8, sky: 0xb9c9cc, ridge1: 0x4e5b5d, ridge2: 0x3c4749 }
+  'out-1': { wall: 0xffffff, massA: 0x8a6547, massB: 0x77543c, rockA: 0x8a7159, rockB: 0x6a5c4c, screeA: 0x8c7964, screeB: 0x9a8874, screeC: 0x6b5e50, ground: 0xf4ddbe, fog: 0xe6c4a2, sun: 0xffe0b6, hemi: 0xa7bdd2, sky: 0xffffff, ridge1: 0x6f6a7d, ridge2: 0x565268 },
+  'out-2': { wall: 0xdfe4e8, massA: 0x8d8e8a, massB: 0x71736c, rockA: 0x9a9b95, rockB: 0x6e716b, screeA: 0x8f918b, screeB: 0xa0a29c, screeC: 0x6c6f69, ground: 0xd7d8d2, fog: 0xdadfe2, sun: 0xfffbf2, hemi: 0xb6c7d8, sky: 0xd6e2ec, ridge1: 0x6d747c, ridge2: 0x565d66 },
+  'out-3': { wall: 0xc9d1d5, massA: 0x6d7274, massB: 0x565c5f, rockA: 0x757b7e, rockB: 0x4f5659, screeA: 0x6f7578, screeB: 0x7e8588, screeC: 0x51585b, ground: 0xb8bec0, fog: 0xc4ced6, sun: 0xfff4e6, hemi: 0x9db8cd, sky: 0xc6dae8, ridge1: 0x5d6b78, ridge2: 0x495663 },
+  'out-4': { wall: 0xe9e4d7, massA: 0xa29b8d, massB: 0x857e6e, rockA: 0x9f9686, rockB: 0x7c7464, screeA: 0x9a9282, screeB: 0xa8a090, screeC: 0x79715f, ground: 0xd8d2c3, fog: 0xc0c1b3, sun: 0xfff5e2, hemi: 0x93a0a0, sky: 0xaab5b4, ridge1: 0x6b6a63, ridge2: 0x555650 },
+  'out-5': { wall: 0xe8d8c8, massA: 0x7c5b45, massB: 0x614431, rockA: 0x836851, rockB: 0x5d4a38, screeA: 0x7b6350, screeB: 0x8a7160, screeC: 0x5b4636, ground: 0xefd1b1, fog: 0xdbbea2, sun: 0xffdcb0, hemi: 0xa89a8a, sky: 0xf1dfc7, ridge1: 0x74594a, ridge2: 0x5b4538 },
+  'out-6': { wall: 0xf0d9c8, massA: 0x996148, massB: 0x784933, rockA: 0x9b6a4f, rockB: 0x734b36, screeA: 0x94684f, screeB: 0xa3775c, screeC: 0x6c4630, ground: 0xf6d7bc, fog: 0xe7c7ab, sun: 0xffdbb6, hemi: 0xbaa08c, sky: 0xf7dfc5, ridge1: 0x8a6a58, ridge2: 0x6d5344 },
+  'out-7': { wall: 0xd7dee2, massA: 0x75797a, massB: 0x5c6163, rockA: 0x81868a, rockB: 0x585f62, screeA: 0x767b7e, screeB: 0x858b8e, screeC: 0x545a5d, ground: 0xcdd5d9, fog: 0xcfd8de, sun: 0xf2f8ff, hemi: 0xa9c2d8, sky: 0xcfe0ec, ridge1: 0x63707d, ridge2: 0x4d5a66 },
+  'out-8': { wall: 0xbcc4c2, massA: 0x59605d, massB: 0x454b48, rockA: 0x606864, rockB: 0x414845, screeA: 0x5c635f, screeB: 0x69716c, screeC: 0x3f4643, ground: 0xa9b3b0, fog: 0xb9c4c4, sun: 0xe8f2f6, hemi: 0x8fa6a8, sky: 0xb9c9cc, ridge1: 0x4e5b5d, ridge2: 0x3c4749 }
 };
 function rockPalette(w) {
   return ROCK_PAL[w.id] || ROCK_PAL['out-1'];
@@ -1428,7 +1430,7 @@ function buildWorld3D(w, forced) {
   }
 
   const groundMat = new THREE.MeshStandardMaterial({
-    map: makeGroundTex(indoor), roughness: .99, metalness: 0, color: indoor ? 0xcdd2d7 : (nightW ? 0x7d8593 : 0xf4ddbe)
+    map: makeGroundTex(indoor), roughness: .99, metalness: 0, color: indoor ? 0xcdd2d7 : (nightW ? 0x7d8593 : PAL.ground)
   });
   if (groundMat.map) groundMat.map.repeat.set(Math.max(16, Math.round((w.width * 4 + 170) / 4)), 108);
   groundMesh = new THREE.Mesh(groundGeo, groundMat);
@@ -1456,13 +1458,11 @@ function buildWorld3D(w, forced) {
     /* 远山：真正的低多边形山体，不再只靠背后那张贴图 ——
        转到侧面也立得住，被 80~280m 的距离雾吃掉一半，岩壁才有「站在一片山地里」的纵深 */
     {
-      /* 远山配色要压在自己那层的雾色下面：直接用 PAL.ridge 会被 80~280m 的雾漂成奶白金字塔，
-         这里往深里拉一档（×0.55），山才有「远而实」的剪影 */
-      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x151b26 : new THREE.Color(PAL.ridge1).multiplyScalar(.55), roughness: 1, flatShading: true });
-      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x0d1118 : new THREE.Color(PAL.ridge2).multiplyScalar(.55), roughness: 1, flatShading: true });
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x1d2430 : new THREE.Color(PAL.ridge1).multiplyScalar(.68), roughness: 1, flatShading: true });
+      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x141a22 : new THREE.Color(PAL.ridge2).multiplyScalar(.68), roughness: 1, flatShading: true });
       const RN = 13;
       for (let ri = 0; ri < RN; ri++) {
-        const rr = 30 + Math.random() * 40, rh = 30 + Math.random() * 44;
+        const rr = 26 + Math.random() * 30, rh = 16 + Math.random() * 26;
         const rg = new THREE.ConeGeometry(rr, rh, 5 + (ri % 3), 1);
         const rp = rg.attributes.position;
         for (let k = 0; k < rp.count; k++) {
@@ -1472,7 +1472,7 @@ function buildWorld3D(w, forced) {
         rg.computeVertexNormals();
         const rm = new THREE.Mesh(rg, ri % 2 ? ridgeMat2 : ridgeMat);
         rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 2.6) + (Math.random() - .5) * 40,
-          rh / 2 - 7 - Math.random() * 7, 128 + Math.random() * 92);
+          rh / 2 - 2 - Math.random() * 4, 175 + Math.random() * 95);
         rm.rotation.y = Math.random() * Math.PI;
         rm.scale.set(1 + Math.random() * .5, 1, 1 + Math.random() * .5);
         rm.matrixAutoUpdate = false; rm.updateMatrix();
@@ -3118,17 +3118,6 @@ function frame(G, w, info) {
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
     bgMesh.scale.set(bh * camera.aspect * 1.25, bh * 1.25, 1);
-  }
-  /* 阴影别每帧重画：隔一帧更新一次（差一帧的阴影肉眼看不出来），手机上阴影 pass 的 GPU 时间直接减半。
-     老版本 three 没有 shadowMap.needsUpdate 的话就自动退回每帧更新，不冒险把阴影冻住。 */
-  if (QUAL.shadowLive !== false) {
-    if (typeof renderer.shadowMap.needsUpdate === 'boolean') {
-      QUAL.sf = ((QUAL.sf | 0) + 1) & 1;
-      renderer.shadowMap.autoUpdate = false;
-      if (QUAL.sf === 0) renderer.shadowMap.needsUpdate = true;
-    } else {
-      QUAL.shadowLive = false;
-    }
   }
   renderer.render(scene, camera);
   return true;
