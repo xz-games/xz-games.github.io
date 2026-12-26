@@ -2813,6 +2813,23 @@ const armLG = limbTube([
   [0.0228, 0.86, 0.07]
 ], 18, 26);
 
+/* 大腿：根粗、髌上收细（暂未启用） */
+const thighG = limbTube([
+  [0.062, 0.96, 0.07],
+  [0.066, 0.96, 0.15],
+  [0.061, 0.95, 0.16],
+  [0.053, 0.95, 0.14],
+  [0.048, 0.96, 0.09]
+], 18, 24);
+/* 小腿：膝下略宽，小腿肚一个鼓包，收细到踝 */
+const shinG = limbTube([
+  [0.045, 0.92, 0.05],
+  [0.049, 0.92, 0.11],
+  [0.045, 0.91, 0.14],
+  [0.034, 0.90, 0.12],
+  [0.026, 0.92, 0.08]
+], 18, 24);
+
 /* 把一根“骨头”从 a 摆到 b：雕刻件是沿 +y 0..1 归一化烘的，y 缩放即骨长 */
 function bonePart(geo, a, b, mat, rScale) {
   const m = slot(geo, mat);
@@ -3279,17 +3296,17 @@ function syncClimber(G) {
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
       bonePart(FIG.thigh, A, knee, MAT.pants, 0.99);
-      ball(knee, 0.048, MAT.pants, .94, 1.0, .94);
-      bonePart(FIG.shin, knee, C, MAT.skinP, 0.97);
+      ball(knee, 0.049, MAT.pants, .94, 1.0, .94);
+      bonePart(FIG.shin, knee, C, MAT.skinP, 0.98);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
         .addScaledVector(TO_WALL, tucked ? .12 : .42)
         .addScaledVector(up, tucked ? -.45 : 0).normalize();
       const shoe = slot(FIG.shoe, MAT.shoe);
-      shoe.position.copy(C).addScaledVector(toeDir, -0.024);
+      shoe.position.copy(C).addScaledVector(toeDir, -0.020);
       shoe.quaternion.copy(basisQuat(toeDir, FROM_WALL));
-      shoe.scale.set(1, 1.0, 1);
+      shoe.scale.set(1.14, 1.16, 1.10);
     }
   }
 
@@ -3321,7 +3338,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v57';
+  d.textContent = '3D v59';
   document.body.appendChild(d);
   return d;
 })();
