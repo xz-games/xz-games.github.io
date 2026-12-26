@@ -405,26 +405,51 @@
   const bodyGroup = new T.Group(); scene.add(bodyGroup);
   let bodies = [];
 
+  /* ───────── 按引力大小定「它该长成什么」 ─────────
+     现实中是质量决定形态：小的是卫星/岩块，中等的撑得起大气成类地行星，
+     再大压成气态巨行星，再大点燃成恒星，塌过临界就是黑洞。
+     这里的阈值是按本作既有关卡的强度反推的，所以老关卡长相一个都不变：
+     mu 300→卫星、1000→岩石、1250→类地、2500→巨行星、2700→恒星、3600+→黑洞。
+     排斥（白洞）和脉冲星有各自的物理形态，不受这套分档影响。 */
+  function visOf(cfg) {
+    if (cfg.kind === 'whitehole' || cfg.kind === 'neutron') return cfg.kind;
+    const a = Math.abs(cfg.mu || 0);
+    if (a < 500) return 'moon';
+    if (a < 1000) return 'rock';
+    if (a < 2000) return 'planet';
+    if (a < 2600) return 'gas';
+    if (a < 3400) return 'sun';
+    return 'blackhole';
+  }
+  const VISTAG = {
+    moon: '卫星', rock: '岩石行星', planet: '类地行星', gas: '气态巨行星',
+    sun: '恒星', blackhole: '黑洞', neutron: '中子星', whitehole: '白洞'
+  };
+  const vistag = cfg => VISTAG[visOf(cfg)] || '天体';
+
   function glowSprite(color, size, opacity) {
     const s = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color, transparent: true, opacity: opacity === undefined ? 1 : opacity, depthWrite: false, blending: T.AdditiveBlending }));
     s.scale.set(size, size, 1); return s;
   }
 
   function makeBody(cfg) {
-    const k = KIND[cfg.kind] || KIND.planet;
-    const r = cfg.r || k.r;
+    const vis = visOf(cfg);
+    const kv = KIND[vis] || KIND.planet;
+    const r = cfg.r || kv.r || 11;
     const mu = cfg.mu;                       // 正=吸引，负=排斥
     const g = new T.Group(); g.position.set(cfg.p[0], cfg.p[1], cfg.p[2]);
-    const b = { kind: cfg.kind, r, r0: r, mu, pos: g.position, obj: g };
+    const b = { kind: cfg.kind, vis: vis, r, r0: r, mu, pos: g.position, obj: g };
 
-    if (cfg.kind === 'sun') {
+    if (vis === 'sun') {
       g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: TEX.sun, color: 0xffd9a0 })));
       g.add(glowSprite(0xffb066, r * 6, .30)); g.add(glowSprite(0xffd08a, r * 2.4, .34));
-    } else if (cfg.kind === 'planet' || cfg.kind === 'moon') {
-      const moon = cfg.kind === 'moon';
-      const tex = moon ? rockyTex(7, true) : rockyTex(3, false);
-      g.add(new T.Mesh(new T.SphereGeometry(r, 56, 36), new T.MeshStandardMaterial({ map: tex, roughness: .93, metalness: .02 })));
-      if (!moon) {
+    } else if (vis === 'planet' || vis === 'moon' || vis === 'rock') {
+      const isMoon = vis === 'moon', isRock = vis === 'rock';
+      const tex = isMoon ? rockyTex(7, true) : (isRock ? rockyTex(11, false) : rockyTex(3, false));
+      g.add(new T.Mesh(new T.SphereGeometry(r, 56, 36),
+        new T.MeshStandardMaterial({ map: tex, roughness: isRock ? .97 : .93, metalness: .02,
+          color: isRock ? 0xd8b6a0 : 0xffffff })));
+      if (!isMoon && !isRock) {
         // 云层：一层比地表略大的半透明球，跟着星球慢慢转
         const cloud = new T.Mesh(new T.SphereGeometry(r * 1.012, 48, 32),
           new T.MeshStandardMaterial({ map: cloudTex(5), transparent: true, opacity: .55, roughness: 1, depthWrite: false }));
@@ -434,8 +459,14 @@
           new T.MeshBasicMaterial({ color: 0x8ec6ff, transparent: true, opacity: .13, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending }));
         g.add(atmo);
         g.add(glowSprite(0x86b6ff, r * 3.6, .16));
+      } else if (isMoon) {
+        // 卫星：薄薄一层无大气的边光，看着是块冷石头
+        g.add(glowSprite(0xa9c6e8, r * 2.6, .10));
+      } else {
+        // 岩石行星：一点尘埃日冕，压暗、偏红
+        g.add(glowSprite(0xd8a882, r * 2.2, .10));
       }
-    } else if (cfg.kind === 'gas') {
+    } else if (vis === 'gas') {
       const tex = bandTex(['#c9a877', '#e3cfa4', '#9d7f57', '#f0e3c6', '#8a6a48']);
       g.add(new T.Mesh(new T.SphereGeometry(r, 44, 30), new T.MeshStandardMaterial({ map: tex, roughness: .95 })));
       const rg = new T.RingGeometry(r * 1.55, r * 2.9, 128, 2);
@@ -446,20 +477,28 @@
       }
       const rm = new T.Mesh(rg, new T.MeshBasicMaterial({ map: TEX.ring, transparent: true, opacity: .9, side: T.DoubleSide, depthWrite: false }));
       rm.rotation.x = Math.PI / 2 - .32; rm.rotation.z = .2; g.add(rm);
-    } else if (cfg.kind === 'blackhole') {
+    } else if (vis === 'blackhole') {
+      /* 视界就是一颗纯黑的球；外面一圈极细的「光子环」，再外面才是吸积盘。
+         原来的透镜环 1.02~1.30r 又宽又亮，半径一大就糊成一个发光甜甜圈，
+         把黑洞最该有的「黑」全盖掉了 —— 收成 1.015~1.055 的一条线，
+         吸积盘外径也按活动区尺寸封顶，不然 r=11 时盘会扫到框子外面 */
+      const IN = r * 1.10, OUT = Math.min(r * 4.6, 44), SPAN = Math.max(.01, OUT - IN);
       g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0x000000 })));
-      const rg = new T.RingGeometry(r * 1.28, r * 4.6, 128, 2);
+      const rg = new T.RingGeometry(IN, OUT, 128, 2);
       const uv = rg.attributes.uv, pp = rg.attributes.position;
       for (let i = 0; i < uv.count; i++) {
         const rr = Math.hypot(pp.getX(i), pp.getY(i));
-        uv.setXY(i, (rr - r * 1.28) / (r * 3.32), .5);
+        uv.setXY(i, (rr - IN) / SPAN, .5);
       }
       const disk = new T.Mesh(rg, new T.MeshBasicMaterial({ map: TEX.disk, transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, color: 0xffd7a0 }));
       disk.rotation.x = Math.PI / 2 - .38; g.add(disk); b.disk = disk;
-      const lens = new T.Mesh(new T.RingGeometry(r * 1.02, r * 1.30, 96, 1), new T.MeshBasicMaterial({ color: 0xffe9c4, transparent: true, opacity: .55, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
-      lens.rotation.x = Math.PI / 2; g.add(lens);
-      g.add(glowSprite(0xffb066, r * 4.6, .22));
-    } else if (cfg.kind === 'whitehole') {
+      /* 只留一条极细的光子环。再叠一层宽环就会变回「白圈靶心」，
+         黑洞靠的是黑得干净，不是靠亮 */
+      const photon = new T.Mesh(new T.RingGeometry(r * 1.005, r * 1.028, 96, 1),
+        new T.MeshBasicMaterial({ color: 0xfff3d8, transparent: true, opacity: .52, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+      photon.rotation.x = Math.PI / 2; g.add(photon);
+      g.add(glowSprite(0xffb066, Math.min(r * 4.6, 46), .16));
+    } else if (vis === 'whitehole') {
       g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0xe8f4ff })));
       g.add(glowSprite(0xdff4ff, r * 6.4, .5)); g.add(glowSprite(0x9fe4ff, r * 2.6, .9));
       for (const s of [-1, 1]) {
@@ -476,7 +515,7 @@
         rg.rotation.x = Math.PI / 2; rg.userData.ph = i / 3; g.add(rg); rings.push(rg);
       }
       b.rings = rings;
-    } else if (cfg.kind === 'neutron') {
+    } else if (vis === 'neutron') {
       g.add(new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshBasicMaterial({ color: 0xeaf6ff })));
       g.add(glowSprite(0xbfe0ff, r * 12, .55));
       const beamMat = new T.MeshBasicMaterial({ map: TEX.beam, color: 0x9fd0ff, transparent: true, opacity: .30, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
@@ -997,7 +1036,7 @@
     panel: document.getElementById('panel'), title: document.getElementById('p-title'), ttl: document.getElementById('p-ttl'),
     kind: document.getElementById('p-kind'), x: document.getElementById('p-x'),
     y: document.getElementById('p-y'), z: document.getElementById('p-z'),
-    mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'),
+    mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'), vis: document.getElementById('p-vis'),
     r: document.getElementById('p-r'), rv: document.getElementById('p-rv'),
     read: document.getElementById('p-read'),
     plane: document.getElementById('p-plane'),
@@ -1094,11 +1133,20 @@
   }
 
   // 面板顶部那行：把选中的这颗天体的一切摊开写清楚
+  /* 强度滑块旁边实时写着「这个引力会长成什么」——拉到 3400 以上就会变成黑洞 */
+  function paintVisTag() {
+    if (!P.vis) return;
+    const repel = P.kind && P.kind.value === 'repel';
+    const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1400));
+    P.vis.textContent = vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu });
+  }
   function paintRead(b, idx, head) {
+    paintVisTag();
     if (!b) { P.read.innerHTML = ''; return; }
     const sign = b.mu >= 0 ? '吸引' : '排斥';
     const name = head || ('第 ' + (idx + 1) + ' 颗');
     P.read.innerHTML = '<b>' + name + '</b> · ' + sign + ' ' + Math.abs(Math.round(b.mu)) +
+      ' · <b>' + vistag({ kind: b.kind || 'planet', mu: b.mu }) + '</b>' +
       ' · 半径 ' + (b.r || 4.6).toFixed(1) +
       '<br><b>(' + b.p.map(n => Math.round(n)).join(', ') + ')</b>';
   }
@@ -1122,7 +1170,7 @@
       buildField();
       paintPick(null);
       selectLevelBody(k);
-      P.info.textContent = '已改关卡自带：' + KINDNAME(old.kind) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
+      P.info.textContent = '已改关卡自带：' + vistag({ kind: old.kind, mu: (repel ? -1 : 1) * muAbs }) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
       return;
     }
     if (sel >= 0 && state.placed[sel]) {
@@ -1140,9 +1188,9 @@
     selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
   }
 
-  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; refreshPreview(); paintPlaneMark(); queueLive(); });
+  P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; paintVisTag(); refreshPreview(); paintPlaneMark(); queueLive(); });
   P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); paintPlaneMark(); queueLive(); });
-  P.kind.addEventListener('change', () => { if (sel >= 0 || lvSel >= 0) addCore(); else refreshPreview(); });
+  P.kind.addEventListener('change', () => { paintVisTag(); if (sel >= 0 || lvSel >= 0) addCore(); else refreshPreview(); });
   P.plane.addEventListener('change', () => {
     // 选到地面时镜头自己抬高一点，不然地面几乎和视线平行，点哪都跑到框边上
     if (P.plane.value === 'xz') cam.pitch = Math.max(cam.pitch, .62);
@@ -1346,7 +1394,7 @@
     }
     paintSel();
     if (isLv) {
-      paintRead(cfg, lvSel, '关卡自带 · ' + KINDNAME(cfg.kind));
+      paintRead(cfg, lvSel, '关卡自带 · ' + vistag(cfg));
     } else {
       paintRead(cfg, sel);
     }
@@ -1509,10 +1557,10 @@
     P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
     P.r.value = r.toFixed(1); P.rv.textContent = r.toFixed(1);
     P.x.value = Math.round(cfg.p[0]); P.y.value = Math.round(cfg.p[1]); P.z.value = Math.round(cfg.p[2]);
-    P.ttl.textContent = '改关卡自带 · ' + KINDNAME(cfg.kind);   // 只改标题文字，别把标题里的收起按钮冲掉
+    P.ttl.textContent = '改关卡自带 · ' + vistag(cfg);   // 只改标题文字，别把标题里的收起按钮冲掉
     P.add.textContent = '应用改动';
-    P.info.textContent = '这是这一关自带的' + KINDNAME(cfg.kind) + '，现在也能改大小 / 强度 / 坐标。按 R 恢复本关原样。';
-    paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + KINDNAME(cfg.kind));
+    P.info.textContent = '这是这一关自带的' + vistag(cfg) + '，现在也能改大小 / 强度 / 坐标。按 R 恢复本关原样。';
+    paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + vistag({ kind: cfg.kind, mu: mu }));
     paintPick(null);
     paintSel();
   }
@@ -1702,7 +1750,8 @@
       locked: !!P.r.disabled, read: P.read.textContent.trim(), title: P.ttl.textContent
     }),
     // 调试：关卡自带天体现在的数值
-    lvBodies: () => lvBodies.map(b => ({ kind: b.kind, mu: b.mu, r: b.r, p: b.p.slice() })),
+    lvBodies: () => lvBodies.map(b => ({ kind: b.kind, mu: b.mu, r: b.r, p: b.p.slice(), vis: visOf(b) })),
+    bodiesVis: () => bodies.map(b => ({ vis: b.vis, mu: b.mu, r: +b.r.toFixed(1) })),
     openPanel(m) { openPanel(m); },
     preview: () => pvBody
       ? { kind: pvBody.kind, mu: pvBody.mu, p: [+pvBody.pos.x.toFixed(1), +pvBody.pos.y.toFixed(1), +pvBody.pos.z.toFixed(1)], mark: pickMark.visible, bodies: bodies.length }
