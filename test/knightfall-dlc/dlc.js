@@ -1571,11 +1571,21 @@
     if (lv.sanctum) {
       const cxs = VW * .5 - cam.x * .06, cys = 330 - cam.y * .1;
       ctx.globalCompositeOperation = 'lighter';
-      const ag = ctx.createRadialGradient(cxs, cys, 10, cxs, cys, 420);
-      ag.addColorStop(0, 'rgba(140,110,255,.16)');
-      ag.addColorStop(.5, 'rgba(120,90,240,.05)');
-      ag.addColorStop(1, 'transparent');
-      ctx.fillStyle = ag; ctx.fillRect(cxs - 420, cys - 420, 840, 840);
+      /* 每帧现造 840×840 / 600×600 的两个径向渐变是这里最贵的一笔；
+         光晕本来就是糊的，烘成 256 的小图再拉大，肉眼看不出差别，帧时省下来 */
+      if (!T._glow) T._glow = {};
+      let ga = T._glow.sanc;
+      if (!ga) {
+        ga = document.createElement('canvas'); ga.width = ga.height = 256;
+        const g2 = ga.getContext('2d');
+        const rg2 = g2.createRadialGradient(128, 128, 3, 128, 128, 128);
+        rg2.addColorStop(0, 'rgba(140,110,255,.16)');
+        rg2.addColorStop(.5, 'rgba(120,90,240,.05)');
+        rg2.addColorStop(1, 'transparent');
+        g2.fillStyle = rg2; g2.fillRect(0, 0, 256, 256);
+        T._glow.sanc = ga;
+      }
+      ctx.drawImage(ga, cxs - 420, cys - 420, 840, 840);
       ctx.globalCompositeOperation = 'source-over';
       for (const s of [-1, 1]) {
         for (let i = 0; i < 5; i++) {
@@ -1588,9 +1598,16 @@
         }
       }
       ctx.globalCompositeOperation = 'lighter';
-      const rrg = ctx.createRadialGradient(cxs, cys + 150, 20, cxs, cys + 150, 300);
-      rrg.addColorStop(0, 'rgba(150,120,255,.1)'); rrg.addColorStop(1, 'transparent');
-      ctx.fillStyle = rrg; ctx.fillRect(cxs - 300, cys - 150, 600, 600);
+      let gr = T._glow.sancRing;
+      if (!gr) {
+        gr = document.createElement('canvas'); gr.width = gr.height = 256;
+        const g3 = gr.getContext('2d');
+        const rg3 = g3.createRadialGradient(128, 128, 4, 128, 128, 128);
+        rg3.addColorStop(0, 'rgba(150,120,255,.1)'); rg3.addColorStop(1, 'transparent');
+        g3.fillStyle = rg3; g3.fillRect(0, 0, 256, 256);
+        T._glow.sancRing = gr;
+      }
+      ctx.drawImage(gr, cxs - 300, cys - 150, 600, 600);
       ctx.globalCompositeOperation = 'source-over';
     }
   };
@@ -1762,11 +1779,19 @@
 
     // 拱门的光落在台阶上
     ctx.globalCompositeOperation = 'lighter';
-    const fall = ctx.createRadialGradient(cxs, spY, 8, cxs, spY, 210);
-    fall.addColorStop(0, 'rgba(255,196,128,.20)');
-    fall.addColorStop(.55, 'rgba(255,170,100,.07)');
-    fall.addColorStop(1, 'rgba(255,160,90,0)');
-    ctx.fillStyle = fall; ctx.fillRect(cxs - 220, spY - 60, 440, 260);
+    let fa = T._glow && T._glow.arch;
+    if (!fa) {
+      if (!T._glow) T._glow = {};
+      fa = document.createElement('canvas'); fa.width = fa.height = 256;
+      const g4 = fa.getContext('2d');
+      const rg4 = g4.createRadialGradient(128, 128, 5, 128, 128, 128);
+      rg4.addColorStop(0, 'rgba(255,196,128,.20)');
+      rg4.addColorStop(.55, 'rgba(255,170,100,.07)');
+      rg4.addColorStop(1, 'rgba(255,160,90,0)');
+      g4.fillStyle = rg4; g4.fillRect(0, 0, 256, 256);
+      T._glow.arch = fa;
+    }
+    ctx.drawImage(fa, cxs - 210, spY - 210, 420, 420);
     ctx.globalCompositeOperation = 'source-over';
 
     // 两支火把 + 铁栅
