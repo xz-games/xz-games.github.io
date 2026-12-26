@@ -1380,7 +1380,7 @@ function buildWorld3D(w, forced) {
   state.world = w;
   state.depth = buildDepth(w, bake.worldW);
 
-  const SEG_X = 300, SEG_Y = Math.max(96, Math.round(SEG_X * w.height / w.width));
+  const SEG_X = COARSE ? 190 : 250, SEG_Y = Math.max(96, Math.round(SEG_X * w.height / w.width));
   const geo = new THREE.PlaneGeometry(w.width, w.height, SEG_X, SEG_Y);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -2863,11 +2863,11 @@ function handGeo() {
     return g;
   };
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const S = (p, r, sr) => M(new THREE.SphereGeometry(1, 16, 12), p, null, sr || V3(r, r, r));
+  const S = (p, r, sr) => M(new THREE.SphereGeometry(1, 12, 8), p, null, sr || V3(r, r, r));
   const JOINT = (a, b, ra, rb) => {
     const d = b.clone().sub(a), len = d.length();
     if (len < 1e-5) return;
-    const g = new THREE.CylinderGeometry(rb, ra, len, 10, 1, false);
+    const g = new THREE.CylinderGeometry(rb, ra, len, 8, 1, false);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     M(g, a.clone().add(b).multiplyScalar(0.5), q);
     S(a, ra); S(b, rb);
