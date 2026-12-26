@@ -854,7 +854,7 @@ function makeSkyDomeTex(env) {
       [0.610, 28, 84, 52, '#5a463d', .78], [0.775, 62, 176, 96, '#523f36', .84],
       [0.905, 40, 108, 66, '#493830', .88]
     ];
-    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a);
+    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a * 0.72);
     /* 地平线薄雾：把岩塔的脚压进雾里，远近才分得开 */
     const hz = g.createLinearGradient(0, HZ - 46, 0, HZ + 6);
     hz.addColorStop(0, 'rgba(240,206,176,0)');
@@ -1237,6 +1237,23 @@ function repaintGymWall(cv, w) {
   g.fillStyle = vig; g.fillRect(0, 0, W, H);
 }
 
+/* 每种室外岩壁的岩石配色。砂岩暖褐、花岗岩冷灰、海崖潮灰蓝、石灰岩浅奶灰、
+   长裂缝与岩塔偏红褐、风口与潮湿岩壁是冷调玄武/湿岩。
+   wall 是给烘焙贴图乘的色调，其余是岩体/碎石/雾/太阳/半球光/天球。 */
+const ROCK_PAL = {
+  'out-1': { wall: 0xffffff, massA: 0x8a6547, massB: 0x77543c, rockA: 0x8a7159, rockB: 0x6a5c4c, screeA: 0x8c7964, screeB: 0x9a8874, screeC: 0x6b5e50, fog: 0xe6c4a2, sun: 0xffe0b6, hemi: 0xa7bdd2, sky: 0xffffff, ridge1: 0x6f6a7d, ridge2: 0x565268 },
+  'out-2': { wall: 0xdfe4e8, massA: 0x8d8e8a, massB: 0x71736c, rockA: 0x9a9b95, rockB: 0x6e716b, screeA: 0x8f918b, screeB: 0xa0a29c, screeC: 0x6c6f69, fog: 0xdadfe2, sun: 0xfffbf2, hemi: 0xb6c7d8, sky: 0xd6e2ec, ridge1: 0x6d747c, ridge2: 0x565d66 },
+  'out-3': { wall: 0xc9d1d5, massA: 0x6d7274, massB: 0x565c5f, rockA: 0x757b7e, rockB: 0x4f5659, screeA: 0x6f7578, screeB: 0x7e8588, screeC: 0x51585b, fog: 0xc4ced6, sun: 0xfff4e6, hemi: 0x9db8cd, sky: 0xc6dae8, ridge1: 0x5d6b78, ridge2: 0x495663 },
+  'out-4': { wall: 0xe9e4d7, massA: 0xa29b8d, massB: 0x857e6e, rockA: 0x9f9686, rockB: 0x7c7464, screeA: 0x9a9282, screeB: 0xa8a090, screeC: 0x79715f, fog: 0xc0c1b3, sun: 0xfff5e2, hemi: 0x93a0a0, sky: 0xaab5b4, ridge1: 0x6b6a63, ridge2: 0x555650 },
+  'out-5': { wall: 0xe8d8c8, massA: 0x7c5b45, massB: 0x614431, rockA: 0x836851, rockB: 0x5d4a38, screeA: 0x7b6350, screeB: 0x8a7160, screeC: 0x5b4636, fog: 0xdbbea2, sun: 0xffdcb0, hemi: 0xa89a8a, sky: 0xf1dfc7, ridge1: 0x74594a, ridge2: 0x5b4538 },
+  'out-6': { wall: 0xf0d9c8, massA: 0x996148, massB: 0x784933, rockA: 0x9b6a4f, rockB: 0x734b36, screeA: 0x94684f, screeB: 0xa3775c, screeC: 0x6c4630, fog: 0xe7c7ab, sun: 0xffdbb6, hemi: 0xbaa08c, sky: 0xf7dfc5, ridge1: 0x8a6a58, ridge2: 0x6d5344 },
+  'out-7': { wall: 0xd7dee2, massA: 0x75797a, massB: 0x5c6163, rockA: 0x81868a, rockB: 0x585f62, screeA: 0x767b7e, screeB: 0x858b8e, screeC: 0x545a5d, fog: 0xcfd8de, sun: 0xf2f8ff, hemi: 0xa9c2d8, sky: 0xcfe0ec, ridge1: 0x63707d, ridge2: 0x4d5a66 },
+  'out-8': { wall: 0xbcc4c2, massA: 0x59605d, massB: 0x454b48, rockA: 0x606864, rockB: 0x414845, screeA: 0x5c635f, screeB: 0x69716c, screeC: 0x3f4643, fog: 0xb9c4c4, sun: 0xe8f2f6, hemi: 0x8fa6a8, sky: 0xb9c9cc, ridge1: 0x4e5b5d, ridge2: 0x3c4749 }
+};
+function rockPalette(w) {
+  return ROCK_PAL[w.id] || ROCK_PAL['out-1'];
+}
+
 function buildWorld3D(w, forced) {
   for (let i = wallGroup.children.length - 1; i >= 0; i--) {
     const o = wallGroup.children[i];
@@ -1247,6 +1264,7 @@ function buildWorld3D(w, forced) {
   /* 贴图分辨率按岩壁实际宽度算：宽壁才不会被拉糊；
      同时卡住总像素——高壁上超 4096 就没法上传成一张贴图了 */
   const indoorW = w.env === 'indoor';
+  const PAL = rockPalette(w);
   const TEXK = COARSE ? 0.72 : 1;
   const wantPx = Math.round(w.width * (indoorW ? 260 : 200) * TEXK);
   const capPx = Math.floor(4096 * w.width / w.height);
@@ -1317,6 +1335,7 @@ function buildWorld3D(w, forced) {
     normalScale: new THREE.Vector2(indoorW ? 0.45 : 0.60, indoorW ? 0.45 : 0.60),
     side: THREE.FrontSide
   });
+  if (!indoorW) wallMat.color.setHex(PAL.wall);   /* 同一张烘焙贴图换色调，花岗岩/石灰岩/湿岩各有各的石头色 */
   const mat = indoorW ? addGymDetail(wallMat) : addRockDetail(wallMat);
   wallMesh = new THREE.Mesh(geo, mat);
   wallMesh.position.set(w.width / 2, w.height / 2, 0);
@@ -1388,7 +1407,8 @@ function buildWorld3D(w, forced) {
   const nightW = !indoor && w.env !== 'outdoor';
   sun.intensity = indoor ? 2.12 : (nightW ? 0.92 : 2.02);
   sun.color.set(indoor ? 0xfff1e2 : (nightW ? 0xa8c4ea : 0xffe0b6));
-  if (!indoor && typeof hemi !== 'undefined' && hemi) { hemi.intensity = nightW ? 0.95 : 1.42; hemi.groundColor.setHex(nightW ? 0x121821 : 0x6d5844); if (hemi.color) hemi.color.setHex(nightW ? 0x33506e : 0xa7bdd2); }
+  if (w.env === 'outdoor') { sun.color.setHex(PAL.sun); }
+  if (!indoor && typeof hemi !== 'undefined' && hemi) { if (w.env === 'outdoor' && hemi.color) hemi.color.setHex(PAL.hemi); hemi.intensity = nightW ? 0.95 : 1.42; hemi.groundColor.setHex(nightW ? 0x121821 : 0x6d5844); if (hemi.color) hemi.color.setHex(nightW ? 0x33506e : 0xa7bdd2); }
   /* 地面原来只有 26m 深，绕到侧面看就是一块断在半空的板，后面直接露出天球，
      读成一道奶油色的墙。铺到 240m，接上远处大气雾，坡脚就真的连到地平线。 */
   const groundGeo = new THREE.PlaneGeometry(w.width * 4 + 170, 320, 40, 88);
@@ -1403,7 +1423,7 @@ function buildWorld3D(w, forced) {
   if (indoor) {
     if (scene.fog) scene.fog = null;
   } else {
-    const fogCol = w.env === 'outdoor' ? 0xe6c4a2 : 0x2c4560;
+    const fogCol = w.env === 'outdoor' ? PAL.fog : 0x2c4560;
     scene.fog = new THREE.Fog(fogCol, 80, 280);
   }
 
@@ -1433,17 +1453,41 @@ function buildWorld3D(w, forced) {
   /* 户外：脚边的巨石、草丛和远处的针叶树。
      不参与碰撞、不进玩法，只是让这块岩壁「站在一个地方」而不是悬在空中。 */
   if (!indoor) {
-    const rockMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8a7159, roughness: .96, flatShading: true }));
-    const rockMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6a5c4c, roughness: .98, flatShading: true }));
+    /* 远山：真正的低多边形山体，不再只靠背后那张贴图 ——
+       转到侧面也立得住，被 80~280m 的距离雾吃掉一半，岩壁才有「站在一片山地里」的纵深 */
+    {
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x2b3448 : PAL.ridge1, roughness: 1, flatShading: true });
+      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x1f2635 : PAL.ridge2, roughness: 1, flatShading: true });
+      const RN = 13;
+      for (let ri = 0; ri < RN; ri++) {
+        const rr = 26 + Math.random() * 30, rh = 16 + Math.random() * 26;
+        const rg = new THREE.ConeGeometry(rr, rh, 5 + (ri % 3), 1);
+        const rp = rg.attributes.position;
+        for (let k = 0; k < rp.count; k++) {
+          rp.setX(k, rp.getX(k) * (0.82 + ((k * 31) % 13) / 22));
+          rp.setZ(k, rp.getZ(k) * (0.82 + ((k * 47) % 11) / 20));
+        }
+        rg.computeVertexNormals();
+        const rm = new THREE.Mesh(rg, ri % 2 ? ridgeMat2 : ridgeMat);
+        rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 2.6) + (Math.random() - .5) * 40,
+          rh / 2 - 2 - Math.random() * 4, 175 + Math.random() * 95);
+        rm.rotation.y = Math.random() * Math.PI;
+        rm.scale.set(1 + Math.random() * .5, 1, 1 + Math.random() * .5);
+        rm.matrixAutoUpdate = false; rm.updateMatrix();
+        wallGroup.add(rm);
+      }
+    }
+    const rockMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.rockA, roughness: .96, flatShading: true }));
+    const rockMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.rockB, roughness: .98, flatShading: true }));
     const mossMat = new THREE.MeshStandardMaterial({ color: 0x4c5a3a, roughness: 1, flatShading: true });
     /* 底边那条裙已经换成暗部材质（暖褐 + 极轻自发光），
        低角度看是一块处在阴影里的岩体侧面，不再需要额外铺一层坡带 ——
        之前那条坡在近景里比地面亮一截，读成一条水泥坡道。 */
 
     /* 坡带上的碎石：小、贴地、不投影（投影会把坡面压成一块黑），串在坡上来回 */
-    const screeMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8c7964, roughness: .95, flatShading: true }));
-    const screeMat2 = new THREE.MeshStandardMaterial({ color: 0x9a8874, roughness: .93, flatShading: true });
-    const screeMat3 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6b5e50, roughness: .98, flatShading: true }));
+    const screeMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.screeA, roughness: .95, flatShading: true }));
+    const screeMat2 = new THREE.MeshStandardMaterial({ color: PAL.screeB, roughness: .93, flatShading: true });
+    const screeMat3 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.screeC, roughness: .98, flatShading: true }));
     const NSCR = Math.max(14, Math.round(w.width * 0.75));
     /* 碎石：原来每颗都新建几何体 + 独立 mesh，近景几十个 draw call；
        现在一个扰动过的二十面体 + 三桶 InstancedMesh，形状差异靠非均匀缩放和转角给 */
@@ -1580,8 +1624,8 @@ for (let i = 0; i < 7; i++) {
       g.computeVertexNormals();
       return g;
     }
-    const massMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x8a6547, roughness: .97, flatShading: true }));
-    const massMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x77543c, roughness: .98, flatShading: true }));
+    const massMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.massA, roughness: .97, flatShading: true }));
+    const massMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.massB, roughness: .98, flatShading: true }));
 
     /* 壁背后的主体岩块：全部压在 z<0，不挡抓点 */
     const MASS_D = 5.8, MASS_W = w.width + 2.4, MASS_H = w.height + 2.6;
@@ -1903,6 +1947,7 @@ for (let i = 0; i < 7; i++) {
   bgMesh.visible = !useDome;
   if (useDome) {
     skyDome.material.map = makeSkyDomeTex(w.env === 'outdoor' ? 'outdoor' : 'night');
+    skyDome.material.color.setHex(w.env === 'outdoor' ? PAL.sky : 0xffffff);
     skyDome.material.needsUpdate = true;
   }
 
@@ -2964,7 +3009,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v47';
+  d.textContent = '3D v48';
   document.body.appendChild(d);
   return d;
 })();
@@ -3071,6 +3116,17 @@ function frame(G, w, info) {
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
     bgMesh.scale.set(bh * camera.aspect * 1.25, bh * 1.25, 1);
+  }
+  /* 阴影别每帧重画：隔一帧更新一次（差一帧的阴影肉眼看不出来），手机上阴影 pass 的 GPU 时间直接减半。
+     老版本 three 没有 shadowMap.needsUpdate 的话就自动退回每帧更新，不冒险把阴影冻住。 */
+  if (QUAL.shadowLive !== false) {
+    if (typeof renderer.shadowMap.needsUpdate === 'boolean') {
+      QUAL.sf = ((QUAL.sf | 0) + 1) & 1;
+      renderer.shadowMap.autoUpdate = false;
+      if (QUAL.sf === 0) renderer.shadowMap.needsUpdate = true;
+    } else {
+      QUAL.shadowLive = false;
+    }
   }
   renderer.render(scene, camera);
   return true;
