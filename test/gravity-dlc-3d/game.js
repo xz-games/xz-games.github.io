@@ -452,6 +452,24 @@
   };
   const vistag = cfg => VISTAG[visOf(cfg)] || '天体';
 
+  /* ───────── 引力 ⇄ 半径：现实里这两件事是同一件 ─────────
+     一个天体有多大，是它的质量和密度说了算，不是两个旋钮各拧各的。
+     普通天体按同一种密度：mu = RHO · r³；
+     黑洞走史瓦西半径 r_s = 2GM/c²，也就是 mu 和 r 成正比（线性）；
+     中子星、白洞按各自的极高密度。
+     所以面板上现在只剩「强度」一个旋钮，半径由它算出来并写给你看。 */
+  const RHO = 1.05, K_BH = 709, K_NS = 209.8, K_WH = 8.1;
+  function radiusOfMu(mu, vis) {
+    const a = Math.max(1, Math.abs(mu || 0));
+    if (vis === 'blackhole') return Math.max(1.6, Math.min(16, a / K_BH));
+    if (vis === 'neutron') return Math.max(1.2, Math.min(16, Math.cbrt(a / K_NS)));
+    if (vis === 'whitehole') return Math.max(1.8, Math.min(16, Math.cbrt(a / K_WH)));
+    return Math.max(2, Math.min(16, Math.cbrt(a / RHO)));
+  }
+  function radiusFor(muAbs, repel) {
+    return radiusOfMu(muAbs, visOf({ kind: repel ? 'whitehole' : 'moon', mu: muAbs }));
+  }
+
   function glowSprite(color, size, opacity) {
     const s = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color, transparent: true, opacity: opacity === undefined ? 1 : opacity, depthWrite: false, blending: T.AdditiveBlending }));
     s.scale.set(size, size, 1); return s;
@@ -1062,7 +1080,7 @@
     kind: document.getElementById('p-kind'), x: document.getElementById('p-x'),
     y: document.getElementById('p-y'), z: document.getElementById('p-z'),
     mu: document.getElementById('p-mu'), muv: document.getElementById('p-muv'), vis: document.getElementById('p-vis'),
-    r: document.getElementById('p-r'), rv: document.getElementById('p-rv'),
+    rshow: document.getElementById('p-rshow'),
     read: document.getElementById('p-read'),
     plane: document.getElementById('p-plane'),
     add: document.getElementById('p-add'), clear: document.getElementById('p-clear'),
@@ -1136,7 +1154,7 @@
         ? '改第 ' + (sel + 1) + ' 颗天体'
         : '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
       P.info.textContent = sel >= 0
-        ? '改大小 / 强度 / 坐标后点「应用改动」。要拆掉就在下面列表里点「删」。'
+        ? '改强度 / 坐标后点「应用改动」——半径会跟着强度自己变。要拆掉就在下面列表里点「删」。'
         : '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
       paintRead(sel >= 0 ? state.placed[sel] : null, sel);
     }
@@ -1153,8 +1171,7 @@
   }
 
   function readRadius(def) {
-    const v = num(P.r.value, def);
-    return Math.max(2, Math.min(16, v));      // 关卡自带的恒星是 15，上限给到 16 才装得下
+    return radiusFor(Math.abs(num(P.mu.value, 1400)), P.kind && P.kind.value === 'repel');
   }
 
   // 面板顶部那行：把选中的这颗天体的一切摊开写清楚
@@ -1162,8 +1179,10 @@
   function paintVisTag() {
     if (!P.vis) return;
     const repel = P.kind && P.kind.value === 'repel';
-    const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1400));
+    const muAbs = Math.abs(num(P.mu.value, 1400));
+    const mu = (repel ? -1 : 1) * muAbs;
     P.vis.textContent = vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu });
+    if (P.rshow) P.rshow.textContent = radiusFor(muAbs, repel).toFixed(1);
   }
   function paintRead(b, idx, head) {
     paintVisTag();
@@ -1214,7 +1233,6 @@
   }
 
   P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; paintVisTag(); refreshPreview(); paintPlaneMark(); queueLive(); });
-  P.r.addEventListener('input', () => { P.rv.textContent = (+P.r.value).toFixed(1); refreshPreview(); paintPlaneMark(); queueLive(); });
   P.kind.addEventListener('change', () => { paintVisTag(); if (sel >= 0 || lvSel >= 0) addCore(); else refreshPreview(); });
   P.plane.addEventListener('change', () => {
     // 选到地面时镜头自己抬高一点，不然地面几乎和视线平行，点哪都跑到框边上
@@ -1399,7 +1417,7 @@
     paintPick(new V(+P.x.value || 0, +P.y.value || 0, +P.z.value || 0));
   }
 
-  // 选中一颗天体时，拖「大小 / 强度」或改坐标：场上那颗当场就变，不用先点「应用改动」
+  // 选中一颗天体时，拖「强度」或改坐标：场上那颗当场就变，不用先点「应用改动」
   let liveQueued = false;
   function liveEdit() {
     const isLv = lvSel >= 0 && lvBodies[lvSel];
@@ -1407,12 +1425,15 @@
     const cfg = isLv ? lvBodies[lvSel] : state.placed[sel];
     const b = isLv ? (state.lvObj || [])[lvSel] : (state.placedObj || [])[sel];
     const repel = P.kind.value === 'repel';
-    const r = readRadius(repel ? 3.4 : 4.6);
-    const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
+    const muAbs = Math.abs(num(P.mu.value, 1200));
+    const vis = visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs });
+    const r = radiusFor(muAbs, repel);          // 半径跟着强度走，不再有自己的旋钮
+    const mu = (repel ? -1 : 1) * muAbs;
     const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
     cfg.r = r; cfg.mu = mu; cfg.p = p;
+    if (P.rshow) P.rshow.textContent = r.toFixed(1);
     if (b) {
-      b.r = r; b.mu = mu;
+      b.r = r; b.mu = mu; b.vis = cfg.kind === 'whitehole' || cfg.kind === 'neutron' ? b.vis : vis;
       b.obj.position.set(p[0], p[1], p[2]);
       const base = b.r0 || 4.6;
       b.obj.scale.setScalar(Math.max(.2, r / base));
@@ -1429,7 +1450,7 @@
       if (sp) sp.innerHTML = rowInner(sel, cfg);
     }
     P.info.textContent = '实时改：' + (repel ? '排斥' : '吸引') + ' ' + Math.abs(mu) + ' · 半径 ' + r.toFixed(1) +
-      ' · (' + p.map(n => Math.round(n)).join(', ') + ')';
+      ' · (' + p.map(n => Math.round(n)).join(', ') + ') · 点「应用改动」换成' + vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu }) + '的样子';
   }
   function queueLive() {
     if (liveQueued) return;
@@ -1546,11 +1567,11 @@
     lockFields(false);
     P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
-    P.r.value = (b.r || 4.6).toFixed(1); P.rv.textContent = (b.r || 4.6).toFixed(1);
+    if (P.rshow) P.rshow.textContent = (b.r || 4.6).toFixed(1);
     P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
     P.ttl.textContent = '改第 ' + (idx + 1) + ' 颗天体';
     P.add.textContent = '应用改动';
-    P.info.textContent = '改大小 / 强度 / 坐标后点「应用改动」。要拆掉就在下面列表里点「删」。';
+    P.info.textContent = '改强度 / 坐标后点「应用改动」——半径会跟着强度自己变。要拆掉就在下面列表里点「删」。';
     paintRead(b, idx);
     paintPick(null);
     paintSel();
@@ -1568,7 +1589,7 @@
   // 关卡自带的天体：点它就是改它自己的设置（强度 / 大小 / 坐标），改完按 R 能恢复原样
   const KINDNAME = k => ((KIND[k] || {}).tag || k);
   function lockFields(on) {
-    [P.kind, P.mu, P.r, P.x, P.y, P.z].forEach(e => { if (e) e.disabled = !!on; });
+    [P.kind, P.mu, P.x, P.y, P.z].forEach(e => { if (e) e.disabled = !!on; });
     if (P.add) P.add.disabled = !!on;
   }
   function selectLevelBody(idx) {
@@ -1580,11 +1601,11 @@
     lockFields(false);
     P.kind.value = mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
-    P.r.value = r.toFixed(1); P.rv.textContent = r.toFixed(1);
+    if (P.rshow) P.rshow.textContent = r.toFixed(1);
     P.x.value = Math.round(cfg.p[0]); P.y.value = Math.round(cfg.p[1]); P.z.value = Math.round(cfg.p[2]);
     P.ttl.textContent = '改关卡自带 · ' + vistag(cfg);   // 只改标题文字，别把标题里的收起按钮冲掉
     P.add.textContent = '应用改动';
-    P.info.textContent = '这是这一关自带的' + vistag(cfg) + '，现在也能改大小 / 强度 / 坐标。按 R 恢复本关原样。';
+    P.info.textContent = '这是这一关自带的' + vistag(cfg) + '，现在也能改强度 / 坐标，半径按强度自己算。按 R 恢复本关原样。';
     paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + vistag({ kind: cfg.kind, mu: mu }));
     paintPick(null);
     paintSel();
@@ -1772,10 +1793,11 @@
     selState: () => ({
       sel: sel, lvSel: lvSel,
       addLabel: P.add.textContent, addDisabled: !!P.add.disabled,
-      locked: !!P.r.disabled, read: P.read.textContent.trim(), title: P.ttl.textContent
+      locked: !!P.mu.disabled, read: P.read.textContent.trim(), title: P.ttl.textContent
     }),
     // 调试：关卡自带天体现在的数值
     lvBodies: () => lvBodies.map(b => ({ kind: b.kind, mu: b.mu, r: b.r, p: b.p.slice(), vis: visOf(b) })),
+    selLevel(i) { selectLevelBody(i); },
     bodiesVis: () => bodies.map(b => ({ vis: b.vis, mu: b.mu, r: +b.r.toFixed(1) })),
     openPanel(m) { openPanel(m); },
     preview: () => pvBody
