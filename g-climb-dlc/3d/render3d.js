@@ -54,6 +54,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
 
 const sun = new THREE.DirectionalLight(0xfff3e2, 2.18);
+/* 夜间把主光挪到侧上方：正面平打会把整面岩壁照成一块均匀的灰板，
+   斜过来才有左暗右亮、岩体才有起伏 */
+let CUR_NIGHT = false;
 sun.castShadow = true;
 sun.shadow.mapSize.set(QUAL.shadow, QUAL.shadow);
 sun.shadow.bias = -0.0006;
@@ -697,8 +700,23 @@ function makeGymBackdrop() {
    图上的太阳和山脊被拉得看不出形状；换一块天球之后，抬头是天顶、平视是地平线、
    脚下是远处的地面，绕一整圈都接得上（所有山脊频率取整数周期，接缝处不打架）。 */
 const skyTexCache = {};
-function makeSkyDomeTex(env) {
-  if (skyTexCache[env]) return skyTexCache[env];
+/* 天球的配色跟岩石是一套的：花岗岩配冷灰天，海崖配海雾，石灰岩洞是阴天，
+   长裂缝/岩塔是落日，风口和湿岩是阴冷的湿天。null 表示用原来的暖色落日。 */
+const SKY_COLS = {
+  'out-1': null,
+  'out-2': { top: '#1b2838', a: '#44576b', b: '#8593a0', c: '#b6c1c8', hor: '#d3dade', low: ['#cfd6d8', '#98a0a2', '#5b6165'], ridges: ['#9aa3ac', '#7b858e', '#5b656e', '#3d454d'], buttes: ['#8b9199', '#7d838b', '#6d747c', '#636a72', '#5a6169', '#525960', '#4a5158'], lit: '#a9b2ba', mist: '212,222,228', cloud: '214,222,230', sunA: 0.55 },
+  'out-3': { top: '#132c40', a: '#3d6478', b: '#7fa2ae', c: '#b0c4c8', hor: '#d2dbdb', low: ['#b9c4c6', '#83999c', '#495c60'], ridges: ['#93a4aa', '#72858c', '#54666d', '#37464c'], buttes: ['#7d8a8c', '#71807f', '#64736f', '#5a6865', '#515f5c', '#485654', '#414e4c'], lit: '#a9b7b6', mist: '206,218,218', cloud: '218,226,228', sunA: 0.5 },
+  'out-4': { top: '#5a6668', a: '#7d8a88', b: '#a5b0ac', c: '#c9cfc6', hor: '#e0e1d6', low: ['#cfccbf', '#a5a294', '#6f6f62'], ridges: ['#a8aca4', '#8d9189', '#717570', '#565a57'], buttes: ['#9a9e94', '#8d9187', '#80847b', '#757a71', '#6b7068', '#62675f', '#595e57'], lit: '#c3c7bb', mist: '226,226,215', cloud: '228,230,224', sunA: 0.35 },
+  'out-5': { top: '#2a2230', a: '#5b4a4a', b: '#96776a', c: '#c99578', hor: '#e3b189', low: ['#e0bd9a', '#a8855f', '#5b4a3c'], ridges: ['#a09394', '#857878', '#6a5e60', '#463f42'], buttes: ['#8a766c', '#7a675e', '#6d5a4f', '#645046', '#5a463d', '#523f36', '#493830'], lit: '#cf9f80', mist: '236,198,166', cloud: '250,208,174', sunA: 0.9 },
+  'out-6': { top: '#22304a', a: '#4f5168', b: '#93706b', c: '#c98d70', hor: '#ecb489', low: ['#efc39a', '#b58a63', '#6a513c'], ridges: ['#a3908f', '#877475', '#6c5b5c', '#473c3d'], buttes: ['#a07862', '#8f6a57', '#7d5c4c', '#6f5143', '#64493c', '#5a4136', '#503a30'], lit: '#dda67f', mist: '240,190,155', cloud: '255,214,180', sunA: 0.95 },
+  'out-7': { top: '#14232f', a: '#39505f', b: '#6a818c', c: '#9fb2b7', hor: '#c5d1d2', low: ['#c8d2d2', '#93a2a3', '#57666a'], ridges: ['#96a4a9', '#78868c', '#5a676d', '#3d474d'], buttes: ['#879598', '#7a888b', '#6d7b7e', '#626f72', '#586467', '#4f5b5e', '#475356'], lit: '#aebbbd', mist: '206,218,220', cloud: '216,224,228', sunA: 0.45 },
+  'out-8': { top: '#1a2324', a: '#38494a', b: '#62746f', c: '#8d9c93', hor: '#adb9ae', low: ['#b3bdb2', '#87938b', '#4d5750'], ridges: ['#8b9791', '#717d78', '#57635f', '#3b4441'], buttes: ['#78837e', '#6c7772', '#606b66', '#56605c', '#4d5652', '#454d49', '#3d4541'], lit: '#9fac9f', mist: '196,208,198', cloud: '204,214,208', sunA: 0.3 }
+};
+function rockSky(w) { return SKY_COLS[w.id] || null; }
+
+function makeSkyDomeTex(env, P0) {
+  const ckey = env + (P0 ? ':' + (P0.top || '') : '');
+  if (skyTexCache[ckey]) return skyTexCache[ckey];
   const night = env !== 'outdoor';
   const W = 2048, H2 = 1024, HZ = H2 * 0.5;
   const c = document.createElement('canvas');
@@ -713,6 +731,13 @@ function makeSkyDomeTex(env) {
     sky.addColorStop(0.68, '#152437');
     sky.addColorStop(0.90, '#233a52');
     sky.addColorStop(1.00, '#33526d');
+  } else if (P0) {
+    sky.addColorStop(0.00, P0.top);
+    sky.addColorStop(0.32, P0.a);
+    sky.addColorStop(0.58, P0.b);
+    sky.addColorStop(0.78, P0.c);
+    sky.addColorStop(0.92, P0.hor);
+    sky.addColorStop(1.00, P0.hor);
   } else {
     sky.addColorStop(0.00, '#1d2b44');
     sky.addColorStop(0.32, '#41536f');
@@ -726,6 +751,7 @@ function makeSkyDomeTex(env) {
   /* 脚下：地平线以下，被地面遮住大半，绕视角时露出来的部分要和地面同色系 */
   const low = g.createLinearGradient(0, HZ, 0, H2);
   if (night) { low.addColorStop(0, '#2c4560'); low.addColorStop(0.07, '#22374a'); low.addColorStop(0.30, '#16232f'); low.addColorStop(1, '#080b10'); }
+  else if (P0 && P0.low) { low.addColorStop(0, P0.low[0]); low.addColorStop(0.10, P0.low[1]); low.addColorStop(0.42, P0.low[1]); low.addColorStop(1, P0.low[2]); }
   else { low.addColorStop(0, '#e6c4a2'); low.addColorStop(0.06, '#c3a37c'); low.addColorStop(0.16, '#a68d6e'); low.addColorStop(0.42, '#86735c'); low.addColorStop(1, '#5c503f'); }
   g.fillStyle = low; g.fillRect(0, HZ, W, H2 - HZ);
 
@@ -770,7 +796,7 @@ function makeSkyDomeTex(env) {
       const stretch = Math.min(6, 1 / Math.max(0.17, Math.cos(lat)));
       const cx0 = Math.random() * W;
       const baseR = 14 + Math.random() * 30;
-      const cc = cy > H2 * 0.30 ? '255,206,166' : '206,216,238';
+      const cc = cy > H2 * 0.30 ? ((P0 && P0.cloud) || '255,206,166') : '206,216,238';
       const ca = 0.10 + Math.random() * 0.09;
       for (let j = 0; j < 6; j++) {
         const ox = (j - 2.5) * baseR * 1.25 * stretch;
@@ -791,15 +817,16 @@ function makeSkyDomeTex(env) {
     /* 太阳：低垂在地平线上方，三层光晕 */
     const sx = W * 0.63, sy = HZ - H2 * 0.055;
     const halo = g.createRadialGradient(sx, sy, 4, sx, sy, W * 0.20);
-    halo.addColorStop(0, 'rgba(255,248,220,.95)');
-    halo.addColorStop(0.06, 'rgba(255,232,182,.62)');
-    halo.addColorStop(0.20, 'rgba(255,198,136,.24)');
-    halo.addColorStop(0.50, 'rgba(242,164,112,.09)');
+    const sunA = (P0 && P0.sunA != null) ? P0.sunA : 1;
+    halo.addColorStop(0, 'rgba(255,248,220,' + (0.95 * sunA).toFixed(2) + ')');
+    halo.addColorStop(0.06, 'rgba(255,232,182,' + (0.62 * sunA).toFixed(2) + ')');
+    halo.addColorStop(0.20, 'rgba(255,198,136,' + (0.24 * sunA).toFixed(2) + ')');
+    halo.addColorStop(0.50, 'rgba(242,164,112,' + (0.09 * sunA).toFixed(2) + ')');
     halo.addColorStop(1, 'rgba(220,140,100,0)');
     g.fillStyle = halo; g.fillRect(0, 0, W, HZ);
-    g.fillStyle = 'rgba(255,253,240,.96)';
+    g.fillStyle = 'rgba(255,253,240,' + (0.96 * sunA).toFixed(2) + ')';
     g.beginPath(); g.arc(sx, sy, 17, 0, 6.2832); g.fill();
-    g.fillStyle = 'rgba(255,255,250,.50)';
+    g.fillStyle = 'rgba(255,255,250,' + (0.50 * sunA).toFixed(2) + ')';
     g.beginPath(); g.arc(sx, sy, 30, 0, 6.2832); g.fill();
   }
 
@@ -818,7 +845,9 @@ function makeSkyDomeTex(env) {
   };
   const ridges = night
     ? [[H2 * 0.052, 0.9, '#16243500', 0.90], [H2 * 0.040, 2.1, '#0e1723', 0.95], [H2 * 0.028, 4.4, '#060a11', 1]]
-    : [[H2 * 0.062, 0.7, '#a2a8b8', 0.40], [H2 * 0.050, 2.1, '#7e8598', 0.60], [H2 * 0.040, 4.4, '#575f73', 0.84], [H2 * 0.030, 6.2, '#343a49', 1]];
+    : (P0 && P0.ridges
+      ? [[H2 * 0.062, 0.7, P0.ridges[0], 0.40], [H2 * 0.050, 2.1, P0.ridges[1], 0.60], [H2 * 0.040, 4.4, P0.ridges[2], 0.84], [H2 * 0.030, 6.2, P0.ridges[3], 1]]
+      : [[H2 * 0.062, 0.7, '#a2a8b8', 0.40], [H2 * 0.050, 2.1, '#7e8598', 0.60], [H2 * 0.040, 4.4, '#575f73', 0.84], [H2 * 0.030, 6.2, '#343a49', 1]]);
   for (const [amp, seed, col, alpha] of ridges) {
     g.globalAlpha = alpha;
     ridgePath(amp, seed, 0);
@@ -841,7 +870,7 @@ function makeSkyDomeTex(env) {
       g.lineTo(x + wb / 2, baseY);
       g.closePath(); g.fill();
       /* 迎光的一侧略亮：岩塔才有体积，不是一块剪影 */
-      g.globalAlpha = alpha * 0.5; g.fillStyle = '#c9a68a';
+      g.globalAlpha = alpha * 0.5; g.fillStyle = (P0 && P0.lit) || '#c9a68a';
       g.beginPath();
       g.moveTo(x + wt / 2, baseY - hgt);
       g.lineTo(x + wt / 2 + wb * 0.05, baseY - hgt * 0.52);
@@ -850,17 +879,19 @@ function makeSkyDomeTex(env) {
       g.closePath(); g.fill();
       g.globalAlpha = 1;
     };
+    const BC = (P0 && P0.buttes) || ['#8a766c', '#7a675e', '#6d5a4f', '#645046', '#5a463d', '#523f36', '#493830'];
     const B = [
-      [0.055, 56, 158, 92, '#8a766c', .50], [0.165, 34, 98, 60, '#7a675e', .58],
-      [0.300, 74, 198, 108, '#6d5a4f', .66], [0.455, 46, 126, 76, '#645046', .72],
-      [0.610, 28, 84, 52, '#5a463d', .78], [0.775, 62, 176, 96, '#523f36', .84],
-      [0.905, 40, 108, 66, '#493830', .88]
+      [0.055, 56, 158, 92, BC[0], .50], [0.165, 34, 98, 60, BC[1], .58],
+      [0.300, 74, 198, 108, BC[2], .66], [0.455, 46, 126, 76, BC[3], .72],
+      [0.610, 28, 84, 52, BC[4], .78], [0.775, 62, 176, 96, BC[5], .84],
+      [0.905, 40, 108, 66, BC[6], .88]
     ];
     for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a);
     /* 地平线薄雾：把岩塔的脚压进雾里，远近才分得开 */
     const hz = g.createLinearGradient(0, HZ - 46, 0, HZ + 6);
-    hz.addColorStop(0, 'rgba(240,206,176,0)');
-    hz.addColorStop(1, 'rgba(240,206,176,.42)');
+    const MC = (P0 && P0.mist) || '240,206,176';
+    hz.addColorStop(0, 'rgba(' + MC + ',0)');
+    hz.addColorStop(1, 'rgba(' + MC + ',.42)');
     g.fillStyle = hz; g.fillRect(0, HZ - 46, W, 52);
   }
 
@@ -914,7 +945,7 @@ function makeSkyDomeTex(env) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   t.userData.shared = true;
-  skyTexCache[env] = t;
+  skyTexCache[ckey] = t;
   return t;
 }
 
@@ -1407,10 +1438,11 @@ function buildWorld3D(w, forced) {
   /* 夜间（无尽/极限那一档）不是「白天的光调暗」，是换一套光：
      月亮从侧后方来、强度低、偏青蓝，半球光整体压下去 */
   const nightW = !indoor && w.env !== 'outdoor';
-  sun.intensity = indoor ? 2.12 : (nightW ? 0.92 : 2.02);
-  sun.color.set(indoor ? 0xfff1e2 : (nightW ? 0xa8c4ea : 0xffe0b6));
+  CUR_NIGHT = nightW;
+  sun.intensity = indoor ? 2.12 : (nightW ? 1.62 : 2.02);
+  sun.color.set(indoor ? 0xfff1e2 : (nightW ? 0xb6d0f5 : 0xffe0b6));
   if (w.env === 'outdoor') { sun.color.setHex(PAL.sun); }
-  if (!indoor && typeof hemi !== 'undefined' && hemi) { if (w.env === 'outdoor' && hemi.color) hemi.color.setHex(PAL.hemi); hemi.intensity = nightW ? 0.95 : 1.42; hemi.groundColor.setHex(nightW ? 0x121821 : 0x6d5844); if (hemi.color) hemi.color.setHex(nightW ? 0x33506e : 0xa7bdd2); }
+  if (!indoor && typeof hemi !== 'undefined' && hemi) { if (w.env === 'outdoor' && hemi.color) hemi.color.setHex(PAL.hemi); hemi.intensity = nightW ? 1.02 : 1.42; hemi.groundColor.setHex(nightW ? 0x121821 : 0x6d5844); if (hemi.color) hemi.color.setHex(nightW ? 0x3f6288 : 0xa7bdd2); }
   /* 地面原来只有 26m 深，绕到侧面看就是一块断在半空的板，后面直接露出天球，
      读成一道奶油色的墙。铺到 240m，接上远处大气雾，坡脚就真的连到地平线。 */
   const groundGeo = new THREE.PlaneGeometry(w.width * 4 + 170, 320, 40, 88);
@@ -1948,8 +1980,8 @@ for (let i = 0; i < 7; i++) {
   skyDome.visible = useDome;
   bgMesh.visible = !useDome;
   if (useDome) {
-    skyDome.material.map = makeSkyDomeTex(w.env === 'outdoor' ? 'outdoor' : 'night');
-    skyDome.material.color.setHex(w.env === 'outdoor' ? PAL.sky : 0xffffff);
+    skyDome.material.map = makeSkyDomeTex(w.env === 'outdoor' ? 'outdoor' : 'night', w.env === 'outdoor' ? rockSky(w) : null);
+    skyDome.material.color.setHex(0xffffff);
     skyDome.material.needsUpdate = true;
   }
 
@@ -3056,7 +3088,7 @@ function syncCamera(G, cam, zoom, W, H2) {
   s.top = halfH * 1.35; s.bottom = -halfH * 1.35;
   s.near = 0.6; s.far = d * 5 + 60;
   s.updateProjectionMatrix();
-  sun.position.set(cx - halfW * 0.78, cy + halfH * 0.92, d * 1.35);
+  sun.position.set(CUR_NIGHT ? cx + halfW * 1.05 : cx - halfW * 0.78, cy + halfH * (CUR_NIGHT ? 1.12 : 0.92), d * (CUR_NIGHT ? 0.55 : 1.35));
   rim.position.set(cx + halfW * 0.9, cy + halfH * 0.7, -d * 0.9);
   rim.target.position.set(cx, cy, 0);
   rim.target.updateMatrixWorld();
