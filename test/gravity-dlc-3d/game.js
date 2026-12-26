@@ -1005,6 +1005,8 @@
     over: document.getElementById('over'), otitle: document.getElementById('otitle'),
     osub: document.getElementById('osub'), obtn: document.getElementById('obtn'),
     panel: document.getElementById('panel'), editBtn: document.getElementById('editBtn'),
+    hallBtn: document.getElementById('hallBtn'),
+    hall: document.getElementById('hall'), hlist: document.getElementById('hlist'), hclose: document.getElementById('hclose'),
     placeBtn: document.getElementById('placeBtn')
   };
 
@@ -1210,6 +1212,7 @@
     if (e.code === 'KeyR') applyLevel(state.mode === 'edit' ? curL : LEVELS[state.level]);
   });
   el.obtn.addEventListener('click', () => {
+    if (state.hall) { openHall(); return; }
     if (state.custom) { refreshDraft(); return; }
     if (el.otitle.textContent === '通过' && state.level < LEVELS.length - 1) { state.level++; applyLevel(LEVELS[state.level]); }
     else if (el.otitle.textContent === '通过') { state.level = 0; applyLevel(LEVELS[0]); }
@@ -1232,7 +1235,9 @@
     editOnly: document.getElementById('p-editonly'),
     tx: document.getElementById('p-tx'), ty: document.getElementById('p-ty'), tz: document.getElementById('p-tz'),
     ux: document.getElementById('p-ux'), uy: document.getElementById('p-uy'), uz: document.getElementById('p-uz'),
-    play: document.getElementById('p-play')
+    play: document.getElementById('p-play'),
+    pub: document.getElementById('p-pub'),
+    lname: document.getElementById('p-lname'), lby: document.getElementById('p-lby')
   };
   const draft = {
     bodies: [{ kind: 'planet', p: [0, 0, 0], mu: 1400 }],
@@ -1447,6 +1452,92 @@
   el.placeBtn.addEventListener('click', () => {
     if (state.mode === 'edit') return;
     if (panelMode === 'play') closePanel(); else openPanel('play');
+  });
+
+  /* ───────── 公共大厅：造好的关直接存到网上，谁打开都能玩 ───────── */
+  const HKEY = 'gw3d.author', NKEY = 'gw3d.lname';
+  try {
+    P.lby.value = localStorage.getItem(HKEY) || '';
+    P.lname.value = localStorage.getItem(NKEY) || '';
+  } catch (e) {}
+
+  function pack3D(nm, by) {
+    return {
+      v: 1, n: nm, by: by, h: by + ' 造的关：炮口、靶子、天体都是他摆的。',
+      tp: draft.turret.p.map(v => Math.round(v)),
+      td: draft.turret.dir.map(v => +(+v).toFixed(3)),
+      tg: draft.target.map(v => Math.round(v)),
+      b: draft.bodies.map(b => ({ k: b.kind, m: Math.round(b.mu), p: b.p.map(v => Math.round(v)) }))
+    };
+  }
+  function unpack3D(o) {
+    return {
+      name: String(o.n || '没起名的关').slice(0, 30), hint: String(o.h || '').slice(0, 120),
+      turret: { p: (o.tp || [-36, -30, -36]).slice(), dir: (o.td || [0.6, 0.4, 0.7]).slice() },
+      target: (o.tg || [30, 20, 30]).slice(),
+      bodies: (o.b || []).map(x => ({ kind: x.k || 'planet', mu: +x.m || 1200, p: (x.p || [0, 0, 0]).map(Number) })),
+      bounces: []
+    };
+  }
+  function when3(ts) {
+    const d = Math.max(0, Date.now() - (ts || 0));
+    if (d < 6e4) return '刚刚';
+    if (d < 36e5) return Math.floor(d / 6e4) + ' 分钟前';
+    if (d < 864e5) return Math.floor(d / 36e5) + ' 小时前';
+    return Math.floor(d / 864e5) + ' 天前';
+  }
+  function closeHall() { el.hall.classList.remove('on'); }
+  function openHall() {
+    el.hall.classList.add('on');
+    el.hlist.innerHTML = '';
+    const say = t => { const d = document.createElement('div'); d.id = 'hempty'; d.textContent = t; el.hlist.appendChild(d); };
+    if (!window.GWShare) { say('大厅没加载出来，刷新一下页面。'); return; }
+    say('正在从网上取名单…');
+    GWShare.list('gw3d', (err, rows) => {
+      el.hlist.innerHTML = '';
+      if (!rows || !rows.length) {
+        say((err ? '没连上（可能没网）。' : '') + '大厅还空着。点「造关」，在面板最下面填个关名，按「发布到大厅」就能放上来。');
+        return;
+      }
+      rows.slice(0, 40).forEach(item => {
+        let lv = null;
+        try { lv = unpack3D(JSON.parse(item.code)); } catch (e) { return; }
+        const row = document.createElement('div'); row.className = 'hrow';
+        const meta = document.createElement('div'); meta.className = 'hmeta';
+        meta.textContent = item.title || lv.name || '没起名的关';
+        const sub = document.createElement('i');
+        sub.textContent = (item.by || '匿名') + ' · ' + (lv.bodies || []).length + ' 颗天体 · ' + when3(item.ts);
+        meta.appendChild(sub);
+        const b = document.createElement('button'); b.textContent = '玩';
+        b.onclick = () => {
+          closeHall();
+          if (state.mode === 'edit') setMode('play');
+          applyLevel(lv, true);
+          state.hall = true;
+          state.level = LEVELS.length - 1;
+          el.over.classList.remove('on');
+        };
+        row.appendChild(meta); row.appendChild(b);
+        el.hlist.appendChild(row);
+      });
+    });
+  }
+  el.hallBtn.addEventListener('click', openHall);
+  el.hclose.addEventListener('click', closeHall);
+  el.hall.addEventListener('click', e => { if (e.target === el.hall) closeHall(); });
+
+  P.pub.addEventListener('click', () => {
+    const by = (P.lby.value || '').trim() || '匿名';
+    const nm = (P.lname.value || '').trim() || '没起名的关';
+    try { localStorage.setItem(HKEY, P.lby.value || ''); localStorage.setItem(NKEY, P.lname.value || ''); } catch (e) {}
+    if (!window.GWShare) { P.info.textContent = '公共大厅没加载出来，刷新一下页面再试。'; return; }
+    P.info.textContent = '正在上传…';
+    const pr = GWShare.publish('gw3d', { title: nm, by: by }, JSON.stringify(pack3D(nm, by)));
+    GWShare.verify('gw3d', pr, ok => {
+      P.info.textContent = ok
+        ? '已发到公共大厅 —— 别人点右上角「大厅」就能玩到这一关。'
+        : '网有点慢，可能没传全；过一会儿再按一次「发布到大厅」。';
+    });
   });
 
   /* ───────── 点屏幕：点天体＝改它，点空白＝定新位置 ───────── */
