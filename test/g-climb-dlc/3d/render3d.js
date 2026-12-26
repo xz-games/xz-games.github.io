@@ -299,6 +299,36 @@ function depthAt(x, y) {
 state.depthAt = depthAt;
 
 /* 地面贴图：户外碎石坡 / 室内橡胶地垫 */
+
+/* ---------- 海面 ----------
+   海崖关的脚下不该是一片沙地：铺一层带横向波纹的海面，
+   低粗糙度 + 一点点金属度，让夕阳在水面上拉出一条高光。 */
+function makeSeaTex() {
+  const S = 512, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1b3f4b'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) {
+    const y = Math.random() * S, w = 30 + Math.random() * 190, x = Math.random() * S;
+    const a = .03 + Math.random() * .10;
+    g.strokeStyle = Math.random() < .5 ? 'rgba(150,205,215,' + a.toFixed(3) + ')' : 'rgba(6,26,34,' + a.toFixed(3) + ')';
+    g.lineWidth = .8 + Math.random() * 2.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x + w * .3, y - 3, x + w * .7, y + 3, x + w, y);
+    g.stroke();
+  }
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = 'rgba(190,230,235,' + (.02 + Math.random() * .10).toFixed(3) + ')';
+    g.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 3, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 function makeGroundTex(indoor) {
   const S = 512, c = document.createElement('canvas');
   c.width = c.height = S;
@@ -1494,6 +1524,18 @@ function buildWorld3D(w, forced) {
     map: makeGroundTex(indoor), roughness: .99, metalness: 0, color: indoor ? 0xcdd2d7 : (nightW ? 0x7d8593 : PAL.ground)
   });
   if (groundMat.map) groundMat.map.repeat.set(Math.max(16, Math.round((w.width * 4 + 170) / 4)), 108);
+  /* 海崖关（out-3）：脚下是海，不是沙地 */
+  const SEA = !indoor && w.id === 'out-3';
+  if (SEA) {
+    groundMat.map = makeSeaTex();
+    groundMat.map.repeat.set(18, 96);
+    /* 没有环境贴图时纯深色水会读成一个黑洞：给一点天空色的自发光当“反射” */
+    groundMat.color.setHex(nightW ? 0x27414d : 0x467b8a);
+    groundMat.emissive = new THREE.Color(nightW ? 0x101f27 : 0x1d3d4a);
+    groundMat.emissiveIntensity = 1;
+    groundMat.roughness = .28;
+    groundMat.metalness = .05;
+  }
   groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
   groundMesh.position.set(w.width / 2, -0.03, 145);
@@ -3212,7 +3254,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v52';
+  d.textContent = '3D v53';
   document.body.appendChild(d);
   return d;
 })();
