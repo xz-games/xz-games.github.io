@@ -207,6 +207,15 @@ if (settings.lang !== 'en' && settings.lang !== 'zh') settings.lang = 'en';   //
 // 站点语言优先：首页右上角那个开关切过语言的话，游戏开局就按那个语言来
 try { const xzL = localStorage.getItem('xzLang2'); if (xzL === 'en' || xzL === 'zh') settings.lang = xzL; } catch (e) { }
 if (!['easy', 'std', 'hard'].includes(settings.diff)) settings.diff = 'std';
+// 触控按钮大小：手机上键太小按不着，所以给四档自己挑（默认 1.25×）
+const BTN_SIZES = [1, 1.25, 1.5, 1.8];
+if (BTN_SIZES.indexOf(settings.btnSize) < 0) settings.btnSize = 1.25;
+function btnSizeLabel() { return String(settings.btnSize) + '×'; }
+function cycleBtnSize() {
+  const i = BTN_SIZES.indexOf(settings.btnSize);
+  settings.btnSize = BTN_SIZES[(i + 1) % BTN_SIZES.length];
+  applyBtnSize();
+}
 // ── 设备操作模式：PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）───────
 // 默认自动判定：iPad / 手机 / 任何「粗指针（手指）」设备 → iPad 触控模式，否则 PC
 function detectCtrl() {
@@ -825,6 +834,7 @@ const player = {
   guard: 100, gmax: 100, gregen: 16, gblockK: 1,
   shellUp: false, gHitT: 0, shellBreakT: 0, gLock: 0, gDelay: 0, lockT: 0,
   slowT: 0,                      // 被粘网/浆糊糊住时 > 0，移动打折
+  rootT: 0,                      // 被藤蔓缠住时 > 0：站着动不了（挥刀可提前挣脱）
   bs: [],                        // 已习得的 Boss 技 id（打赢关底 Boss 就学它那一招）
 };
 const GRAV = 760, MOVE_SPEED = 300, JUMP_V = 540, DASH_SPEED = 1150, DASH_TIME = .23;
@@ -2994,11 +3004,11 @@ function update(dt) {
 
     // —— 水平移动 / 闪避
     let prevX = p.x;
-    if (p.dashT > 0) {
+    if (p.dashT > 0 && p.rootT <= 0) {
       p.dashT -= dt; p.x += p.face * DASH_SPEED * dt;
       if (Math.abs(p.x - lastEchoX) > 16) { lastEchoX = p.x; echoes.push({ x: p.x, y: p.y, face: p.face, t: 0, life: .24 }); }
     } else {
-      const ax = (held('KeyA') || held('ArrowLeft') ? -1 : 0) + (held('KeyD') || held('ArrowRight') ? 1 : 0);
+      const ax = p.rootT > 0 ? 0 : (held('KeyA') || held('ArrowLeft') ? -1 : 0) + (held('KeyD') || held('ArrowRight') ? 1 : 0);
       if (ax) p.face = ax;
       p.vx = ax * MOVE_SPEED * (p.shellUp ? .46 : 1) * (p.slowT > 0 ? .48 : 1);
       p.x += p.vx * dt;
@@ -3011,7 +3021,7 @@ function update(dt) {
     // —— 跳跃（Space / W / ↑ 都行，按住更高，松手截断）
     p.jumpT += dt;
     const jumpDown = held('Space') || held('KeyW') || held('ArrowUp');
-    if ((tapped('Space') || tapped('KeyW') || tapped('ArrowUp')) && (p.grounded || p.coyote > 0)) {
+    if (p.rootT <= 0 && (tapped('Space') || tapped('KeyW') || tapped('ArrowUp')) && (p.grounded || p.coyote > 0)) {
       p.vy = -JUMP_V; p.grounded = false; p.coyote = 0; p.jumpT = 0; p.cutDone = false;
       legAct = .5;
       kick(p.x, p.y, 14, { c: '#b9d8ff', sp0: 60, sp1: 260, grav: 120 });
@@ -3061,6 +3071,7 @@ function update(dt) {
     // —— 计时器
     p.atkCD -= dt * cdK; p.rCD -= dt * cdK; p.dashCD -= dt * cdK; p.invT -= dt; p.hurtT -= dt;
     p.slowT = Math.max(0, p.slowT - dt);
+    p.rootT = Math.max(0, p.rootT - dt);   // 藤蔓缠脚：掉到 0 才重新能动
     for (let i = 0; i < p.cd.length; i++) if (p.cd[i] > 0) p.cd[i] -= dt * cdK;
     meleeT = Math.max(0, meleeT - dt); if (meleeT <= 0) meleeStage = 0;
 
@@ -3761,6 +3772,16 @@ function update(dt) {
           if (Math.abs(p.x - h.x) < h.w && Math.abs(p.y - h.y) < 96) {
             p.slowT = Math.max(p.slowT, .22);
             if (!h.stuck) { h.stuck = true; floatText(p.x, p.y - 96, '被粘住', '#a9d0ff', 15); }
+          }
+        } else if (h.kind === 'vine') {
+          // 藤蔓：窜出地面那一瞬抓脚 —— 抓住就钉在原地（挥刀能提前挣脱）
+          if (!h.grabbed && Math.abs(p.x - h.x) < h.w * .95 && Math.abs(p.y - h.y) < 110) {
+            h.grabbed = true;
+            p.rootT = Math.max(p.rootT, 1.15);
+            p.slowT = Math.max(p.slowT, .3);
+            floatText(p.x, p.y - 100, T('缠住 · 挥刀挣脱', 'BOUND · SLASH TO BREAK'), '#a8e88a', 15);
+            ringFx(p.x, p.y - 16, 46, '130,210,130', .3, 4);
+            shake = Math.max(shake, 2.2);
           }
         } else if (h.t >= (h.next || 0) && Math.abs(p.x - h.x) < h.w && Math.abs(p.y - h.y) < 96) {
           h.next = h.t + .28;
@@ -6074,6 +6095,111 @@ function drawFx() {
       ctx.beginPath(); ctx.ellipse(sxh, syh - 9, rw * .28, rw * .09, 0, 0, TAU); ctx.fill();
       continue;
     }
+    // ── 地面系（DLC 二期）：藤蔓 / 蔓沼 / 荆棘 —— 全从地里长出来，不是子弹 ──
+    if (h.kind === 'vine') {
+      const k5 = clamp(h.t / h.tele, 0, 1), after = h.t >= h.tele;
+      const rrv = h.w * (after ? 1 : .55 + .45 * k5);
+      ctx.fillStyle = `rgba(26,46,26,${.30 + .28 * k5})`;
+      ctx.beginPath(); ctx.ellipse(sxh, syh, rrv, rrv * .3, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(120,200,120,${.30 + .45 * k5})`; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(sxh, syh, rrv, rrv * .3, 0, 0, TAU); ctx.stroke();
+      if (after) {
+        const tn = performance.now() * .001;
+        const grow = clamp((h.t - h.tele) / .16, 0, 1);
+        const fade = clamp(1 - (h.t - h.tele - 1.9) / .75, 0, 1);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const off = (i - 2) * h.w * .36;
+          const hh = (62 + (i % 3) * 20) * grow;
+          const bend = Math.sin(tn * 1.5 + i * 1.7) * 11;
+          ctx.strokeStyle = `rgba(26,58,32,${.95 * fade})`; ctx.lineWidth = 5.8;
+          ctx.beginPath(); ctx.moveTo(sxh + off, syh + 2);
+          ctx.quadraticCurveTo(sxh + off + bend * .45, syh - hh * .55, sxh + off + bend, syh - hh); ctx.stroke();
+          ctx.strokeStyle = `rgba(108,186,96,${.92 * fade})`; ctx.lineWidth = 2.8;
+          ctx.beginPath(); ctx.moveTo(sxh + off, syh + 2);
+          ctx.quadraticCurveTo(sxh + off + bend * .45, syh - hh * .55, sxh + off + bend, syh - hh); ctx.stroke();
+          // 梢头卷须：往外勾一下，别像一根直竹竿
+          ctx.strokeStyle = `rgba(150,214,126,${.85 * fade})`; ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(sxh + off + bend, syh - hh);
+          ctx.quadraticCurveTo(sxh + off + bend + (i % 2 ? 9 : -9), syh - hh - 8,
+            sxh + off + bend + (i % 2 ? 4 : -4), syh - hh - 13);
+          ctx.stroke();
+          // 叶子
+          ctx.fillStyle = `rgba(150,212,124,${.85 * fade})`;
+          const lx = sxh + off + bend * .8, ly = syh - hh * .72;
+          ctx.beginPath(); ctx.ellipse(lx + 8, ly, 9, 3.8, -.5, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(lx - 8, ly + 7, 8, 3.4, .5, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(lx + 2, ly - 11, 7, 3, .2, 0, TAU); ctx.fill();
+        }
+        ctx.lineCap = 'butt';
+        if (h.grabbed) {
+          // 抓住脚：脚下一圈会收的活扣 + 上沿一道亮边
+          const px2 = player.x - camera.x, py2 = syh - 6;
+          const wob = Math.sin(tn * 6) * 1.6;
+          ctx.strokeStyle = 'rgba(176,238,150,.95)'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(px2, py2, 21 + wob, 7, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = 'rgba(216,255,192,.85)'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.ellipse(px2, py2 - 3, 13, 4.4, 0, 0, TAU); ctx.stroke();
+        }
+      }
+      continue;
+    }
+    if (h.kind === 'bog') {
+      const k5 = clamp(h.t / h.tele, 0, 1), after = h.t >= h.tele;
+      const rr = h.w * (after ? 1 : .5 + .5 * k5);
+      const grow = after ? clamp(1 - (h.t - h.tele - (h.life - 1.1)) / 1.1, 0, 1) : 0;
+      ctx.fillStyle = `rgba(22,40,28,${.42 + .38 * grow})`;
+      ctx.beginPath(); ctx.ellipse(sxh, syh, rr, rr * .32, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(58,92,56,${.34 + .4 * grow})`;
+      ctx.beginPath(); ctx.ellipse(sxh, syh - 4, rr * .84, rr * .24, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(126,196,116,${.20 + .45 * grow})`; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const yy = syh - 3 - i * 3.5, ww = rr * (.86 - i * .14);
+        ctx.beginPath();
+        for (let j = 0; j <= 8; j++) {
+          const xx = sxh - ww + (ww * 2) * (j / 8);
+          const yj = yy + Math.sin(performance.now() * .002 + i * 2 + j * .9) * 1.8;
+          if (j) ctx.lineTo(xx, yj); else ctx.moveTo(xx, yj);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 4; i++) {
+        const ph = ((performance.now() * .00035 + i * .27) % 1);
+        ctx.fillStyle = `rgba(170,220,150,${.5 * (1 - ph) * grow})`;
+        ctx.beginPath();
+        ctx.ellipse(sxh + Math.sin(i * 2.3) * rr * .5, syh - 6 - ph * 16, 2.6 - ph * 1.2, 2 - ph * .9, 0, 0, TAU);
+        ctx.fill();
+      }
+      continue;
+    }
+    if (h.kind === 'thorn') {
+      const pre2 = h.t < h.tele;
+      const chg2 = pre2 ? clamp(h.t / h.tele, 0, 1) : 1;
+      const out = pre2 ? 0 : clamp((h.t - h.tele) / .1, 0, 1);
+      const fade = pre2 ? 1 : clamp(1 - (h.t - h.tele - .34) / .36, 0, 1);
+      ctx.fillStyle = `rgba(0,0,0,${.16 + .3 * chg2})`;
+      ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * .9, h.w * .2, 0, 0, TAU); ctx.fill();
+      if (pre2) {
+        ctx.strokeStyle = `rgba(150,190,130,${.3 + .45 * chg2})`; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * (.5 + .5 * chg2), h.w * .16, 0, 0, TAU); ctx.stroke();
+      } else {
+        // 出土先拱起一撮土，再窜出一排尖刺（比单画三角形更像"从地里长出来"）
+        ctx.fillStyle = `rgba(28,34,24,${.85 * fade})`;
+        ctx.beginPath(); ctx.ellipse(sxh, syh, h.w * .8, 5 * out, 0, 0, TAU); ctx.fill();
+        for (let i = 0; i < 7; i++) {
+          const ox = (i - 3) * (h.w * .26);
+          const hh = (34 + (i % 2) * 20) * out;
+          ctx.fillStyle = `rgba(40,52,34,${.95 * fade})`;
+          ctx.beginPath(); ctx.moveTo(sxh + ox - 6, syh + 2); ctx.lineTo(sxh + ox + 6, syh + 2);
+          ctx.lineTo(sxh + ox + (i % 2 ? 1.6 : -1.6), syh - hh); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = `rgba(232,246,214,${.92 * fade})`;
+          ctx.beginPath(); ctx.moveTo(sxh + ox - 1.8, syh - hh * .5); ctx.lineTo(sxh + ox + 1.8, syh - hh * .5);
+          ctx.lineTo(sxh + ox + (i % 2 ? .9 : -.9), syh - hh); ctx.closePath(); ctx.fill();
+        }
+      }
+      continue;
+    }
     const pre = h.t < h.tele;
     const chg = pre ? clamp(h.t / h.tele, 0, 1) : 1;
     const k = pre ? 1 : clamp(1 - (h.t - h.tele) / Math.max(.01, h.life - h.tele), 0, 1);
@@ -6599,7 +6725,7 @@ function drawHUD() {
 }
 
 // ── 设置面板 ────────────────────────────────────────────────────
-const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 56, rowH: 25, rowGap: 1 };
+const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 56, rowH: 23, rowGap: 1 };
 const SET_ROWS = [
   { id: 'ctrl', label: '操作', en: 'Controls', hint: 'PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）· 点了立刻生效', hintEn: 'PC (mouse aim) / iPad (touch buttons + auto-aim) · applies instantly' },
   { id: 'tutorial', label: '新手引导', en: 'Tutorial', hint: '点一下重播新手引导（不写 seen，重开后还会弹）', hintEn: 'Click to replay the tutorial from step 1 (does not set the seen flag)' },
@@ -6608,6 +6734,7 @@ const SET_ROWS = [
   { id: 'fx', label: '特效强度', en: 'Effects level', hint: '满级（默认，光效最猛）/ 标准 / 精简', hintEn: 'Max (default, loudest) / Standard / Lite' },
   { id: 'hud', label: '技能栏位置', en: 'Skill bar layout', hint: '技能栏与武器栏放哪、谁在上（点头切换）', hintEn: 'Which bar goes where, and which one sits on top (click to cycle)' },
   { id: 'editlay', label: '按钮布局（可拖动）', en: 'Button layout (drag)', hint: '点开：拖动任意按钮 / 技能格换位置，松手自动记住', hintEn: 'Open it: drag any button or skill slot to reposition; saved automatically' },
+  { id: 'bsize', label: '按钮大小', en: 'Button size', hint: '手机上的触控键太小就调大：1× / 1.25× / 1.5× / 1.8×', hintEn: 'Touch buttons too small? Scale them: 1x / 1.25x / 1.5x / 1.8x' },
   { id: 'order', label: '远程技能排序', en: 'Ranged order', hint: '点开：先点一格，再点另一格就交换（1~9 跟着走）', hintEn: 'Open it: click one slot, then another, to swap them (1~9 follow)' },
   { id: 'morder', label: '近战武器排序', en: 'Melee order', hint: '点开：滚轮切换顺序按你排的来', hintEn: 'Open it: the wheel cycles in your custom order' },
   { id: 'assist', label: '准星吸附', en: 'Aim assist', hint: '准星附近有敌人时微调弹道', hintEn: 'Nudges your shot when an enemy is near the cursor' },
@@ -6811,6 +6938,7 @@ function settingsClick(x, y) {
       if (!ipadMode()) { settings.ctrl = 'ipad'; saveSettings(); syncHint(); }
       saveSettings(); resetConfirm = false; btnEditStart(); return;
     }
+    if (id === 'bsize') cycleBtnSize();
     if (id === 'order') { orderEdit = 'skill'; orderSel = -1; }
     if (id === 'morder') { orderEdit = 'melee'; orderSel = -1; }
     if (id === 'assist') settings.assist = !assistOn();
@@ -6882,6 +7010,9 @@ function drawSettings() {
     } else if (row.id === 'reset') {
       ctx.fillStyle = '#ff8fa0'; ctx.font = '700 12px "Microsoft YaHei"'; ctx.textAlign = 'right';
       ctx.fillText(T('▸ 清空', '▸ wipe'), r.x + r.w - 14, r.y + 20); ctx.textAlign = 'left';
+    } else if (row.id === 'bsize') {
+      ctx.fillStyle = '#9fe8ff'; ctx.font = '700 14px "Microsoft YaHei"'; ctx.textAlign = 'right';
+      ctx.fillText(btnSizeLabel() + '  ▸', r.x + r.w - 14, r.y + 19); ctx.textAlign = 'left';
     } else if (row.id === 'order' || row.id === 'morder') {
       const first = tr(row.id === 'order' ? skillOf(0).name : meleeOf(0).name);
       ctx.fillStyle = '#9fe8ff'; ctx.font = '700 13px "Microsoft YaHei"'; ctx.textAlign = 'right';
@@ -7320,12 +7451,31 @@ const TOUCH_BTNS = [
   { id: 'shield', x: 842, y: 438, w: 104, h: 84, label: '举盾', labelEn: 'SHIELD', key: 'KeyF', hold: true, fs: 20 },
 ];
 // 按钮的「出厂位置」：复位时回到这里；拖过的按存盘的坐标来
-const BTN_HOME = TOUCH_BTNS.map(b => ({ id: b.id, x: b.x, y: b.y }));
+const BTN_HOME = TOUCH_BTNS.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, fs: b.fs || 14 }));
+// 出厂矩形（或玩家拖过的位置）+ 出厂尺寸：缩放永远按这一份算，来回调不会越缩越小
+function btnBase(b) {
+  const h = BTN_HOME.find(o => o.id === b.id) || b;
+  const c = layout.btns[b.id];
+  return { x: c ? c.x : h.x, y: c ? c.y : h.y, w: h.w, h: h.h, fs: h.fs || 14 };
+}
+// 按钮大小：以按钮中心为锚点放大 / 缩小，并保证不顶出画布
+function applyBtnSize() {
+  const k = settings.btnSize || 1;
+  for (const b of TOUCH_BTNS) {
+    const s = btnBase(b);
+    b.w = Math.round(s.w * k); b.h = Math.round(s.h * k);
+    b.x = clamp(Math.round(s.x + s.w / 2 - b.w / 2), 4, VW - b.w - 4);
+    b.y = clamp(Math.round(s.y + s.h / 2 - b.h / 2), 4, VH - b.h - 4);
+    b.fs = Math.round(s.fs * k);
+  }
+}
 function applyBtnLayout() {
   for (const b of TOUCH_BTNS) {
-    const c = layout.btns[b.id], h = BTN_HOME.find(o => o.id === b.id);
-    if (c) { b.x = c.x; b.y = c.y; } else if (h) { b.x = h.x; b.y = h.y; }
+    const h = BTN_HOME.find(o => o.id === b.id), c = layout.btns[b.id];
+    if (h) { b.x = h.x; b.y = h.y; b.w = h.w; b.h = h.h; b.fs = h.fs; }
+    if (c) { b.x = c.x; b.y = c.y; }
   }
+  applyBtnSize();
 }
 applyBtnLayout();
 const touchPts = new Map();     // pointerId -> 按钮（一个指针按一个键，互不干扰）
@@ -7389,8 +7539,13 @@ function btnEditMove(ev) {
   const p = toLogical(ev), it = dragItem.it;
   const nx = Math.round(clamp(p.x - dragItem.ox, 0, VW - it.w));
   const ny = Math.round(clamp(p.y - dragItem.oy, 0, VH - it.h));
-  layout[it.g][it.id] = { x: nx, y: ny };
-  if (it.g === 'btns') applyBtnLayout();
+  if (it.g === 'btns') {          // 按钮按「放大前」的坐标存，换个倍数也不会跳位
+    const bh = BTN_HOME.find(o => o.id === it.id) || it;
+    layout.btns[it.id] = { x: Math.round(nx + it.w / 2 - bh.w / 2), y: Math.round(ny + it.h / 2 - bh.h / 2) };
+    applyBtnLayout();
+  } else {
+    layout[it.g][it.id] = { x: nx, y: ny };
+  }
   it.x = nx; it.y = ny;                                      // 拖动中立刻跟手
 }
 function btnEditUp() { if (dragItem) { dragItem = null; saveLayout(); } }
