@@ -1703,11 +1703,13 @@ for (let i = 0; i < 7; i++) {
     }
 
     /* 脚下乱石：比之前大、有投影，踩在地上的东西才不是贴纸 */
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 24; i++) {
       const side = i % 2 ? 1 : -1;
-      const sc = 0.11 + Math.random() * 0.24;
-      const rx = w.width / 2 + side * (0.5 + Math.random() * w.width * 0.62);
-      const rz = 1.1 + Math.random() * 5.6;
+      const sc = 0.09 + Math.random() * 0.17;
+      const rx = w.width / 2 + side * (1.9 + Math.random() * w.width * 0.55);
+      const rz = 1.9 + Math.random() * 5.2;
+      /* 人物正下方这一片留空：脚前堆一圈石头会把人和岩壁隔开 */
+      if (Math.abs(rx - w.width / 2) < 1.75) continue;
       const b = new THREE.Mesh(rockBlob(0.24, i * 1.9), i % 3 ? rockMat : rockMat2);
       b.position.set(rx, sc * 0.34, rz);
       b.scale.set(sc * (1 + Math.random() * .5), sc * (0.55 + Math.random() * .4), sc * (1 + Math.random() * .5));
@@ -1731,6 +1733,24 @@ for (let i = 0; i < 7; i++) {
         edge.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
         edge.castShadow = true;
         wallGroup.add(edge);
+      }
+    }
+
+    /* 岩体左右两侧各压一排大石：不填这一段，绕着看过去岩体就是一条笔直的竖切边 */
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 6; k++) {
+        const yy = w.height * (0.06 + 0.88 * k / 5) + (Math.random() - .5) * 0.34;
+        const sc = 0.62 + Math.random() * 0.55;
+        const m2 = new THREE.Mesh(rockBlob(0.22, k * 4.3 + sgn * 2.1), k % 2 ? massMat : massMat2);
+        m2.position.set(
+          w.width / 2 + sgn * (MASS_W / 2 - 0.30 + Math.random() * 0.22),
+          yy,
+          -0.95 - Math.random() * 1.55
+        );
+        m2.scale.set(sc * 1.18, sc * (0.85 + Math.random() * .55), sc * 1.30);
+        m2.rotation.set((Math.random() - .5) * .7, Math.random() * 6.28, (Math.random() - .5) * .7);
+        m2.castShadow = true; m2.receiveShadow = true;
+        wallGroup.add(m2);
       }
     }
 
@@ -2425,7 +2445,7 @@ function holdTint(h) {
   const col = _ht.set(HOLD_PALETTE[Math.min(7, Math.floor(hash2(h.x, h.y) * 8))]);
   /* 原版那 8 个纯色直接当漫反射会亮得像糖霜，把饱和度和明度各压一点，
      色相不动 —— 还是原来那套颜色，只是读成喷砂树脂而不是塑料糖 */
-  col.offsetHSL(0, -0.16, -0.042);
+  col.offsetHSL(0, -0.23, -0.058);
   return col;
 }
 function buildHoldField(w) {
