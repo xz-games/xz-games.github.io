@@ -7457,6 +7457,8 @@ cvs.addEventListener('pointerdown', ev => {
   if (settingsOpen || window.hubMageActive) { mouse.x=p.x; mouse.y=p.y; mouse.clicked=true; return; }
   if (selecting) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }   // 选人界面：点卡片/按钮
   if (tut.card) { mouse.x = p.x; mouse.y = p.y; mouse.clicked = true; return; }    // 引导卡开着：只当 UI 点击（别顺手按下虚拟键）
+  // 钟：靠近钟时右下动作键上方有单独按钮，命中就敲钟（这次点按不再当挥刀）
+  if (window.XZ_BELL_AT && window.XZ_BELL_AT(p.x, p.y)) { ev.preventDefault(); return; }
   const b = touchAt(p.x, p.y);
   if (b) {
     ev.preventDefault();
