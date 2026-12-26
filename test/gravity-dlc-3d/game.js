@@ -582,6 +582,27 @@
     turret.scale.setScalar(1.75);
   })();
 
+  /* 炮口朝向指示：一根从炮口沿发射方向伸出去的细箭头。
+     以前场里只有一根炮管，玩家分不清它是朝上甩还是朝下压，也不知道球出手后先往哪走 */
+  const aimGuide = new T.Group(); scene.add(aimGuide);
+  const AIM_LEN = 26;
+  (function buildAimGuide() {
+    const mkMat = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: T.AdditiveBlending });
+    const shaft = new T.Mesh(new T.CylinderGeometry(.40, .40, AIM_LEN, 10), mkMat(0x8fe6ff, .46));
+    shaft.position.y = AIM_LEN / 2; aimGuide.add(shaft);
+    const head = new T.Mesh(new T.ConeGeometry(1.25, 3.0, 14), mkMat(0xcdf2ff, .72));
+    head.position.y = AIM_LEN + .9; aimGuide.add(head);
+    const tip = glowSprite(0xbfefff, 7, .5); tip.position.y = AIM_LEN + 2.2; aimGuide.add(tip);
+    // 炮口一圈小环：标出球真正的出手点
+    const ring = new T.Mesh(new T.TorusGeometry(.95, .07, 8, 32), mkMat(0x9fe4ff, .5));
+    ring.rotation.x = Math.PI / 2; ring.position.y = .35; aimGuide.add(ring);
+  })();
+  function paintAimGuide() {
+    aimGuide.position.copy(turret.position).addScaledVector(aimDir, 13.2);
+    aimGuide.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
+    aimGuide.visible = state.mode === 'play' || state.mode === 'edit';
+  }
+
   /* 炮口闪光 + 炮管后坐：纯表现，发射点坐标只由 turret.position / aimDir 决定，不参与物理 */
   const muzzleFlash = glowSprite(0xd9f2ff, 1, 0);
   muzzleFlash.visible = false;
@@ -801,6 +822,7 @@
     turret.position.set(L.turret.p[0], L.turret.p[1], L.turret.p[2]);
     aimDir.set(L.turret.dir[0], L.turret.dir[1], L.turret.dir[2]).normalize();
     barrel.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
+    paintAimGuide();
     /* 换关时把后坐、炮口闪光这些一次性表现清干净，别带着上一关的姿势 */
     recoil = 0; flashT = 0; barrel.position.y = 0; muzzleFlash.visible = false;
     hitT = 0; hitFx.visible = false;
@@ -920,11 +942,17 @@
           // 点到任何一颗球（自己摆的 / 关卡自带的）都进它自己的设置，不是“放新球”
           if (panelMode !== 'play') openPanel('play');
           if (hit.own) selectBody(hit.idx); else selectLevelBody(hit.idx);
-        } else {
-          // 点的是空白处：面板没开就先开，再按选定的平面落点
-          if (panelMode !== 'play') openPanel('play');
-          deselect();
+        } else if (sel >= 0 || lvSel >= 0) {
+          /* 正在看某颗天体的设置时，点星球以外任何地方＝把这个面板整个关掉：
+             不留收起态、不留底部小窗，屏幕上什么都不剩 */
+          closePanel();
+          paintPick(null);
+        } else if (panelMode === 'play') {
+          // 已经点了「摆天体」进了放置态，这时候点空白才是落点
           pickPoint(e);
+        } else {
+          closePanel();
+          paintPick(null);
         }
       }
       drag = null;
@@ -1112,12 +1140,7 @@
     if (P.plane.value === 'xz') cam.pitch = Math.max(cam.pitch, .62);
     paintPlaneMark();
   });
-  // 点面板标题：收起 / 展开，收起后只剩一行数值，整个屏幕都能点空处
-  if (P.title) P.title.addEventListener('click', () => {
-    const mini = P.panel.classList.toggle('mini');
-    const tag = document.getElementById('p-mini');
-    if (tag) tag.textContent = mini ? '展开 ▸' : '收起 ▾';
-  });
+  // 面板标题不再做「收起 / 展开」：要么开着，要么点星球以外的地方直接关掉
   [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); paintPlaneMark(); queueLive(); }));
   P.add.addEventListener('click', addCore);
   if (P.reset) P.reset.addEventListener('click', () => {
@@ -1144,8 +1167,9 @@
     panelMode = m;
     if (m === 'play') { sel = -1; paintSel(); }
     P.panel.style.display = 'block';
+    P.panel.classList.remove('mini');
     P.editOnly.style.display = m === 'edit' ? 'block' : 'none';
-    el.placeBtn.textContent = m === 'play' ? '收起' : '摆天体';
+    el.placeBtn.textContent = m === 'play' ? '摆天体' : '摆天体';
     if (m === 'edit') {
       P.tx.value = draft.target[0]; P.ty.value = draft.target[1]; P.tz.value = draft.target[2];
       P.ux.value = draft.turret.dir[0].toFixed(2); P.uy.value = draft.turret.dir[1].toFixed(2); P.uz.value = draft.turret.dir[2].toFixed(2);
@@ -1156,8 +1180,14 @@
   function closePanel() {
     panelMode = null;
     P.panel.style.display = 'none';
+    P.panel.classList.remove('mini');
     el.placeBtn.textContent = '摆天体';
-    sel = -1; paintSel();
+    sel = -1; lvSel = -1;
+    lockFields(false);
+    if (P.add) P.add.textContent = '放置';
+    paintRead(null);
+    paintPick(null);          // 连点空处留下的半透明天体、坐标、轨迹预演一起清掉
+    paintSel();
     paintPlaneMark();
   }
 
