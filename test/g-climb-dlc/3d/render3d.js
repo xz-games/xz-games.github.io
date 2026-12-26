@@ -1811,17 +1811,17 @@ for (let i = 0; i < 7; i++) {
     for (let i = 0; i < 14; i++) {
       const tt = (i + 0.5) / 14;
       const bx2 = w.width * (tt * 0.98 + 0.01) + (Math.random() - .5) * 0.6;
-      const sc2 = 0.42 + Math.random() * 0.55;
+      const sc2 = 0.26 + Math.random() * 0.34;
       const bl = new THREE.Mesh(rockBlob(0.22, 11 + i * 1.7), i % 2 ? massMat : massMat2);
       bl.position.set(bx2, sc2 * 0.30 - 0.10, -0.18 - Math.random() * 0.55);
-      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.72 + Math.random() * .4), sc2 * (1.0 + Math.random() * .4));
+      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.52 + Math.random() * .30), sc2 * (1.0 + Math.random() * .4));
       bl.rotation.set(Math.random() * .5, Math.random() * 6.28, Math.random() * .5);
       bl.castShadow = true; bl.receiveShadow = true;
       wallGroup.add(bl);
     }
 
     /* 远处另一座岩塔：从侧面看过去有「山」的层次，不是一大片空天 */
-    const farMat = new THREE.MeshBasicMaterial({ color: 0x8f6f58, fog: false });
+    const farMat = new THREE.MeshBasicMaterial({ color: PAL.rockA, fog: false });
     for (let i = 0; i < 3; i++) {
       const t = new THREE.Mesh(rockBlob(0.18, 7.3 + i * 2.1), farMat);
       t.position.set(w.width / 2 + (i - 1) * (w.width * 0.9 + 6), 6 + i * 2.4, -38 - i * 16);
@@ -3109,7 +3109,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v49';
+  d.textContent = '3D v50';
   document.body.appendChild(d);
   return d;
 })();
