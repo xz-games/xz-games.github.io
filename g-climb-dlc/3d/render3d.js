@@ -9,6 +9,9 @@
    ========================================================= */
 /* 3D 渲染层：three 用普通脚本引入（file:// 双击也能跑，不需要本地服务器） */
 const THREE = window.THREE;
+/* 每帧都要用的向量：一开始就建好重复用，别在 frame() 里每帧 new（手机上会一直触发 GC 小停顿） */
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const V_SCRATCH = new THREE.Vector3();
 
 const H = () => window.__CLIMB_HOOKS;
 const state = {
@@ -19,6 +22,28 @@ const state = {
 
 /* ---------- three 基础 ---------- */
 const canvas = document.getElementById('cv3d');
+/* ---------- 画质档位 ----------
+   同一份代码要在手机和高配电脑上都跑得动：手机上阴影贴图小一档、像素比封顶 1.5；
+   如果连续掉帧，再自动降一档（像素比/阴影/尘埃），不用玩家自己去设置里挑。 */
+const COARSE = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+  || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const QUAL = { dpr: COARSE ? 1.5 : 1.6, shadow: COARSE ? 2048 : 2560, step: 0, slow: 0, fast: 0, ema: 16 };
+function applyQuality(step) {
+  QUAL.step = step;
+  /* 先砍阴影、再砍尘埃，最后才动像素比：一上来就降分辨率，画面会先变糊，
+     那比掉几帧更让人难受 */
+  const dprCap = step <= 1 ? (COARSE ? 1.5 : 1.6) : 1.15;
+  const sh = step === 0 ? (COARSE ? 2048 : 2560) : (step === 1 ? 1280 : 1024);
+  QUAL.dpr = dprCap;
+  QUAL.shadow = sh;
+  if (sun.shadow.mapSize.x !== sh) {
+    sun.shadow.mapSize.set(sh, sh);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+  if (typeof dust !== 'undefined' && dust && dust.material) dust.material.opacity = step >= 1 ? 0 : 1;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  if (state.W) renderer.setSize(state.W, state.H, false);
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setClearAlpha(0);
 renderer.shadowMap.enabled = true;
@@ -30,12 +55,13 @@ const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
 
 const sun = new THREE.DirectionalLight(0xfff3e2, 2.18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0009;
-sun.shadow.normalBias = 0.05;
-sun.shadow.radius = 2.2;
+sun.shadow.mapSize.set(QUAL.shadow, QUAL.shadow);
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.012;
+sun.shadow.radius = 1.4;
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72));
+const hemi = new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72);
+scene.add(hemi);
 const fill = new THREE.DirectionalLight(0xb9c9dc, 0.92);
 /* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
 const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
@@ -50,6 +76,17 @@ const bgMesh = new THREE.Mesh(bgGeo, bgMat);
 bgMesh.position.z = -80;
 bgMesh.scale.set(360, 220, 1);
 scene.add(bgMesh);
+
+/* 户外 / 夜间的天球：一张等距柱状贴图包住相机。
+   原来户外用的是 2D 天空照片贴在一块 360×220 的平板上，图上的太阳、山脊
+   被拉得看不出形状，而且只能朝一个方向看。 */
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(300, 40, 20),
+  new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })
+);
+skyDome.visible = false;
+skyDome.renderOrder = -10;
+scene.add(skyDome);
 
 /* ---------- 岩壁 ---------- */
 const wallGroup = new THREE.Group();
@@ -186,19 +223,17 @@ function buildDepth(w, W) {
     const x1 = h.x - dx, y1 = h.y - dy, x2 = h.x + dx, y2 = h.y + dy;
     const r = Math.max(0.05, (h.w || 30) * 0.0017);
     if (indoor) {
-      /* 树脂点：整条凸起来（岩馆的造型点），中间被手抠出一小条浅坑 */
-      ridge(x1, y1, x2, y2, 0, r * 1.25, 0.062);
-      carve(x1, y1, x2, y2, r * 0.34, -0.022);
+      /* 树脂点现在是真几何（buildHoldField），墙面这里必须留平，不然岩点跟隆起叠成两层 */
     } else {
       /* 天然缝：挖一道有深度的槽，槽口两侧堆起一圈磨亮的唇 */
-      carve(x1, y1, x2, y2, r, -0.085);
-      ridge(x1, y1, x2, y2, r * 1.05, r * 2.15, 0.016);
+      carve(x1, y1, x2, y2, r * 1.85, -0.035);
+      ridge(x1, y1, x2, y2, r * 1.05, r * 2.15, 0.012);
     }
   }  /* 4) 裂缝：沿折线挖成沟 */
   for (const pts of seamPolylines(w)) {
     for (let k = 0; k < pts.length - 1; k++) {
       const p0 = pts[k], p1 = pts[k + 1];
-      carve(p0.x, p0.y, p1.x, p1.y, 0.072, -0.118);
+      carve(p0.x, p0.y, p1.x, p1.y, 0.150, -0.040);
     }
   }
 
@@ -266,24 +301,40 @@ function makeGroundTex(indoor) {
   c.width = c.height = S;
   const g = c.getContext('2d');
   if (indoor) {
-    g.fillStyle = '#2b2f35'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 2600; i++) {
-      const v = 38 + Math.random() * 26;
-      g.fillStyle = `rgba(${v},${v + 2},${v + 6},.55)`;
-      g.fillRect(Math.random() * S, Math.random() * S, 2 + Math.random() * 3, 2 + Math.random() * 3);
+    /* 室内是橡胶地垫，不是水泥地：底色偏冷偏暗，颗粒细而密，
+       每 1m 一块拼块，缝是一条暗线 + 一条微高光 —— 之前一片亮灰的平面
+       读成停车场，人站在上面没有「馆」的感觉 */
+    g.fillStyle = '#2b3037'; g.fillRect(0, 0, S, S);
+    /* 大尺度斑驳：地垫踩久了有深浅不匀的块 */
+    for (let i = 0; i < 26; i++) {
+      const px = Math.random() * S, py = Math.random() * S, pr = 40 + Math.random() * 110;
+      const rg2 = g.createRadialGradient(px, py, 0, px, py, pr);
+      const dk = Math.random() < .5;
+      rg2.addColorStop(0, dk ? 'rgba(12,15,19,.16)' : 'rgba(120,134,150,.07)');
+      rg2.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg2; g.fillRect(px - pr, py - pr, pr * 2, pr * 2);
     }
-    g.strokeStyle = 'rgba(8,10,13,.55)'; g.lineWidth = 2;
+    /* 橡胶颗粒 */
+    for (let i = 0; i < 7200; i++) {
+      const v = 30 + Math.random() * 46;
+      g.fillStyle = `rgba(${v},${v + 2},${v + 7},${(.22 + Math.random() * .40).toFixed(3)})`;
+      const w = .7 + Math.random() * 2.0;
+      g.fillRect(Math.random() * S, Math.random() * S, w, w);
+    }
+    /* 拼块（S=512 对应 4m，每 128px 一块 = 1m） */
     for (let i = 0; i <= S; i += 128) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
+      g.fillStyle = 'rgba(9,11,15,.62)'; g.fillRect(i, 0, 2.4, S);
+      g.fillStyle = 'rgba(150,164,180,.07)'; g.fillRect(i + 2.4, 0, 1.2, S);
+      g.fillStyle = 'rgba(9,11,15,.62)'; g.fillRect(0, i, S, 2.4);
+      g.fillStyle = 'rgba(150,164,180,.07)'; g.fillRect(0, i + 2.4, S, 1.2);
     }
   } else {
     /* 室外地面：原来是一片冷灰水泥色，跟暖色岩壁像两块地方拼在一起。
        改成暖砂砾土坡，颗粒也跟着偏褐，才像野外岩场的坡脚 */
-    g.fillStyle = '#9c9282'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#b39274'; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 5200; i++) {
       const t = Math.random();
-      const v = 104 + t * 74;
+      const v = 120 + t * 78;
       g.fillStyle = `rgba(${v},${Math.round(v * .93) + t * 8},${Math.round(v * .80)},${.32 + t * .48})`;
       const r = .8 + Math.random() * 3.4;
       g.beginPath(); g.arc(Math.random() * S, Math.random() * S, r, 0, 6.2832); g.fill();
@@ -391,6 +442,95 @@ function makeWindowTex() {
   return c;
 }
 
+/* 侧墙贴图：岩馆的板墙 + 一排贴着胶带的彩色胶点。
+   原来侧墙是一整块 0x414852 的死灰，一环绕视角就是两片黑板，房间没有边界。
+   这里按 2.44m（一块标准板宽）平铺：板缝、竖向木纹、t-nut 孔、几颗岩点和路线胶带。 */
+let sideWallCanvas = null, sideWallTex = null;
+function sideWallTexOf() {
+  if (sideWallTex) return sideWallTex;
+  if (!sideWallCanvas) {
+    const S = 512, cc = document.createElement('canvas');
+    cc.width = cc.height = S;
+    const g = cc.getContext('2d');
+    const PX = S / 2.44;                     /* 一个像素多少米 */
+    /* 底色：喷漆夹板，比远墙亮一档，房间才有前后关系 */
+    g.fillStyle = '#454d59'; g.fillRect(0, 0, S, S);
+    /* 竖木纹 */
+    for (let i = 0; i < 90; i++) {
+      const x = Math.random() * S, lw = 1 + Math.random() * 5;
+      g.strokeStyle = (Math.random() < .55 ? 'rgba(24,29,36,' : 'rgba(160,172,188,') + (.03 + Math.random() * .07).toFixed(3) + ')';
+      g.lineWidth = lw;
+      g.beginPath(); g.moveTo(x, 0);
+      g.bezierCurveTo(x + (Math.random() - .5) * 14, S * .35, x + (Math.random() - .5) * 14, S * .7, x + (Math.random() - .5) * 8, S);
+      g.stroke();
+    }
+    /* 板缝：一块板高 1.22m，横缝落在图的中线 */
+    g.fillStyle = 'rgba(12,16,21,.55)';
+    g.fillRect(0, 0, S, Math.max(2, .006 * PX));
+    g.fillRect(0, S / 2 - 1, S, Math.max(2, .006 * PX));
+    g.fillStyle = 'rgba(255,255,255,.03)'; g.fillRect(0, 2, S, S / 2 - 4);
+    g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, S / 2 + 2, S, S / 2 - 4);
+    /* t-nut 孔：0.2m 网格，压得很淡 */
+    for (let x = .1; x < 2.44; x += .2) for (let y = .1; y < 2.44; y += .2) {
+      g.fillStyle = 'rgba(10,13,18,.30)';
+      g.beginPath(); g.arc(x * PX, y * PX, Math.max(1, .006 * PX), 0, 6.2832); g.fill();
+    }
+    /* 几颗岩点：尺寸 6~15cm，颜色沿用原版那套岩点色 */
+    const pal = ['#c9553e', '#d99339', '#3d938a', '#5a76b8', '#9a6cb8', '#c2b143'];
+    for (let i = 0; i < 14; i++) {
+      const px = (.16 + Math.random() * 2.1) * PX;
+      const py = (.2 + Math.random() * 1.9) * PX;
+      const r = (.03 + Math.random() * .045) * PX;
+      const col = pal[(Math.random() * pal.length) | 0];
+      g.save();
+      g.translate(px, py);
+      g.rotate(Math.random() * 6.28);
+      g.fillStyle = 'rgba(6,8,11,.42)';
+      g.beginPath(); g.ellipse(0, r * .30, r * 1.12, r * 1.02, 0, 0, 6.2832); g.fill();
+      g.fillStyle = col;
+      g.beginPath();
+      const nn = 9;
+      for (let k = 0; k <= nn; k++) {
+        const th = k / nn * 6.2832;
+        const rr = r * (.78 + .30 * ((Math.sin(th * 3 + i) * .5 + .5)));
+        k ? g.lineTo(Math.cos(th) * rr, Math.sin(th) * rr) : g.moveTo(Math.cos(th) * rr, Math.sin(th) * rr);
+      }
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.20)'; g.lineWidth = Math.max(1, r * .12);
+      g.beginPath(); g.arc(0, 0, r * .90, Math.PI * 1.10, Math.PI * 1.90); g.stroke();
+      g.restore();
+    }
+    /* 路线胶带：两段斜贴的彩带 */
+    for (let i = 0; i < 2; i++) {
+      g.save();
+      g.translate((.5 + i * 1.1) * PX, (.9 + i * .5) * PX);
+      g.rotate(-.5 + i * .7);
+      g.fillStyle = i ? 'rgba(232,196,92,.62)' : 'rgba(122,192,214,.55)';
+      g.fillRect(-.22 * PX, -.018 * PX, .44 * PX, .036 * PX);
+      g.restore();
+    }
+    /* 顶部一条暖色反光：灯带打到墙上的那一带 */
+    const lg = g.createLinearGradient(0, 0, 0, S * .18);
+    lg.addColorStop(0, 'rgba(255,232,196,.16)');
+    lg.addColorStop(1, 'rgba(255,232,196,0)');
+    g.fillStyle = lg; g.fillRect(0, 0, S, S * .18);
+    /* 底部压暗，贴到地上不悬空 */
+    const vg = g.createLinearGradient(0, 0, 0, S);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(.78, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.34)');
+    g.fillStyle = vg; g.fillRect(0, 0, S, S);
+    sideWallCanvas = cc;
+  }
+  const t = new THREE.CanvasTexture(sideWallCanvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.userData.shared = true;
+  sideWallTex = t;
+  return t;
+}
+
 /* ---------- 空中的镁粉颗粒：一个 Points，一次 draw call ---------- */
 const DUST_N = 200;
 const dustPos = new Float32Array(DUST_N * 3);
@@ -456,65 +596,539 @@ function updateDust(dt) {
    这里按存档环境画一张暮色山景（渐变色带 + 两层山脊 + 霾带 + 少数星点），
    和 2.5D 那片天的调子一致。每个环境只画一次，缓存着。 */
 const backdropCache = {};
-function makeBackdrop(env) {
-  if (backdropCache[env]) return backdropCache[env];
+
+/* 岩馆大厅背景：顶棚灯槽 + 远墙 + 地垫。
+   原来是拿一张山景/别家岩馆的照片当背景板，透视和这块墙完全对不上，
+   一转视角就露出“两块空间拼在一起”的怪感。这里改成程序画的一间屋子。 */
+function makeGymBackdrop() {
   const W = 1024, H2 = 512;
   const c = document.createElement('canvas');
   c.width = W; c.height = H2;
   const g = c.getContext('2d');
-  const pal = env === 'indoor'
-    ? { top: '#171c28', mid: '#2b3040', low: '#6b5f66', hor: '#a67f66', ridgeA: '#3a4150', ridgeB: '#252b36', stars: 0 }
-    : env === 'outdoor'
-      ? { top: '#121a29', mid: '#1e2a3d', low: '#3c4a5e', hor: '#5d6a7a', ridgeA: '#2b3745', ridgeB: '#1a232e', stars: 40 }
-      : { top: '#0a0e16', mid: '#111725', low: '#1e2735', hor: '#33404f', ridgeA: '#1b2430', ridgeB: '#0f151d', stars: 110 };
-  const sky = g.createLinearGradient(0, 0, 0, H2);
-  sky.addColorStop(0, pal.top);
-  sky.addColorStop(.42, pal.mid);
-  sky.addColorStop(.70, pal.low);
-  sky.addColorStop(.86, pal.hor);
-  sky.addColorStop(1, pal.mid);
+  /* 顶棚 */
+  const ceil = g.createLinearGradient(0, 0, 0, H2 * 0.52);
+  ceil.addColorStop(0, '#1a2029');
+  ceil.addColorStop(.55, '#232a32');
+  ceil.addColorStop(1, '#2d343d');
+  g.fillStyle = ceil; g.fillRect(0, 0, W, H2 * 0.55);
+  /* 顶棚桁架：几条横向暗梁，带一点点上亮下暗 */
+  for (let i = 0; i < 4; i++) {
+    const y = 22 + i * 46 + i * i * 5;
+    const hgt = 6 + i * 3;
+    g.fillStyle = 'rgba(8,10,13,.85)';
+    g.fillRect(0, y, W, hgt);
+    g.fillStyle = 'rgba(148,160,176,.10)';
+    g.fillRect(0, y, W, 1);
+  }
+  /* 灯槽：远小近大，越靠下越宽 */
+  for (let i = 0; i < 3; i++) {
+    const y = 96 + i * 52;
+    const len = 150 + i * 66;
+    const cx2 = W * (0.30 + i * 0.19);
+    const grd = g.createLinearGradient(0, y, 0, y + 12 + i * 5);
+    grd.addColorStop(0, 'rgba(255,236,198,.30)');
+    grd.addColorStop(.5, 'rgba(255,232,190,.14)');
+    grd.addColorStop(1, 'rgba(255,226,180,0)');
+    g.fillStyle = grd;
+    g.fillRect(cx2 - len / 2, y, len, 12 + i * 5);
+    g.fillStyle = 'rgba(255,246,226,' + (0.90 - i * 0.10).toFixed(2) + ')';
+    g.fillRect(cx2 - len * 0.46, y, len * 0.92, 3 + i * 0.6);
+  }
+  /* 远墙：一层深灰的板墙，带竖向板缝 */
+  const wall = g.createLinearGradient(0, H2 * 0.5, 0, H2 * 0.86);
+  wall.addColorStop(0, '#3b4351');
+  wall.addColorStop(1, '#2b323c');
+  g.fillStyle = wall; g.fillRect(0, H2 * 0.5, W, H2 * 0.36);
+  g.strokeStyle = 'rgba(8,10,13,.55)'; g.lineWidth = 2;
+  for (let x = 0; x < W; x += 74) { g.beginPath(); g.moveTo(x, H2 * 0.5); g.lineTo(x, H2 * 0.86); g.stroke(); }
+  /* 远墙上的一道暖光：灯照到墙面的那块亮，房间才有纵深 */
+  const glow = g.createRadialGradient(W * 0.46, H2 * 0.62, 20, W * 0.46, H2 * 0.62, W * 0.42);
+  glow.addColorStop(0, 'rgba(255,214,158,.20)');
+  glow.addColorStop(1, 'rgba(255,200,140,0)');
+  g.fillStyle = glow; g.fillRect(0, H2 * 0.44, W, H2 * 0.48);
+  /* 远墙上的岩点：只是一片暗暗的色斑，够读出「那边还有一面墙」 */
+  const bpal = ['#7d4136', '#8a6432', '#37635e', '#41547e', '#6a4a80', '#867a34'];
+  for (let i = 0; i < 74; i++) {
+    const px = Math.random() * W;
+    const py = H2 * (0.52 + Math.random() * 0.30);
+    const r = 4 + Math.random() * 7;
+    g.fillStyle = 'rgba(0,0,0,.30)';
+    g.beginPath(); g.ellipse(px + 1.2, py + r * .35, r * 1.05, r * .55, 0, 0, 6.2832); g.fill();
+    g.fillStyle = bpal[(Math.random() * bpal.length) | 0];
+    g.globalAlpha = .52;
+    g.beginPath(); g.arc(px, py, r, 0, 6.2832); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(255,255,255,.08)';
+    g.beginPath(); g.arc(px - r * .28, py - r * .30, r * .48, 0, 6.2832); g.fill();
+  }
+  /* 灯带打到墙上的三道光柱：远墙不只一块平色，纵向有明暗 */
+  for (let i = 0; i < 3; i++) {
+    const lx = W * (0.22 + i * 0.28);
+    const lg2 = g.createLinearGradient(lx, H2 * 0.46, lx, H2 * 0.86);
+    lg2.addColorStop(0, 'rgba(255,226,182,.17)');
+    lg2.addColorStop(.55, 'rgba(255,220,175,.08)');
+    lg2.addColorStop(1, 'rgba(255,214,166,0)');
+    g.fillStyle = lg2;
+    g.fillRect(lx - 26, H2 * 0.46, 52, H2 * 0.42);
+  }
+  /* 地垫 */
+  const floor = g.createLinearGradient(0, H2 * 0.84, 0, H2);
+  floor.addColorStop(0, '#3b424c');
+  floor.addColorStop(1, '#272c34');
+  g.fillStyle = floor; g.fillRect(0, H2 * 0.84, W, H2 * 0.16);
+  g.fillStyle = 'rgba(150,168,188,.09)';
+  g.fillRect(0, H2 * 0.84, W, 2);
+  /* 地垫上一道灯带的反射：地面不是一块死板 */
+  const refl = g.createLinearGradient(0, H2 * 0.85, 0, H2);
+  refl.addColorStop(0, 'rgba(255,226,186,.10)');
+  refl.addColorStop(.45, 'rgba(255,226,186,.03)');
+  refl.addColorStop(1, 'rgba(255,226,186,0)');
+  g.fillStyle = refl; g.fillRect(W * 0.18, H2 * 0.85, W * 0.64, H2 * 0.15);
+  /* 暗角：边缘压暗，中间亮 */
+  const vig = g.createRadialGradient(W * 0.5, H2 * 0.52, H2 * 0.18, W * 0.5, H2 * 0.52, W * 0.66);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,.26)');
+  g.fillStyle = vig; g.fillRect(0, 0, W, H2);
+  return c;
+}
+
+/* ---------- 天球贴图（等距柱状）----------
+   户外原来用的是 CLIMB_ART 里那张 2D 天空照片，贴在一块 360×220 的平面上，
+   图上的太阳和山脊被拉得看不出形状；换一块天球之后，抬头是天顶、平视是地平线、
+   脚下是远处的地面，绕一整圈都接得上（所有山脊频率取整数周期，接缝处不打架）。 */
+const skyTexCache = {};
+function makeSkyDomeTex(env) {
+  if (skyTexCache[env]) return skyTexCache[env];
+  const night = env !== 'outdoor';
+  const W = 2048, H2 = 1024, HZ = H2 * 0.5;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H2;
+  const g = c.getContext('2d');
+
+  /* 天空：顶部 -> 地平线 */
+  const sky = g.createLinearGradient(0, 0, 0, HZ);
+  if (night) {
+    sky.addColorStop(0.00, '#04060b');
+    sky.addColorStop(0.36, '#0a111d');
+    sky.addColorStop(0.68, '#152437');
+    sky.addColorStop(0.90, '#233a52');
+    sky.addColorStop(1.00, '#33526d');
+  } else {
+    sky.addColorStop(0.00, '#1d2b44');
+    sky.addColorStop(0.32, '#41536f');
+    sky.addColorStop(0.58, '#7b7488');
+    sky.addColorStop(0.78, '#bd8b78');
+    sky.addColorStop(0.92, '#e8b58c');
+    sky.addColorStop(1.00, '#f7d5ad');
+  }
+  g.fillStyle = sky; g.fillRect(0, 0, W, HZ);
+
+  /* 脚下：地平线以下，被地面遮住大半，绕视角时露出来的部分要和地面同色系 */
+  const low = g.createLinearGradient(0, HZ, 0, H2);
+  if (night) { low.addColorStop(0, '#2c4560'); low.addColorStop(0.07, '#22374a'); low.addColorStop(0.30, '#16232f'); low.addColorStop(1, '#080b10'); }
+  else { low.addColorStop(0, '#e6c4a2'); low.addColorStop(0.06, '#c3a37c'); low.addColorStop(0.16, '#a68d6e'); low.addColorStop(0.42, '#86735c'); low.addColorStop(1, '#5c503f'); }
+  g.fillStyle = low; g.fillRect(0, HZ, W, H2 - HZ);
+
+  /* 星 / 云 */
+  if (night) {
+    for (let i = 0; i < 900; i++) {
+      const y = Math.pow(Math.random(), 1.35) * HZ * 0.94;
+      const a = 0.10 + Math.random() * 0.66 * (1 - y / HZ * 0.55);
+      g.fillStyle = 'rgba(226,236,255,' + a.toFixed(3) + ')';
+      const r = Math.random() < 0.90 ? 1 : 1.8;
+      g.beginPath(); g.arc(Math.random() * W, y, r * 0.7, 0, 6.2832); g.fill();
+    }
+    /* 银河：一条横贯的淡带（沿经度方向，首尾接得上） */
+    for (let i = 0; i < 3; i++) {
+      const hy = HZ * (0.30 + i * 0.05);
+      const grd = g.createLinearGradient(0, hy - 90, 0, hy + 90);
+      grd.addColorStop(0, 'rgba(160,182,232,0)');
+      grd.addColorStop(0.5, 'rgba(176,196,240,' + (0.040 - i * 0.008).toFixed(3) + ')');
+      grd.addColorStop(1, 'rgba(160,182,232,0)');
+      g.fillStyle = grd; g.fillRect(0, hy - 90, W, 180);
+    }
+    /* 月亮 + 月晕 */
+    const mx = W * 0.20, my = HZ * 0.52, mr = 30;
+    const mg = g.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 8);
+    mg.addColorStop(0, 'rgba(214,228,255,.28)');
+    mg.addColorStop(0.3, 'rgba(190,210,250,.09)');
+    mg.addColorStop(1, 'rgba(180,200,245,0)');
+    g.fillStyle = mg; g.fillRect(0, 0, W, HZ);
+    g.fillStyle = '#eff4ff';
+    g.beginPath(); g.arc(mx, my, mr, 0, 6.2832); g.fill();
+    g.fillStyle = 'rgba(196,206,226,.40)';
+    g.beginPath(); g.arc(mx - 9, my - 7, 7, 0, 6.2832); g.fill();
+    g.beginPath(); g.arc(mx + 8, my + 9, 4.5, 0, 6.2832); g.fill();
+  } else {
+    /* 云：一团一团的，不是一排细线。靠近地平线的地方按纬度拉宽，
+       否则等距柱状图一压，圆团就被挤成一条横线。 */
+    for (let i = 0; i < 20; i++) {
+      /* 贴图上方靠近球极，等距柱状图在那里被横向压成一条竖丝 —— 云不带去那里，
+         画面上方那几根「飘在天上的黑线」就是云被压细的结果 */
+      const cy = H2 * (0.24 + Math.random() * 0.30);
+      const lat = (0.5 - cy / H2) * Math.PI;
+      const stretch = Math.min(6, 1 / Math.max(0.17, Math.cos(lat)));
+      const cx0 = Math.random() * W;
+      const baseR = 14 + Math.random() * 30;
+      const cc = cy > H2 * 0.30 ? '255,206,166' : '206,216,238';
+      const ca = 0.10 + Math.random() * 0.09;
+      for (let j = 0; j < 6; j++) {
+        const ox = (j - 2.5) * baseR * 1.25 * stretch;
+        const oy = Math.sin(j * 1.7 + i) * baseR * 0.34;
+        const r = baseR * (0.62 + Math.random() * 0.55);
+        const qx = cx0 + ox, qy = cy + oy;
+        const rg = g.createRadialGradient(qx, qy, 0, qx, qy, Math.max(2, r * stretch));
+        rg.addColorStop(0, 'rgba(' + cc + ',' + (ca * 0.85).toFixed(3) + ')');
+        rg.addColorStop(0.55, 'rgba(' + cc + ',' + (ca * 0.40).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(' + cc + ',0)');
+        g.fillStyle = rg;
+        g.beginPath();
+        g.ellipse(qx, qy, r * stretch, r * 0.72, 0, 0, 6.2832);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    /* 太阳：低垂在地平线上方，三层光晕 */
+    const sx = W * 0.63, sy = HZ - H2 * 0.055;
+    const halo = g.createRadialGradient(sx, sy, 4, sx, sy, W * 0.20);
+    halo.addColorStop(0, 'rgba(255,248,220,.95)');
+    halo.addColorStop(0.06, 'rgba(255,232,182,.62)');
+    halo.addColorStop(0.20, 'rgba(255,198,136,.24)');
+    halo.addColorStop(0.50, 'rgba(242,164,112,.09)');
+    halo.addColorStop(1, 'rgba(220,140,100,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, W, HZ);
+    g.fillStyle = 'rgba(255,253,240,.96)';
+    g.beginPath(); g.arc(sx, sy, 17, 0, 6.2832); g.fill();
+    g.fillStyle = 'rgba(255,255,250,.50)';
+    g.beginPath(); g.arc(sx, sy, 30, 0, 6.2832); g.fill();
+  }
+
+  /* 山脊：三层，整数周期，绕一圈闭合 */
+  const ridgePath = (amp, seed, freq) => {
+    g.beginPath(); g.moveTo(0, HZ);
+    for (let x = 0; x <= W; x += 3) {
+      const u = x / W;
+      const n = Math.sin(u * 6.2832 * 3 + seed) * 0.46
+        + Math.sin(u * 6.2832 * 7 + seed * 1.7) * 0.28
+        + Math.sin(u * 6.2832 * 13 + seed * 2.3) * 0.16
+        + Math.sin(u * 6.2832 * 23 + seed * 3.1) * 0.10;
+      g.lineTo(x, HZ - amp * (n * 0.5 + 0.5));
+    }
+    g.lineTo(W, HZ); g.closePath();
+  };
+  const ridges = night
+    ? [[H2 * 0.052, 0.9, '#16243500', 0.90], [H2 * 0.040, 2.1, '#0e1723', 0.95], [H2 * 0.028, 4.4, '#060a11', 1]]
+    : [[H2 * 0.062, 0.7, '#a2a8b8', 0.40], [H2 * 0.050, 2.1, '#7e8598', 0.60], [H2 * 0.040, 4.4, '#575f73', 0.84], [H2 * 0.030, 6.2, '#343a49', 1]];
+  for (const [amp, seed, col, alpha] of ridges) {
+    g.globalAlpha = alpha;
+    ridgePath(amp, seed, 0);
+    g.fillStyle = col; g.fill();
+    g.globalAlpha = 1;
+  }
+
+  /* 地平线上的台地 / 岩塔：背景要有「石头」的形，不能只剩几条软波浪。
+     全部画在缝合线以外，绕一圈接得上。 */
+  if (!night) {
+    const butte = (u, wt, wb, hgt, col, alpha) => {
+      const x = u * W, baseY = HZ + 1;
+      g.globalAlpha = alpha; g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x - wb / 2, baseY);
+      g.lineTo(x - wt / 2 - wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x - wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2 + wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x + wb / 2, baseY);
+      g.closePath(); g.fill();
+      /* 迎光的一侧略亮：岩塔才有体积，不是一块剪影 */
+      g.globalAlpha = alpha * 0.5; g.fillStyle = '#c9a68a';
+      g.beginPath();
+      g.moveTo(x + wt / 2, baseY - hgt);
+      g.lineTo(x + wt / 2 + wb * 0.05, baseY - hgt * 0.52);
+      g.lineTo(x + wb / 2, baseY);
+      g.lineTo(x + wb / 2 - wb * 0.10, baseY);
+      g.closePath(); g.fill();
+      g.globalAlpha = 1;
+    };
+    const B = [
+      [0.055, 56, 158, 92, '#8a766c', .50], [0.165, 34, 98, 60, '#7a675e', .58],
+      [0.300, 74, 198, 108, '#6d5a4f', .66], [0.455, 46, 126, 76, '#645046', .72],
+      [0.610, 28, 84, 52, '#5a463d', .78], [0.775, 62, 176, 96, '#523f36', .84],
+      [0.905, 40, 108, 66, '#493830', .88]
+    ];
+    for (const [u, wt, wb, hgt, col, a] of B) butte(u, wt, wb, hgt, col, a);
+    /* 地平线薄雾：把岩塔的脚压进雾里，远近才分得开 */
+    const hz = g.createLinearGradient(0, HZ - 46, 0, HZ + 6);
+    hz.addColorStop(0, 'rgba(240,206,176,0)');
+    hz.addColorStop(1, 'rgba(240,206,176,.42)');
+    g.fillStyle = hz; g.fillRect(0, HZ - 46, W, 52);
+  }
+
+  /* 最前一层山脊上的林线 + （夜里）谷底灯火 */
+  if (night) {
+    for (let i = 0; i < 70; i++) {
+      const px = Math.random() * W;
+      const a = 0.24 + Math.random() * 0.5;
+      g.fillStyle = 'rgba(255,206,138,' + a.toFixed(3) + ')';
+      g.beginPath(); g.arc(px, HZ + 2 + Math.random() * 16, 0.9 + Math.random() * 1.4, 0, 6.2832); g.fill();
+    }
+  } else {
+    g.fillStyle = '#1b2430';
+    for (let i = 0; i < 420; i++) {
+      const u = Math.random();
+      const n = Math.sin(u * 6.2832 * 3 + 6.2) * 0.46
+        + Math.sin(u * 6.2832 * 7 + 6.2 * 1.7) * 0.28
+        + Math.sin(u * 6.2832 * 13 + 6.2 * 2.3) * 0.16
+        + Math.sin(u * 6.2832 * 23 + 6.2 * 3.1) * 0.10;
+      const y = HZ - H2 * 0.030 * (n * 0.5 + 0.5) + 2;
+      const hgt = 5 + Math.random() * 12, wid = hgt * 0.46;
+      /* 两笔：先画宽的暗底（树冠的外轮廓），再压一层窄的亮一点的面，
+         一排剪影才有前后两排树的层次，而不是一堆同样的针 */
+      g.fillStyle = '#1b2430';
+      g.beginPath(); g.moveTo(u * W, y - hgt); g.lineTo(u * W + wid, y + 2); g.lineTo(u * W - wid, y + 2);
+      g.closePath(); g.fill();
+      g.fillStyle = '#242f3d';
+      g.beginPath(); g.moveTo(u * W + 0.6, y - hgt * 0.94); g.lineTo(u * W + wid * 0.52, y + 2); g.lineTo(u * W - wid * 0.10, y + 2);
+      g.closePath(); g.fill();
+    }
+    /* 飞鸟 */
+    g.strokeStyle = 'rgba(36,34,38,.50)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+      const bx = Math.random() * W, by = H2 * (0.16 + Math.random() * 0.24), s = 4 + Math.random() * 5;
+      g.beginPath();
+      g.moveTo(bx - s, by + s * .30);
+      g.quadraticCurveTo(bx - s * .45, by - s * .34, bx, by + s * .06);
+      g.quadraticCurveTo(bx + s * .45, by - s * .34, bx + s, by + s * .30);
+      g.stroke();
+    }
+  }
+
+  /* 地平线雾带：把山、天、地缝在一起 */
+  const haze = g.createLinearGradient(0, HZ - H2 * 0.018, 0, HZ + H2 * 0.018);
+  if (night) { haze.addColorStop(0, 'rgba(60,92,124,0)'); haze.addColorStop(0.5, 'rgba(74,108,142,.20)'); haze.addColorStop(1, 'rgba(40,62,84,.10)'); }
+  else { haze.addColorStop(0, 'rgba(248,214,178,0)'); haze.addColorStop(0.5, 'rgba(248,214,178,.46)'); haze.addColorStop(1, 'rgba(226,196,166,.34)'); }
+  g.fillStyle = haze; g.fillRect(0, HZ - H2 * 0.018, W, H2 * 0.036);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.userData.shared = true;
+  skyTexCache[env] = t;
+  return t;
+}
+
+function makeBackdrop(env) {
+  if (backdropCache[env]) return backdropCache[env];
+  if (env === 'indoor') return (backdropCache.indoor = makeGymBackdrop());
+  const c = env === 'outdoor' ? makeOutdoorBackdrop() : makeNightBackdrop();
+  backdropCache[env] = c;
+  return c;
+}
+
+/* ---------- 户外：黄昏山谷 ----------
+   以前 outdoor 只有「天空渐变 + 两条很淡的山脊 + 一层灰霾」，一块岩壁孤零零挂在
+   一片蓝灰色里。这里按真实黄昏分层：天光 -> 云 -> 太阳 -> 四层山脊（越近越暗越实）
+   -> 树线 -> 谷底雾 -> 飞鸟。层数多、对比低，读起来才有纵深，而不是一张背景图。 */
+function makeOutdoorBackdrop() {
+  const W = 1536, H2 = 768;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H2;
+  const g = c.getContext('2d');
+
+  /* 天空：紫蓝 -> 玫瑰 -> 暖橙 -> 地平线奶白 */
+  const sky = g.createLinearGradient(0, 0, 0, H2 * 0.86);
+  sky.addColorStop(0.00, '#232f47');
+  sky.addColorStop(0.26, '#43546f');
+  sky.addColorStop(0.46, '#7a7286');
+  sky.addColorStop(0.62, '#b98a78');
+  sky.addColorStop(0.76, '#e0ab82');
+  sky.addColorStop(0.88, '#f4cfa6');
+  sky.addColorStop(1.00, '#f9dcbd');
   g.fillStyle = sky; g.fillRect(0, 0, W, H2);
 
-  /* 星点：只在高处，稀疏 */
-  for (let i = 0; i < pal.stars; i++) {
-    const a = .18 + Math.random() * .45;
-    g.fillStyle = `rgba(255,248,235,${a})`;
-    const r = Math.random() < .12 ? 1.7 : 1;
-    g.fillRect(Math.random() * W, Math.random() * H2 * .55, r, r);
-  }
-  /* 云层：几条水平拉长的软椭圆，压低对比，别在角落拉出棕色斜条 */
-  g.globalAlpha = .035;
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.ellipse(120 + i * 210, 96 + i * 26, 150 + Math.random() * 120, 5 + Math.random() * 5, 0, 0, 6.2832);
-    g.fill();
+  /* 高空稀薄云：横向拉长的椭圆，越靠下越暖 */
+  for (let i = 0; i < 26; i++) {
+    const cy = H2 * (0.10 + Math.random() * 0.42);
+    const cx = Math.random() * W;
+    const rx = 60 + Math.random() * 210;
+    const ry = 3 + Math.random() * 7;
+    const warm = cy / H2;
+    g.globalAlpha = 0.05 + Math.random() * 0.07;
+    g.fillStyle = warm > 0.34 ? 'rgba(255,214,178,1)' : 'rgba(206,216,236,1)';
+    g.beginPath(); g.ellipse(cx, cy, rx, ry, (Math.random() - .5) * .06, 0, 6.2832); g.fill();
   }
   g.globalAlpha = 1;
 
-  /* 两层山脊：远处淡、近处实 */
+  /* 太阳：低垂在右后方，三层光晕 + 亮核 */
+  const sx = W * 0.70, sy = H2 * 0.615;
+  const halo = g.createRadialGradient(sx, sy, 6, sx, sy, W * 0.30);
+  halo.addColorStop(0, 'rgba(255,246,214,.95)');
+  halo.addColorStop(0.05, 'rgba(255,232,180,.70)');
+  halo.addColorStop(0.18, 'rgba(255,196,132,.26)');
+  halo.addColorStop(0.46, 'rgba(240,160,110,.10)');
+  halo.addColorStop(1, 'rgba(220,140,100,0)');
+  g.fillStyle = halo; g.fillRect(0, 0, W, H2);
+  g.fillStyle = 'rgba(255,252,236,.95)';
+  g.beginPath(); g.arc(sx, sy, 15, 0, 6.2832); g.fill();
+  g.fillStyle = 'rgba(255,255,248,.55)';
+  g.beginPath(); g.arc(sx, sy, 26, 0, 6.2832); g.fill();
+
+  /* 四层山脊：远 -> 近，颜色越来越暗、越来越实 */
   const ridge = (base, amp, color, seed, alpha) => {
-    g.globalAlpha = alpha === undefined ? 1 : alpha;
+    g.globalAlpha = alpha;
     g.beginPath(); g.moveTo(0, H2);
-    for (let x = 0; x <= W; x += 6) {
-      const n = Math.sin((x + seed) * .0058) * .5 + Math.sin((x + seed) * .0143) * .3 + Math.sin((x + seed) * .0031) * .2;
+    for (let x = 0; x <= W; x += 4) {
+      const n = Math.sin((x + seed) * .0041) * .46
+        + Math.sin((x + seed) * .0129 + 1.7) * .28
+        + Math.sin((x + seed) * .0301 + 0.4) * .16
+        + Math.sin((x + seed) * .0061 + 3.1) * .10;
       g.lineTo(x, base - amp * (n * .5 + .5));
     }
     g.lineTo(W, H2); g.closePath();
     g.fillStyle = color; g.fill();
     g.globalAlpha = 1;
   };
-  ridge(330, 120, pal.ridgeA, 30, .85);
-  ridge(400, 90, pal.ridgeB, 260, 1);
+  ridge(H2 * 0.615, 118, '#9aa4b4', 17, 0.62);
+  ridge(H2 * 0.680, 96, '#6f7d90', 213, 0.82);
+  ridge(H2 * 0.745, 74, '#455061', 511, 0.94);
+  ridge(H2 * 0.815, 52, '#2b3442', 733, 1);
 
-  /* 山脚的霾：把山脊和地面接起来 */
-  const haze = g.createLinearGradient(0, 330, 0, H2);
-  haze.addColorStop(0, 'rgba(0,0,0,0)');
-  haze.addColorStop(.55, 'rgba(120,120,130,.16)');
-  haze.addColorStop(1, 'rgba(60,62,70,.42)');
-  g.fillStyle = haze; g.fillRect(0, 330, W, H2 - 330);
+  /* 最前一层山脊上的针叶林剪影：一墙小三角，让山有「林线」而不是一条光边 */
+  g.fillStyle = '#1b2430';
+  for (let i = 0; i < 240; i++) {
+    const x = Math.random() * W;
+    const y = H2 * 0.815 - 52 * ((Math.sin((x + 733) * .0041) * .46 + Math.sin((x + 733) * .0129 + 1.7) * .28 + Math.sin((x + 733) * .0301 + 0.4) * .16 + Math.sin((x + 733) * .0061 + 3.1) * .10) * .5 + .5) + 2;
+    const hgt = 5 + Math.random() * 13;
+    const wid = hgt * 0.34;
+    g.beginPath(); g.moveTo(x, y - hgt); g.lineTo(x + wid, y + 2); g.lineTo(x - wid, y + 2); g.closePath(); g.fill();
+  }
 
-  backdropCache[env] = c;
+  /* 谷底雾：横向一条，把山脚和近景地面连起来 */
+  const fog = g.createLinearGradient(0, H2 * 0.72, 0, H2);
+  fog.addColorStop(0, 'rgba(246,214,182,0)');
+  fog.addColorStop(0.34, 'rgba(246,214,182,.30)');
+  fog.addColorStop(0.66, 'rgba(232,196,168,.20)');
+  fog.addColorStop(1, 'rgba(150,124,106,.34)');
+  g.fillStyle = fog; g.fillRect(0, H2 * 0.72, W, H2 * 0.28);
+
+  /* 飞鸟：小的 V 形笔画，只在天空里 */
+  g.strokeStyle = 'rgba(36,34,38,.55)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 7; i++) {
+    const bx = W * (0.16 + Math.random() * 0.62);
+    const by = H2 * (0.14 + Math.random() * 0.26);
+    const s = 4 + Math.random() * 5;
+    g.beginPath();
+    g.moveTo(bx - s, by + s * .30);
+    g.quadraticCurveTo(bx - s * .45, by - s * .34, bx, by + s * .06);
+    g.quadraticCurveTo(bx + s * .45, by - s * .34, bx + s, by + s * .30);
+    g.stroke();
+  }
+  return c;
+}
+
+/* ---------- 无尽：深夜山谷 ----------
+   原来只有一层深蓝渐变 + 一百来颗方点。这里补银河带、分大小和亮度的星、
+   一圈月晕、三层几乎全黑的山脊，还有谷底一小簇灯火 —— 夜里才有「远处还有地方」的感觉。 */
+function makeNightBackdrop() {
+  const W = 1536, H2 = 768;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H2;
+  const g = c.getContext('2d');
+
+  const sky = g.createLinearGradient(0, 0, 0, H2 * 0.88);
+  sky.addColorStop(0.00, '#05070d');
+  sky.addColorStop(0.34, '#0b1220');
+  sky.addColorStop(0.62, '#16233a');
+  sky.addColorStop(0.82, '#243a55');
+  sky.addColorStop(1.00, '#33506b');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H2);
+
+  /* 银河：几条斜向的极淡宽带，叠一点颗粒感 */
+  g.save();
+  g.translate(W * 0.5, H2 * 0.34);
+  g.rotate(-0.42);
+  for (let i = 0; i < 5; i++) {
+    const bw = 60 + i * 46;
+    const grd = g.createLinearGradient(0, -bw, 0, bw);
+    grd.addColorStop(0, 'rgba(150,172,224,0)');
+    grd.addColorStop(0.5, 'rgba(168,188,232,' + (0.045 - i * 0.006).toFixed(3) + ')');
+    grd.addColorStop(1, 'rgba(150,172,224,0)');
+    g.fillStyle = grd;
+    g.fillRect(-W * 0.9, -bw, W * 1.8, bw * 2);
+  }
+  /* 银河里的密集暗星 */
+  for (let i = 0; i < 420; i++) {
+    const px = (Math.random() - .5) * W * 1.6;
+    const py = (Math.random() - .5) * 190;
+    g.fillStyle = 'rgba(214,226,255,' + (0.04 + Math.random() * 0.13).toFixed(3) + ')';
+    g.fillRect(px, py, 1.2, 1.2);
+  }
+  g.restore();
+
+  /* 星：大小、亮度都分层；最亮的几颗带十字光 */
+  for (let i = 0; i < 260; i++) {
+    const px = Math.random() * W, py = Math.random() * H2 * 0.62;
+    const t = Math.random();
+    const r = t < 0.86 ? 1 : (t < 0.97 ? 1.7 : 2.4);
+    g.fillStyle = 'rgba(232,240,255,' + (0.22 + Math.random() * 0.62).toFixed(3) + ')';
+    g.beginPath(); g.arc(px, py, r * .62, 0, 6.2832); g.fill();
+    if (t > 0.985) {
+      g.strokeStyle = 'rgba(220,232,255,.30)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(px - 7, py); g.lineTo(px + 7, py); g.stroke();
+      g.beginPath(); g.moveTo(px, py - 7); g.lineTo(px, py + 7); g.stroke();
+    }
+  }
+
+  /* 月亮：左上一枚，外圈月晕 + 一点表面暗斑 */
+  const mx = W * 0.22, my = H2 * 0.20, mr = 26;
+  const moonGlow = g.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 7);
+  moonGlow.addColorStop(0, 'rgba(214,228,255,.30)');
+  moonGlow.addColorStop(0.30, 'rgba(190,210,250,.10)');
+  moonGlow.addColorStop(1, 'rgba(180,200,245,0)');
+  g.fillStyle = moonGlow; g.fillRect(0, 0, W, H2);
+  g.fillStyle = '#eef3ff';
+  g.beginPath(); g.arc(mx, my, mr, 0, 6.2832); g.fill();
+  g.fillStyle = 'rgba(196,206,226,.42)';
+  g.beginPath(); g.arc(mx - 8, my - 6, 6, 0, 6.2832); g.fill();
+  g.beginPath(); g.arc(mx + 7, my + 8, 4, 0, 6.2832); g.fill();
+
+  /* 三层山脊，几乎全黑 */
+  const ridge = (base, amp, color, seed, alpha) => {
+    g.globalAlpha = alpha;
+    g.beginPath(); g.moveTo(0, H2);
+    for (let x = 0; x <= W; x += 4) {
+      const n = Math.sin((x + seed) * .0047) * .46
+        + Math.sin((x + seed) * .0137 + 1.2) * .28
+        + Math.sin((x + seed) * .0313 + 2.6) * .16
+        + Math.sin((x + seed) * .0067 + 0.9) * .10;
+      g.lineTo(x, base - amp * (n * .5 + .5));
+    }
+    g.lineTo(W, H2); g.closePath();
+    g.fillStyle = color; g.fill();
+    g.globalAlpha = 1;
+  };
+  ridge(H2 * 0.700, 104, '#101a27', 61, 0.9);
+  ridge(H2 * 0.775, 78, '#0a111b', 421, 0.96);
+  ridge(H2 * 0.845, 54, '#05090f', 897, 1);
+
+  /* 谷底灯火：一小簇一小簇暖点，越靠下越亮 */
+  for (let i = 0; i < 46; i++) {
+    const px = W * (0.08 + Math.random() * 0.84);
+    const py = H2 * (0.845 + Math.random() * 0.10);
+    const a = 0.30 + Math.random() * 0.55;
+    g.fillStyle = 'rgba(255,206,138,' + a.toFixed(3) + ')';
+    g.beginPath(); g.arc(px, py, 0.9 + Math.random() * 1.3, 0, 6.2832); g.fill();
+  }
+
+  /* 底部薄雾：让夜空和地面接在一起 */
+  const fog = g.createLinearGradient(0, H2 * 0.78, 0, H2);
+  fog.addColorStop(0, 'rgba(90,120,150,0)');
+  fog.addColorStop(0.55, 'rgba(90,120,150,.16)');
+  fog.addColorStop(1, 'rgba(60,80,104,.30)');
+  g.fillStyle = fog; g.fillRect(0, H2 * 0.78, W, H2 * 0.22);
   return c;
 }
 
@@ -540,6 +1154,108 @@ function disposeObject(o) {
   if (kids) for (let i = 0; i < kids.length; i++) disposeObject(kids[i]);
 }
 
+/* ---------- 室内墙面重绘 ----------
+   烘焙出来的是“竖纹木条 + 满墙等距螺丝”，远看像一排木栅栏，岩馆的墙不长这样。
+   这里在烘焙图上重画：涂装胶合板、横向板缝、稀疏 T 型螺母、镁粉手印。
+   颜色取岩馆最常见的浅木／米色，跟原来的暖调一致，只是把“栅栏感”拿掉。 */
+function repaintGymWall(cv, w) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const px = W / w.width, py = H / w.height;
+  g.clearRect(0, 0, W, H);
+  /* 底色：浅色涂装板，上亮下略暗，中间一圈灯光的暖调 */
+  const base = g.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, '#cbb79b');
+  base.addColorStop(0.42, '#d6c3a6');
+  base.addColorStop(1, '#b7a084');
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(W * 0.5, H * 0.62, W * 0.05, W * 0.5, H * 0.62, W * 0.62);
+  glow.addColorStop(0, 'rgba(255,232,196,.16)');
+  glow.addColorStop(1, 'rgba(255,226,186,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  /* 木纹：横向拉长、极淡的丝流，不是一根根竖条 */
+  for (let i = 0; i < 5200; i++) {
+    const y0 = Math.random() * H, x0 = Math.random() * W;
+    const len = (0.05 + Math.random() * 0.22) * px;
+    const a = 0.006 + Math.random() * 0.013;
+    g.strokeStyle = (Math.random() < 0.45 ? 'rgba(122,98,72,' : 'rgba(255,248,236,') + a.toFixed(3) + ')';
+    g.lineWidth = 0.5 + Math.random() * 1.3;
+    g.beginPath(); g.moveTo(x0, y0);
+    g.bezierCurveTo(x0 + len * .34, y0 + (Math.random() - .5) * 2.2,
+      x0 + len * .68, y0 + (Math.random() - .5) * 2.2, x0 + len, y0);
+    g.stroke();
+  }
+  /* 板缝：1.22m × 2.44m 的标准板，缝一条暗线 + 一条高光 */
+  const seamV = (x) => {
+    g.strokeStyle = 'rgba(52,40,28,.26)'; g.lineWidth = Math.max(1, px * 0.005);
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+    g.strokeStyle = 'rgba(255,248,236,.20)'; g.lineWidth = Math.max(1, px * 0.003);
+    g.beginPath(); g.moveTo(x + Math.max(1, px * 0.005), 0); g.lineTo(x + Math.max(1, px * 0.005), H); g.stroke();
+  };
+  const seamH = (y) => {
+    g.strokeStyle = 'rgba(52,40,28,.24)'; g.lineWidth = Math.max(1, py * 0.005);
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    g.strokeStyle = 'rgba(255,248,236,.18)'; g.lineWidth = Math.max(1, py * 0.003);
+    g.beginPath(); g.moveTo(0, y + Math.max(1, py * 0.005)); g.lineTo(W, y + Math.max(1, py * 0.005)); g.stroke();
+  };
+  for (let x = 1.22; x < w.width - 0.02; x += 1.22) seamV(x * px);
+  for (let y = 2.44; y < w.height - 0.02; y += 2.44) seamH(y * py);
+  /* 每张板一点点色差，整面墙才不是一张纯色塑料板 */
+  const nC = Math.ceil(w.width / 1.22), nR = Math.ceil(w.height / 2.44);
+  for (let i = 0; i < nC; i++) for (let j = 0; j < nR; j++) {
+    const hv = ((i * 37 + j * 91) % 17) / 17;
+    g.fillStyle = hv > 0.5 ? 'rgba(255,244,226,' + ((hv - 0.5) * 0.05).toFixed(3) + ')'
+      : 'rgba(72,54,34,' + ((0.5 - hv) * 0.05).toFixed(3) + ')';
+    g.fillRect(i * 1.22 * px, j * 2.44 * py, 1.22 * px, 2.44 * py);
+  }
+  /* T 型螺母：20cm 网格，拧着岩点的地方被岩点挡掉，剩下的小点只当质感 */
+  const step = 0.2032;
+  for (let y = step * 0.5; y < w.height; y += step) {
+    for (let x = step * 0.5; x < w.width; x += step) {
+      const X = x * px, Y = H - y * py;
+      g.fillStyle = 'rgba(58,44,30,.30)';
+      g.beginPath(); g.arc(X, Y, Math.max(1, px * 0.008), 0, 6.2832); g.fill();
+      g.fillStyle = 'rgba(255,250,240,.24)';
+      g.beginPath(); g.arc(X - Math.max(0.6, px * 0.003), Y - Math.max(0.6, px * 0.004), Math.max(0.6, px * 0.0035), 0, 6.2832); g.fill();
+    }
+  }
+  /* 镁粉手印：抓过的地方会留一片白，墙上才有“有人爬过”的痕迹 */
+  for (let i = 0; i < 70; i++) {
+    const X = Math.random() * W, Y = Math.random() * H;
+    const r = (0.04 + Math.random() * 0.13) * px;
+    const rg2 = g.createRadialGradient(X, Y, 0, X, Y, r);
+    rg2.addColorStop(0, 'rgba(250,248,242,' + (0.05 + Math.random() * 0.07).toFixed(3) + ')');
+    rg2.addColorStop(0.6, 'rgba(248,246,240,' + (0.04 + Math.random() * 0.05).toFixed(3) + ')');
+    rg2.addColorStop(1, 'rgba(248,246,240,0)');
+    g.fillStyle = rg2;
+    g.beginPath(); g.ellipse(X, Y, r, r * (0.7 + Math.random() * 0.6), Math.random() * 3, 0, 6.2832); g.fill();
+  }
+  /* 边角压暗，墙面有体积 */
+  const vig = g.createLinearGradient(0, 0, 0, H);
+  vig.addColorStop(0, 'rgba(40,30,20,.16)');
+  vig.addColorStop(0.18, 'rgba(40,30,20,0)');
+  vig.addColorStop(0.86, 'rgba(40,30,20,0)');
+  vig.addColorStop(1, 'rgba(40,30,20,.26)');
+  g.fillStyle = vig; g.fillRect(0, 0, W, H);
+}
+
+/* 每种室外岩壁的岩石配色。砂岩暖褐、花岗岩冷灰、海崖潮灰蓝、石灰岩浅奶灰、
+   长裂缝与岩塔偏红褐、风口与潮湿岩壁是冷调玄武/湿岩。
+   wall 是给烘焙贴图乘的色调，其余是岩体/碎石/雾/太阳/半球光/天球。 */
+const ROCK_PAL = {
+  'out-1': { wall: 0xffffff, massA: 0x8a6547, massB: 0x77543c, rockA: 0x8a7159, rockB: 0x6a5c4c, screeA: 0x8c7964, screeB: 0x9a8874, screeC: 0x6b5e50, ground: 0xf4ddbe, fog: 0xe6c4a2, sun: 0xffe0b6, hemi: 0xa7bdd2, sky: 0xffffff, ridge1: 0x6f6a7d, ridge2: 0x565268 },
+  'out-2': { wall: 0xdfe4e8, massA: 0x8d8e8a, massB: 0x71736c, rockA: 0x9a9b95, rockB: 0x6e716b, screeA: 0x8f918b, screeB: 0xa0a29c, screeC: 0x6c6f69, ground: 0xd7d8d2, fog: 0xdadfe2, sun: 0xfffbf2, hemi: 0xb6c7d8, sky: 0xd6e2ec, ridge1: 0x6d747c, ridge2: 0x565d66 },
+  'out-3': { wall: 0xc9d1d5, massA: 0x6d7274, massB: 0x565c5f, rockA: 0x757b7e, rockB: 0x4f5659, screeA: 0x6f7578, screeB: 0x7e8588, screeC: 0x51585b, ground: 0xb8bec0, fog: 0xc4ced6, sun: 0xfff4e6, hemi: 0x9db8cd, sky: 0xc6dae8, ridge1: 0x5d6b78, ridge2: 0x495663 },
+  'out-4': { wall: 0xe9e4d7, massA: 0xa29b8d, massB: 0x857e6e, rockA: 0x9f9686, rockB: 0x7c7464, screeA: 0x9a9282, screeB: 0xa8a090, screeC: 0x79715f, ground: 0xd8d2c3, fog: 0xc0c1b3, sun: 0xfff5e2, hemi: 0x93a0a0, sky: 0xaab5b4, ridge1: 0x6b6a63, ridge2: 0x555650 },
+  'out-5': { wall: 0xe8d8c8, massA: 0x7c5b45, massB: 0x614431, rockA: 0x836851, rockB: 0x5d4a38, screeA: 0x7b6350, screeB: 0x8a7160, screeC: 0x5b4636, ground: 0xefd1b1, fog: 0xdbbea2, sun: 0xffdcb0, hemi: 0xa89a8a, sky: 0xf1dfc7, ridge1: 0x74594a, ridge2: 0x5b4538 },
+  'out-6': { wall: 0xf0d9c8, massA: 0x996148, massB: 0x784933, rockA: 0x9b6a4f, rockB: 0x734b36, screeA: 0x94684f, screeB: 0xa3775c, screeC: 0x6c4630, ground: 0xf6d7bc, fog: 0xe7c7ab, sun: 0xffdbb6, hemi: 0xbaa08c, sky: 0xf7dfc5, ridge1: 0x8a6a58, ridge2: 0x6d5344 },
+  'out-7': { wall: 0xd7dee2, massA: 0x75797a, massB: 0x5c6163, rockA: 0x81868a, rockB: 0x585f62, screeA: 0x767b7e, screeB: 0x858b8e, screeC: 0x545a5d, ground: 0xcdd5d9, fog: 0xcfd8de, sun: 0xf2f8ff, hemi: 0xa9c2d8, sky: 0xcfe0ec, ridge1: 0x63707d, ridge2: 0x4d5a66 },
+  'out-8': { wall: 0xbcc4c2, massA: 0x59605d, massB: 0x454b48, rockA: 0x606864, rockB: 0x414845, screeA: 0x5c635f, screeB: 0x69716c, screeC: 0x3f4643, ground: 0xa9b3b0, fog: 0xb9c4c4, sun: 0xe8f2f6, hemi: 0x8fa6a8, sky: 0xb9c9cc, ridge1: 0x4e5b5d, ridge2: 0x3c4749 }
+};
+function rockPalette(w) {
+  return ROCK_PAL[w.id] || ROCK_PAL['out-1'];
+}
+
 function buildWorld3D(w, forced) {
   for (let i = wallGroup.children.length - 1; i >= 0; i--) {
     const o = wallGroup.children[i];
@@ -549,9 +1265,13 @@ function buildWorld3D(w, forced) {
   const hook = H();
   /* 贴图分辨率按岩壁实际宽度算：宽壁才不会被拉糊；
      同时卡住总像素——高壁上超 4096 就没法上传成一张贴图了 */
-  const wantPx = Math.round(w.width * 200);
+  const indoorW = w.env === 'indoor';
+  const PAL = rockPalette(w);
+  const TEXK = COARSE ? 0.72 : 1;
+  const wantPx = Math.round(w.width * (indoorW ? 260 : 200) * TEXK);
   const capPx = Math.floor(4096 * w.width / w.height);
-  const bake = hook.bakeWall(Math.max(1024, Math.min(3072, wantPx, capPx)));
+  /* 室内：墙上不再画岩点（岩点改真几何），贴图只留木板本身，所以可以多给点像素 */
+  const bake = hook.bakeWall(Math.max(1024, Math.min(3584, wantPx, capPx)), indoorW ? { noHolds: true } : null);
   if (!bake) return false;
 
   /* 岩点凹口：把「手能抓的每个口子」在图上补一层接触阴影，形状跟缝一致（长条 + 斜角）。
@@ -559,7 +1279,7 @@ function buildWorld3D(w, forced) {
   try {
     const bc = bake.canvas, bg2 = bc.getContext('2d');
     const sc2 = bc.width / w.width;
-    for (const h of (w.holds || [])) {
+    for (const h of (indoorW ? [] : (w.holds || []))) {
       const L = Math.max(0.06, h.len || (h.w || 30) * 0.02);
       const r = Math.max(0.05, (h.w || 30) * 0.0017);
       const px = h.x * sc2;
@@ -592,6 +1312,7 @@ function buildWorld3D(w, forced) {
     }
   } catch (e) { }
 
+  if (indoorW) { try { repaintGymWall(bake.canvas, w); } catch (e) { } }
   wallTex = new THREE.CanvasTexture(bake.canvas);
   wallTex.colorSpace = THREE.SRGBColorSpace;
   wallTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -610,17 +1331,20 @@ function buildWorld3D(w, forced) {
   geo.computeVertexNormals();
   geo.translate(0, 0, 0);
 
-  const mat = addRockDetail(new THREE.MeshStandardMaterial({
-    map: wallTex, roughness: .95, metalness: 0,
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: wallTex, roughness: indoorW ? .88 : .95, metalness: 0,
     normalMap: buildNormalMap(state.depth, w.height / w.width),
-    normalScale: new THREE.Vector2(0.95, 0.95),
+    normalScale: new THREE.Vector2(indoorW ? 0.45 : 0.60, indoorW ? 0.45 : 0.60),
     side: THREE.FrontSide
-  }));
+  });
+  if (!indoorW) wallMat.color.setHex(PAL.wall);   /* 同一张烘焙贴图换色调，花岗岩/石灰岩/湿岩各有各的石头色 */
+  const mat = indoorW ? addGymDetail(wallMat) : addRockDetail(wallMat);
   wallMesh = new THREE.Mesh(geo, mat);
   wallMesh.position.set(w.width / 2, w.height / 2, 0);
-  wallMesh.castShadow = true;
+  wallMesh.castShadow = false;   /* 一整面墙不需要给自己投影，阴影贴图那一遍省一整个 14 万顶点的绘制 */
   wallMesh.receiveShadow = true;
   wallGroup.add(wallMesh);
+  if (indoorW) buildHoldField(w);
 
   /* 岩体厚度：背后一层壳 + 四边裙，侧面看是一块有厚度的岩体
      背壳看不见细节，用低精度网格，省一半三角形 */
@@ -632,12 +1356,27 @@ function buildWorld3D(w, forced) {
     bp.setZ(i, -depthAt(bx, by) - T);
   }
   bodyGeo.computeVertexNormals();
-  const bodyMat = addRockDetail(new THREE.MeshStandardMaterial({ color: 0x6f767c, roughness: 1, flatShading: true, side: THREE.DoubleSide }));
+  /* 岩馆是包板做的，侧面露出的是整块胶合板的切口（浅木色），不是一块灰石头 */
+  /* 岩壁本体只画朝外那一面（背面永远朝墙里，看不见，双面等于白算一遍）。
+     四条裙边各有朝向，仍用双面材质单独画。 */
+  const bodyMat = addRockDetail(new THREE.MeshStandardMaterial({
+    color: w.env === 'indoor' ? 0x9a7b56 : 0x6f767c,
+    roughness: 1, flatShading: true, side: THREE.FrontSide
+  }));
   bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.position.copy(wallMesh.position);
   wallGroup.add(bodyMesh);
 
-  const skirtOf = (pts) => {
+  /* 底边那条裙从下面看只有半球环境光（几乎全黑），
+     给它的正面/背面颜色里掺一点岩壁自身的暖色，并加很轻的自发光，
+     即使从低角度看见，也是一块处在阴影里的岩体侧面。 */
+  const underMat = bodyMat.clone(); underMat.side = THREE.DoubleSide;
+  if (underMat.emissive) {
+    underMat.emissive.setHex(w.env === 'indoor' ? 0x1d1710 : 0x342a1e);
+    underMat.emissiveIntensity = 1;
+  }
+  underMat.color.set(w.env === 'indoor' ? 0x6f5942 : 0x6a6456);
+  const skirtOf = (pts, mat) => {
     const v = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
@@ -647,7 +1386,7 @@ function buildWorld3D(w, forced) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, bodyMat);
+    const m = new THREE.Mesh(g, mat || bodyMat);
     m.position.copy(wallMesh.position);
     wallGroup.add(m);
   };
@@ -660,25 +1399,43 @@ function buildWorld3D(w, forced) {
     Tp.push(new THREE.Vector3(x - w.width / 2, w.height / 2, -depthAt(x, w.height)));
     Bm.push(new THREE.Vector3(x - w.width / 2, -w.height / 2, -depthAt(x, 0)));
   }
-  skirtOf(L); skirtOf(R); skirtOf(Tp); skirtOf(Bm);
+  skirtOf(L, underMat); skirtOf(R, underMat); skirtOf(Tp); skirtOf(Bm, underMat);
 
   /* 地面 / 地垫（碎石 vs 岩馆地垫，带贴图与贴墙阴影带） */
   const indoor = w.env === 'indoor';
-  sun.intensity = indoor ? 2.12 : 2.16;
-  sun.color.set(indoor ? 0xfff1e2 : 0xfff3e2);
-  const groundGeo = new THREE.PlaneGeometry(w.width * 3 + 24, 26, 24, 8);
+  /* 户外换成黄昏：主光更低更暖，天光压下去一档，岩壁侧面才有逆光的红边 */
+  /* 夜间（无尽/极限那一档）不是「白天的光调暗」，是换一套光：
+     月亮从侧后方来、强度低、偏青蓝，半球光整体压下去 */
+  const nightW = !indoor && w.env !== 'outdoor';
+  sun.intensity = indoor ? 2.12 : (nightW ? 0.92 : 2.02);
+  sun.color.set(indoor ? 0xfff1e2 : (nightW ? 0xa8c4ea : 0xffe0b6));
+  if (w.env === 'outdoor') { sun.color.setHex(PAL.sun); }
+  if (!indoor && typeof hemi !== 'undefined' && hemi) { if (w.env === 'outdoor' && hemi.color) hemi.color.setHex(PAL.hemi); hemi.intensity = nightW ? 0.95 : 1.42; hemi.groundColor.setHex(nightW ? 0x121821 : 0x6d5844); if (hemi.color) hemi.color.setHex(nightW ? 0x33506e : 0xa7bdd2); }
+  /* 地面原来只有 26m 深，绕到侧面看就是一块断在半空的板，后面直接露出天球，
+     读成一道奶油色的墙。铺到 240m，接上远处大气雾，坡脚就真的连到地平线。 */
+  const groundGeo = new THREE.PlaneGeometry(w.width * 4 + 170, 320, 40, 88);
   const gpos = groundGeo.attributes.position;
   for (let i = 0; i < gpos.count; i++) {
     const gx2 = gpos.getX(i), gy2 = gpos.getY(i);
     gpos.setZ(i, (Math.random() - .5) * (indoor ? 0.006 : 0.02) + (indoor ? 0 : -Math.abs(gx2) * 0.0006));
   }
   groundGeo.computeVertexNormals();
+  /* 室外补一层距离雾：80m 内完全不动（岩壁近景不受影响），
+     到 340m 处彻底融进天球的地平线颜色，缝就看不见了。室内不挂雾，馆里那块远墙本来就有压暗。 */
+  if (indoor) {
+    if (scene.fog) scene.fog = null;
+  } else {
+    const fogCol = w.env === 'outdoor' ? PAL.fog : 0x2c4560;
+    scene.fog = new THREE.Fog(fogCol, 80, 280);
+  }
+
   const groundMat = new THREE.MeshStandardMaterial({
-    map: makeGroundTex(indoor), roughness: 1, metalness: 0
+    map: makeGroundTex(indoor), roughness: .99, metalness: 0, color: indoor ? 0xcdd2d7 : (nightW ? 0x7d8593 : PAL.ground)
   });
+  if (groundMat.map) groundMat.map.repeat.set(Math.max(16, Math.round((w.width * 4 + 170) / 4)), 108);
   groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.rotation.x = -Math.PI / 2;
-  groundMesh.position.set(w.width / 2, -0.03, 8);
+  groundMesh.position.set(w.width / 2, -0.03, 145);
   groundMesh.receiveShadow = true;
   wallGroup.add(groundMesh);
 
@@ -686,7 +1443,7 @@ function buildWorld3D(w, forced) {
   const aoMat = new THREE.MeshBasicMaterial({
     map: makeAOStripTex(),
     color: indoor ? 0x0a0d11 : 0x4a3b2e,
-    transparent: true, opacity: indoor ? .62 : .44, depthWrite: false
+    transparent: true, opacity: indoor ? .62 : .30, depthWrite: false
   });
   const aoGeo = new THREE.PlaneGeometry(w.width * 1.02, 1.25, 1, 1);
   const aoMesh = new THREE.Mesh(aoGeo, aoMat);
@@ -694,11 +1451,295 @@ function buildWorld3D(w, forced) {
   aoMesh.position.set(w.width / 2, 0.004, 0.62);
   wallGroup.add(aoMesh);
 
+
+  /* 户外：脚边的巨石、草丛和远处的针叶树。
+     不参与碰撞、不进玩法，只是让这块岩壁「站在一个地方」而不是悬在空中。 */
+  if (!indoor) {
+    /* 远山：真正的低多边形山体，不再只靠背后那张贴图 ——
+       转到侧面也立得住，被 80~280m 的距离雾吃掉一半，岩壁才有「站在一片山地里」的纵深 */
+    {
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x1d2430 : new THREE.Color(PAL.ridge1).multiplyScalar(.68), roughness: 1, flatShading: true });
+      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x141a22 : new THREE.Color(PAL.ridge2).multiplyScalar(.68), roughness: 1, flatShading: true });
+      const RN = 13;
+      for (let ri = 0; ri < RN; ri++) {
+        const rr = 26 + Math.random() * 30, rh = 16 + Math.random() * 26;
+        const rg = new THREE.ConeGeometry(rr, rh, 5 + (ri % 3), 1);
+        const rp = rg.attributes.position;
+        for (let k = 0; k < rp.count; k++) {
+          rp.setX(k, rp.getX(k) * (0.82 + ((k * 31) % 13) / 22));
+          rp.setZ(k, rp.getZ(k) * (0.82 + ((k * 47) % 11) / 20));
+        }
+        rg.computeVertexNormals();
+        const rm = new THREE.Mesh(rg, ri % 2 ? ridgeMat2 : ridgeMat);
+        rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 2.6) + (Math.random() - .5) * 40,
+          rh / 2 - 2 - Math.random() * 4, 175 + Math.random() * 95);
+        rm.rotation.y = Math.random() * Math.PI;
+        rm.scale.set(1 + Math.random() * .5, 1, 1 + Math.random() * .5);
+        rm.matrixAutoUpdate = false; rm.updateMatrix();
+        wallGroup.add(rm);
+      }
+    }
+    const rockMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.rockA, roughness: .96, flatShading: true }));
+    const rockMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.rockB, roughness: .98, flatShading: true }));
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x4c5a3a, roughness: 1, flatShading: true });
+    /* 底边那条裙已经换成暗部材质（暖褐 + 极轻自发光），
+       低角度看是一块处在阴影里的岩体侧面，不再需要额外铺一层坡带 ——
+       之前那条坡在近景里比地面亮一截，读成一条水泥坡道。 */
+
+    /* 坡带上的碎石：小、贴地、不投影（投影会把坡面压成一块黑），串在坡上来回 */
+    const screeMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.screeA, roughness: .95, flatShading: true }));
+    const screeMat2 = new THREE.MeshStandardMaterial({ color: PAL.screeB, roughness: .93, flatShading: true });
+    const screeMat3 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.screeC, roughness: .98, flatShading: true }));
+    const NSCR = Math.max(14, Math.round(w.width * 0.75));
+    /* 碎石：原来每颗都新建几何体 + 独立 mesh，近景几十个 draw call；
+       现在一个扰动过的二十面体 + 三桶 InstancedMesh，形状差异靠非均匀缩放和转角给 */
+    {
+      const base = new THREE.IcosahedronGeometry(1, 0);
+      const bp = base.attributes.position;
+      for (let k = 0; k < bp.count; k++) {
+        bp.setXYZ(k,
+          bp.getX(k) * (1.0 + ((k * 37) % 11) / 18),
+          bp.getY(k) * (0.38 + ((k * 53) % 7) / 30),
+          bp.getZ(k) * (1.0 + ((k * 71) % 13) / 21));
+      }
+      base.computeVertexNormals();
+      const buckets = [[], [], []], gmats = [screeMat, screeMat2, screeMat3];
+      for (let i = 0; i < NSCR; i++) {
+        const sx = (i + 0.5) / NSCR * w.width + (Math.random() - .5) * 0.8;
+        const sc = 0.10 + Math.random() * 0.19;
+        const outward = 0.20 + Math.random() * 0.55;
+        buckets[i % 4 === 0 ? 2 : (i % 3 === 0 ? 1 : 0)].push({
+          x: sx, y: -0.02 + sc * 0.30, z: outward * 1.05,
+          sx: sc * (0.85 + Math.random() * 0.35), sy: sc, sz: sc * (0.85 + Math.random() * 0.35),
+          rx: Math.random() * .35, ry: Math.random() * 6.28, rz: Math.random() * .35
+        });
+      }
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      for (let b = 0; b < 3; b++) {
+        const arr = buckets[b]; if (!arr.length) continue;
+        const im = new THREE.InstancedMesh(base, gmats[b], arr.length);
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          _e.set(o.rx, o.ry, o.rz); _q.setFromEuler(_e);
+          _p.set(o.x, o.y, o.z); _s.set(o.sx, o.sy, o.sz);
+          _m4.compose(_p, _q, _s); im.setMatrixAt(i, _m4);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.receiveShadow = true;
+        wallGroup.add(im);
+      }
+    }
+
+for (let i = 0; i < 7; i++) {
+      const sgn = i % 2 ? 1 : -1;
+      const bx = sgn * (w.width / 2 + 0.6 + Math.random() * 2.6) + w.width / 2;
+      const bz = 0.45 + Math.random() * 0.65;
+      const sc = 0.16 + Math.random() * 0.22;
+      const gg = new THREE.IcosahedronGeometry(sc, 0);
+      const gp = gg.attributes.position;
+      for (let k = 0; k < gp.count; k++) {
+        gp.setXYZ(k, gp.getX(k) * (0.8 + Math.random() * .5), gp.getY(k) * (0.62 + Math.random() * .4), gp.getZ(k) * (0.8 + Math.random() * .5));
+      }
+      gg.computeVertexNormals();
+      const m = new THREE.Mesh(gg, i % 3 ? rockMat : rockMat2);
+      m.position.set(bx, sc * 0.32, bz);
+      m.rotation.set(Math.random() * .4, Math.random() * 6.28, Math.random() * .4);
+      m.castShadow = true; m.receiveShadow = true;
+      wallGroup.add(m);
+      if (i % 2 === 0) {
+        const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(sc * 0.46, 0), mossMat);
+        moss.position.set(bx + sc * 0.3, sc * 0.52, bz + sc * 0.22);
+        moss.scale.set(1.2, 0.4, 1.2);
+        wallGroup.add(moss);
+      }
+    }
+    /* 草丛：几片交叉的窄三角，风一吹会动的是 2.5D 那边，这里只做剪影层 */
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x5a6440, roughness: 1, side: THREE.DoubleSide, flatShading: true });
+    /* 草丛：同一片交叉三角，16 株塞进一个 InstancedMesh（高度差异靠 y 缩放） */
+    {
+      const gg2 = new THREE.BufferGeometry();
+      gg2.setAttribute('position', new THREE.Float32BufferAttribute([
+        -0.055, 0, 0, 0.02, 1.0, 0, 0.075, 0, 0,
+        0, 0, -0.05, 0, 0.86, 0.03, 0, 0, 0.06
+      ], 3));
+      gg2.computeVertexNormals();
+      const im = new THREE.InstancedMesh(gg2, grassMat, 16);
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      for (let i = 0; i < 16; i++) {
+        const sgn = i % 2 ? 1 : -1;
+        const gx3 = w.width / 2 + sgn * (w.width / 2 + 0.3 + Math.random() * 4.2);
+        const gz3 = 0.6 + Math.random() * 6.4;
+        const hgt = 0.20 + Math.random() * 0.26;
+        _e.set(0, Math.random() * 6.28, 0); _q.setFromEuler(_e);
+        _p.set(gx3, 0.005, gz3);
+        _s.set(0.9 + Math.random() * 0.3, hgt, 0.9 + Math.random() * 0.3);
+        _m4.compose(_p, _q, _s); im.setMatrixAt(i, _m4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      wallGroup.add(im);
+    }
+    /* 远处两棵针叶树：只在侧面，做一个高度参照 */
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2f26, roughness: 1 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a362f, roughness: 1, flatShading: true });
+    {
+      /* 3 根树干 + 9 层锥 = 12 个 mesh，合成两个 InstancedMesh */
+      const trunkGeo = new THREE.CylinderGeometry(0.06, 0.10, 0.42, 6);
+      const coneGeo = new THREE.ConeGeometry(0.92, 0.50, 8);
+      const imT = new THREE.InstancedMesh(trunkGeo, trunkMat, 3);
+      const imC = new THREE.InstancedMesh(coneGeo, leafMat, 9);
+      const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
+            _p = new THREE.Vector3(), _s = new THREE.Vector3();
+      let ci = 0;
+      for (let i = 0; i < 3; i++) {
+        const sgn = i % 2 ? 1 : -1;
+        const tx = w.width / 2 + sgn * (w.width / 2 + 2.6 + i * 1.1);
+        const tz = 4.2 + i * 1.3;
+        const th = 2.4 + Math.random() * 1.6;
+        _e.set(0, 0, 0); _q.setFromEuler(_e);
+        _p.set(tx, th * 0.21, tz); _s.set(1, th, 1);
+        _m4.compose(_p, _q, _s); imT.setMatrixAt(i, _m4);
+        for (let k = 0; k < 3; k++) {
+          /* 三层锥要分明：半径差拉开、高度错开，才像一棵杉树而不是一个尖锥 */
+          _e.set(0, k * 0.4, 0); _q.setFromEuler(_e);
+          _p.set(tx, th * (0.30 + k * 0.21), tz);
+          _s.set(1 - k * 0.26, th * (1 - k * 0.16), 1 - k * 0.26);
+          _m4.compose(_p, _q, _s); imC.setMatrixAt(ci++, _m4);
+        }
+      }
+      imT.instanceMatrix.needsUpdate = true; imC.instanceMatrix.needsUpdate = true;
+      wallGroup.add(imT); wallGroup.add(imC);
+    }
+
+    /* ─── 岩壁要「长在山里」：背后一大块岩体、两侧肩部、脚下乱石 ───
+       之前从侧面看就是一块薄板立在空地上，边缘齐得像切过的木板。 */
+    function rockBlob(amp, seed) {
+      const g = new THREE.IcosahedronGeometry(1, 2);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const n = 1 + amp * (Math.sin(x * 3.1 + seed) * 0.5 + Math.sin(y * 4.3 + seed * 1.7) * 0.32 + Math.sin(z * 2.7 + seed * 2.3) * 0.2)
+                    + amp * 0.34 * Math.sin(x * 9.1 + y * 7.3 + z * 5.7 + seed * 3.3);
+        p.setXYZ(i, x * n, y * n, z * n);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    const massMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.massA, roughness: .97, flatShading: true }));
+    const massMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.massB, roughness: .98, flatShading: true }));
+
+    /* 壁背后的主体岩块：全部压在 z<0，不挡抓点 */
+    const MASS_D = 5.8, MASS_W = w.width + 2.4, MASS_H = w.height + 2.6;
+    const bg = new THREE.BoxGeometry(MASS_W, MASS_H, MASS_D, 34, 46, 14);
+    {
+      const bp2 = bg.attributes.position, bn2 = bg.attributes.normal;
+      for (let i = 0; i < bp2.count; i++) {
+        const vx = bp2.getX(i), vy = bp2.getY(i), vz = bp2.getZ(i);
+        if (vz > MASS_D / 2 - 0.001) continue;   /* 前脸保持平：它是贴墙那面 */
+        const n1 = Math.sin(vx * 0.6 + vy * 1.1) * 0.44 + Math.sin(vy * 1.9 + vz * 1.3) * 0.24
+                 + Math.sin(vx * 2.6 + vz * 1.9) * 0.16 + Math.sin(vx * 5.3 + vy * 4.1 + vz * 3.1) * 0.10
+                 + Math.sin(vx * 11.7 + vy * 9.3 + vz * 7.7) * 0.05;
+        const off = n1 * 0.42;
+        bp2.setXYZ(i, vx + bn2.getX(i) * off, vy + bn2.getY(i) * off, vz + bn2.getZ(i) * off);
+      }
+      bg.computeVertexNormals();
+    }
+    const core = new THREE.Mesh(bg, massMat);
+    core.position.set(w.width / 2, w.height * 0.5 + 0.10, -0.32 - MASS_D / 2);
+    core.castShadow = true; core.receiveShadow = true;
+    wallGroup.add(core);
+
+    const foot = new THREE.Mesh(rockBlob(0.20, 4.4), massMat2);
+    foot.position.set(w.width / 2, -0.48, -0.72);
+    foot.scale.set(w.width * 0.5 + 0.75, 0.88, 1.62);
+    foot.receiveShadow = true;
+    wallGroup.add(foot);
+
+    /* 两侧肩部：把薄板的左右边缘埋进岩体，转视角不再是一条直边 */
+    for (const sgn of []) {
+      const sh = new THREE.Mesh(rockBlob(0.17, 2.9 + sgn * 1.3), massMat2);
+      sh.position.set(w.width / 2 + sgn * (w.width * 0.50 + 1.05), w.height * 0.22, -2.15);
+      sh.scale.set(1.15, w.height * 0.40, 1.50);
+      sh.castShadow = true; sh.receiveShadow = true;
+      wallGroup.add(sh);
+      /* 肩部顶上再压一块，轮廓才不是个规整的球 */
+      const cap3 = new THREE.Mesh(rockBlob(0.22, 5.1 + sgn), massMat);
+      cap3.position.set(w.width / 2 + sgn * (w.width * 0.45 + 0.95), w.height * 0.50, -1.95);
+      cap3.scale.set(0.95, 0.85, 1.2);
+      wallGroup.add(cap3);
+    }
+
+    /* 脚下乱石：比之前大、有投影，踩在地上的东西才不是贴纸 */
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1;
+      const sc = 0.11 + Math.random() * 0.24;
+      const rx = w.width / 2 + side * (0.5 + Math.random() * w.width * 0.62);
+      const rz = 1.1 + Math.random() * 5.6;
+      const b = new THREE.Mesh(rockBlob(0.24, i * 1.9), i % 3 ? rockMat : rockMat2);
+      b.position.set(rx, sc * 0.34, rz);
+      b.scale.set(sc * (1 + Math.random() * .5), sc * (0.55 + Math.random() * .4), sc * (1 + Math.random() * .5));
+      b.rotation.set(Math.random() * .5, Math.random() * 6.28, Math.random() * .5);
+      b.castShadow = true; b.receiveShadow = true;
+      wallGroup.add(b);
+    }
+
+    /* 墙的左右边缘用一摞岩块包住：不然从侧面看就是一块切得笔直的板 */
+    for (const sgn of []) {
+      for (let k = 0; k < 9; k++) {
+        const yy = 0.25 + (w.height - 0.6) * k / 8 + (Math.random() - .5) * 0.22;
+        const rr = 0.48 + Math.random() * 0.46;
+        const edge = new THREE.Mesh(rockBlob(0.26, k * 3.1 + sgn * 1.7 + yy), k % 2 ? massMat : massMat2);
+        edge.position.set(
+          w.width / 2 + sgn * (w.width * 0.5 + rr * 0.26 + Math.random() * 0.12),
+          yy,
+          -1.25 - Math.random() * 0.45
+        );
+        edge.scale.set(rr * 0.95, rr * (1.0 + Math.random() * .5), rr * 0.85);
+        edge.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+        edge.castShadow = true;
+        wallGroup.add(edge);
+      }
+    }
+
+    /* 墙顶一道岩檐：绕着往上看，顶边不再是切齐的一条线 */
+    const crest = new THREE.Mesh(rockBlob(0.16, 8.8), massMat);
+    crest.position.set(w.width / 2, w.height * 0.985, -1.05);
+    crest.scale.set(w.width * 0.5 + 0.35, 1.15, 1.75);
+    crest.castShadow = true;
+    wallGroup.add(crest);
+
+    /* 墙脚乱石堆：把墙和地面接上，别让墙像插在地上的一块板 */
+    for (let i = 0; i < 14; i++) {
+      const tt = (i + 0.5) / 14;
+      const bx2 = w.width * (tt * 0.98 + 0.01) + (Math.random() - .5) * 0.6;
+      const sc2 = 0.42 + Math.random() * 0.55;
+      const bl = new THREE.Mesh(rockBlob(0.22, 11 + i * 1.7), i % 2 ? massMat : massMat2);
+      bl.position.set(bx2, sc2 * 0.30 - 0.10, -0.18 - Math.random() * 0.55);
+      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.72 + Math.random() * .4), sc2 * (1.0 + Math.random() * .4));
+      bl.rotation.set(Math.random() * .5, Math.random() * 6.28, Math.random() * .5);
+      bl.castShadow = true; bl.receiveShadow = true;
+      wallGroup.add(bl);
+    }
+
+    /* 远处另一座岩塔：从侧面看过去有「山」的层次，不是一大片空天 */
+    const farMat = new THREE.MeshBasicMaterial({ color: 0x8f6f58, fog: false });
+    for (let i = 0; i < 3; i++) {
+      const t = new THREE.Mesh(rockBlob(0.18, 7.3 + i * 2.1), farMat);
+      t.position.set(w.width / 2 + (i - 1) * (w.width * 0.9 + 6), 6 + i * 2.4, -38 - i * 16);
+      t.scale.set(11 + i * 4, 15 + i * 6, 11 + i * 4);
+      wallGroup.add(t);
+    }
+  }
+
   /* 室内：补两面侧墙 + 一条顶部框，转视角时不会看见「悬空一张板」
      房间比岩壁每侧再宽出 RM：环绕半径 6.2m，房间太窄相机会被甩到墙外（一片全黑） */
   if (indoor) {
     const RM = 3.4, roomL = -RM, roomR = w.width + RM, roomD = 18, roomZ = 8;
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x414852, roughness: .98, side: THREE.DoubleSide });
+    /* 侧墙换成带板缝、木纹、胶点和胶带的板墙贴图：环绕视角时房间才有边界 */
+    const sTex = sideWallTexOf();
+    sTex.repeat.set(roomD / 2.44, (w.height * 1.15) / 2.44);
+    const sideMat = new THREE.MeshStandardMaterial({ map: sTex, roughness: .96, side: THREE.DoubleSide, emissive: 0x171c24, emissiveIntensity: 1 });
     const wainMat = new THREE.MeshStandardMaterial({ color: 0x2f353d, roughness: 1, side: THREE.DoubleSide });
     for (const sx of [roomL, roomR]) {
       const sg = new THREE.PlaneGeometry(roomD, w.height * 1.15);
@@ -720,23 +1761,39 @@ function buildWorld3D(w, forced) {
     cap.position.set(w.width / 2, w.height * 1.02, roomZ);
     wallGroup.add(cap);
     /* 墙脚踢脚线（岩馆墙板都有这一条） */
-    const kbGeo = new THREE.BoxGeometry(w.width, 0.34, 0.18);
-    const kbMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: .95 });
+    const kbGeo = new THREE.BoxGeometry(w.width, 0.52, 0.24);
+    const kbMat = new THREE.MeshStandardMaterial({ color: 0x323940, roughness: .95 });
     const kb = new THREE.Mesh(kbGeo, kbMat);
-    kb.position.set(w.width / 2, 0.17, 0.09);
+    kb.position.set(w.width / 2, 0.26, 0.12);
     kb.castShadow = true; kb.receiveShadow = true;
     wallGroup.add(kb);
+
+    /* 岩壁左右两根立柱 + 顶帽：把这块墙「装进」岩馆里。
+       之前两侧直接看到背景板的最外圈（一片压黑的深灰），墙像是悬在半空的板子。 */
+    for (const sgn of [-1, 1]) {
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x3b424b, roughness: .92 });
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.44, w.height * 1.08, 1.2), postMat);
+      post.position.set(w.width / 2 + sgn * (w.width / 2 + 0.36), w.height * 0.54, 0.42);
+      post.castShadow = true; post.receiveShadow = true;
+      wallGroup.add(post);
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x565e66, roughness: .88 });
+      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.13, 1.34), capMat);
+      cap2.position.set(post.position.x, w.height * 1.06, 0.42);
+      wallGroup.add(cap2);
+    }
 
     /* 两侧高窗：暮色天光 + 远山剪影，转视角时房间才「有窗外」 */
     const winTex = new THREE.CanvasTexture(makeWindowTex());
     winTex.colorSpace = THREE.SRGBColorSpace;
     winTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    const winMat = new THREE.MeshBasicMaterial({ map: winTex, fog: false, side: THREE.DoubleSide });
-    const winW = 15, winH = w.height * 0.56;
+    const winMat = /* 窗原来是一整块没压暗的天光，15m 宽的高窗在环绕视角里变成两大片青绿三角，
+       抢过岩壁；收小、压暗，只当房间背后的光源 */
+    new THREE.MeshBasicMaterial({ map: winTex, fog: false, side: THREE.DoubleSide, color: 0x8d9aa9 });
+    const winW = 6.5, winH = w.height * 0.34;
     for (const sx of [roomL, roomR]) {
       const wm = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), winMat);
       wm.rotation.y = Math.PI / 2;
-      wm.position.set(sx + (sx === roomL ? .06 : -.06), w.height * 0.62, 7.4);
+      wm.position.set(sx + (sx === roomL ? .06 : -.06), w.height * 0.70, 7.4);
       wallGroup.add(wm);
     }
 
@@ -750,6 +1807,11 @@ function buildWorld3D(w, forced) {
       const shade = new THREE.Mesh(new THREE.BoxGeometry(w.width * 0.64, 0.10, 0.40), shadeMat);
       shade.position.set(w.width / 2, w.height * 1.02 - 0.22, lz);
       wallGroup.add(shade);
+    }
+    for (const fl of [[0.22, 0.28, 2.0, 5.0, 5.5], [0.78, 0.28, 2.0, 5.0, 5.5]]) {
+      const pf = new THREE.PointLight(0xffe8cc, 5.2, 16, 2);
+      pf.position.set(w.width * fl[0], fl[2], fl[4]);
+      wallGroup.add(pf);
     }
     for (const fx of [0.28, 0.72]) {
       const pl = new THREE.PointLight(0xffe6c4, 14, 24, 2);
@@ -769,12 +1831,95 @@ function buildWorld3D(w, forced) {
     const poolTex = new THREE.CanvasTexture(poolCv);
     poolTex.colorSpace = THREE.SRGBColorSpace;
     const pool = new THREE.Mesh(
-      new THREE.PlaneGeometry(w.width * 1.5, 9),
-      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .5, fog: false })
+      new THREE.PlaneGeometry(w.width * 1.8, 13),
+      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .52, fog: false })
     );
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(w.width / 2, 0.012, 3.6);
+    pool.position.set(w.width / 2, 0.012, 4.2);
     wallGroup.add(pool);
+
+    /* ─── 把「一块墙」变成「一个馆」：摔跤垫、地上道具、钢架射灯 ───
+       原来岩壁下面就是一大片空地板，转视角只有墙和地，读成一块板子立在空场里。 */
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x333b43, roughness: .58, metalness: .42 });
+    const matCv = document.createElement('canvas');
+    matCv.width = matCv.height = 128;
+    const mg2 = matCv.getContext('2d');
+    mg2.fillStyle = '#2b3540'; mg2.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 3200; i++) {
+      const v = Math.random();
+      mg2.fillStyle = v > .5 ? 'rgba(255,255,255,' + (0.018 + Math.random() * 0.05).toFixed(3) + ')'
+                             : 'rgba(0,0,0,' + (0.03 + Math.random() * 0.09).toFixed(3) + ')';
+      mg2.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.6, 1 + Math.random() * 1.4);
+    }
+    const matTex = new THREE.CanvasTexture(matCv);
+    matTex.wrapS = matTex.wrapT = THREE.RepeatWrapping;
+    matTex.repeat.set(2.2, 1.7);
+    matTex.colorSpace = THREE.SRGBColorSpace;
+    const matMat = new THREE.MeshStandardMaterial({ map: matTex, color: 0xffffff, roughness: .99 });
+    const matTopMat = new THREE.MeshStandardMaterial({ map: matTex, color: 0x9aa6b2, roughness: .97 });
+
+    /* 摔跤垫：贴墙一排，接缝错开 */
+    for (let i = 0; i < 3; i++) {
+      const mw = 1.85, md = 1.35, mx = 0.55 + i * (mw + 0.04);
+      if (mx + mw > w.width - 0.35) break;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.15, md), matMat);
+      m.position.set(mx + mw / 2, 0.075, 0.42 + md / 2);
+      m.castShadow = true; m.receiveShadow = true;
+      wallGroup.add(m);
+      const mt = new THREE.Mesh(new THREE.BoxGeometry(mw - 0.06, 0.028, md - 0.06), matTopMat);
+      mt.position.set(m.position.x, 0.158, m.position.z);
+      wallGroup.add(mt);
+    }
+
+    /* 地上：粉袋桶、刷子杯、水壶、盘起来的绳 */
+    const gearMat = new THREE.MeshStandardMaterial({ color: 0xe4e7e9, roughness: .72 });
+    const gearDark = new THREE.MeshStandardMaterial({ color: 0x3d4a56, roughness: .84 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb8552f, roughness: .93 });
+    const chalkBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.145, 0.30, 14), gearMat);
+    chalkBucket.position.set(1.05, 0.15, 1.62); chalkBucket.castShadow = true; wallGroup.add(chalkBucket);
+    const bucketRim = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.018, 6, 16), gearDark);
+    bucketRim.rotation.x = Math.PI / 2; bucketRim.position.set(1.05, 0.30, 1.62); wallGroup.add(bucketRim);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.36, 12), gearDark);
+    cup.position.set(1.46, 0.18, 1.80); cup.castShadow = true; wallGroup.add(cup);
+    for (let i = 0; i < 3; i++) {
+      const hdy = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.40, 6), new THREE.MeshStandardMaterial({ color: 0xc9ae86, roughness: .9 }));
+      hdy.position.set(1.46 + Math.cos(i * 2.1) * 0.035, 0.40, 1.80 + Math.sin(i * 2.1) * 0.035);
+      hdy.rotation.z = Math.cos(i * 2.1) * 0.22; hdy.rotation.x = Math.sin(i * 2.1) * 0.22;
+      wallGroup.add(hdy);
+    }
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.23, 12), new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: .5, metalness: .1 }));
+    bottle.position.set(1.78, 0.115, 1.60); bottle.castShadow = true; wallGroup.add(bottle);
+    const bottleCap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 10), gearDark);
+    bottleCap.position.set(1.78, 0.25, 1.60); wallGroup.add(bottleCap);
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.055, 7, 18), ropeMat);
+    coil.rotation.x = Math.PI / 2; coil.position.set(w.width - 1.25, 0.06, 1.85);
+    coil.castShadow = true; wallGroup.add(coil);
+
+    /* 顶部钢架：横梁 + 吊杆 + 三盏射灯，岩壁是「装上墙的」，不是立在空场里的 */
+    const beamY = w.height * 1.045;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w.width + 1.0, 0.17, 0.17), steelMat);
+    beam.position.set(w.width / 2, beamY, 0.66); beam.castShadow = true; wallGroup.add(beam);
+    for (let i = 0; i <= 6; i++) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.40, 6), steelMat);
+      rod.position.set(0.30 + (w.width - 0.60) * i / 6, beamY - 0.28, 0.66);
+      wallGroup.add(rod);
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 6), steelMat);
+      nut.position.set(rod.position.x, beamY - 0.09, 0.66);
+      wallGroup.add(nut);
+    }
+    const spotBody = new THREE.MeshStandardMaterial({ color: 0x252b31, roughness: .66, metalness: .45 });
+    const spotGlow = new THREE.MeshBasicMaterial({ color: 0xfff1da, fog: false });
+    for (let i = 0; i < 3; i++) {
+      const sx = w.width * (0.20 + i * 0.30);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.36, 6), steelMat);
+      arm.position.set(sx, beamY - 0.46, 0.90); arm.rotation.x = 0.42; wallGroup.add(arm);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.165, 0.27, 14), spotBody);
+      head.position.set(sx, beamY - 0.64, 1.06); head.rotation.x = 0.60;
+      head.castShadow = true; wallGroup.add(head);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.132, 14), spotGlow);
+      lens.position.set(sx, beamY - 0.75, 1.16); lens.rotation.x = -Math.PI / 2 + 0.60;
+      wallGroup.add(lens);
+    }
 
     seedDust(w);
   } else {
@@ -783,7 +1928,10 @@ function buildWorld3D(w, forced) {
 
   /* 背景 */
   const art = (window.CLIMB_ART || {});
-  const img = indoor ? art.gym : art.sky;
+  /* 室内不再用那张“别的岩馆照片”：它跟这块墙的透视对不上，一转视角就是“背景好奇怪”。
+     改成程序画的岩馆大厅（顶棚灯槽 + 远墙 + 地垫）。 */
+  const useDome = !indoor;
+  const img = null;
   /* 背景板每次重建都新造一张 CanvasTexture，旧的一定要先还掉，否则换关一路涨 */
   if (bgMat.map) { bgMat.map.dispose(); bgMat.map = null; }
   if (img && img.complete !== false && img.width) {
@@ -794,6 +1942,15 @@ function buildWorld3D(w, forced) {
     const t = new THREE.CanvasTexture(makeBackdrop(w.env));
     t.colorSpace = THREE.SRGBColorSpace;
     bgMat.map = t; bgMat.color.set(0xffffff); bgMat.needsUpdate = true;
+  }
+
+  /* 室内留那块跟在相机后面的平板（岩馆大厅本身就是一张图）；户外换天球 */
+  skyDome.visible = useDome;
+  bgMesh.visible = !useDome;
+  if (useDome) {
+    skyDome.material.map = makeSkyDomeTex(w.env === 'outdoor' ? 'outdoor' : 'night');
+    skyDome.material.color.setHex(w.env === 'outdoor' ? PAL.sky : 0xffffff);
+    skyDome.material.needsUpdate = true;
   }
 
   state.built = true;
@@ -811,15 +1968,15 @@ const aoQuad = (() => {
   c.width = c.height = 128;
   const g = c.getContext('2d');
   const rg = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  rg.addColorStop(0, 'rgba(0,0,0,.52)');
-  rg.addColorStop(.55, 'rgba(0,0,0,.22)');
+  rg.addColorStop(0, 'rgba(0,0,0,.60)');
+  rg.addColorStop(.55, 'rgba(0,0,0,.26)');
   rg.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 1.18),
-    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: .6 })
+    new THREE.PlaneGeometry(0.86, 1.14),
+    new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: .20 })
   );
   m.renderOrder = -1;
   climber.add(m);
@@ -867,11 +2024,11 @@ const TEX = {
     grain(g, S, 14000, .06);
     /* 沿长度方向的褶皱：宽的明暗带 + 细的压痕，全部竖向走，贴到胳膊腿上不会变成一圈圈 */
     for (let i = 0; i < 26; i++) {
-      const x = Math.random() * S, w = S * (.008 + Math.random() * .035);
+      const x = Math.random() * S, w = S * (.006 + Math.random() * .018);
       const dark = Math.random() < .55;
       g.fillStyle = dark
-        ? 'rgba(92,34,8,' + (.05 + Math.random() * .10).toFixed(3) + ')'
-        : 'rgba(255,206,158,' + (.04 + Math.random() * .07).toFixed(3) + ')';
+        ? 'rgba(92,34,8,' + (.025 + Math.random() * .05).toFixed(3) + ')'
+        : 'rgba(255,206,158,' + (.02 + Math.random() * .04).toFixed(3) + ')';
       g.beginPath();
       g.moveTo(x, 0);
       g.bezierCurveTo(x + (Math.random() - .5) * S * .10, S * .33, x + (Math.random() - .5) * S * .10, S * .66, x, S);
@@ -1041,6 +2198,37 @@ const ROCK = (function () {
   return { albedo: mk(ca, true), normal: mk(cn, false), ready: true };
 })();
 
+
+/* 树脂岩点的细节层：世界坐标的细颗粒 + 粉笔灰，近看是模压塑料，不是一块橡皮泥 */
+function addResinDetail(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockA = { value: ROCK.albedo };
+    sh.vertexShader = 'varying vec3 vHWorld;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vHWorld = (modelMatrix * vec4(position, 1.0)).xyz;'
+    );
+    sh.fragmentShader =
+      'uniform sampler2D rockA;\nvarying vec3 vHWorld;\n' +
+      sh.fragmentShader
+        .replace('#include <map_fragment>',
+          '#include <map_fragment>\n' +
+          '  vec3 g1 = texture2D(rockA, vHWorld.xy * 42.0 + vHWorld.z * 9.0).rgb;\n' +
+          '  vec3 g2 = texture2D(rockA, vHWorld.xy * 130.0).rgb;\n' +
+          '  diffuseColor.rgb *= mix(vec3(1.0), g1, 0.30) * mix(vec3(1.0), g2, 0.17);\n' +
+          '  float ch = texture2D(rockA, vHWorld.xy * 5.5).r;\n' +
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.93, 0.90), smoothstep(0.55, 0.92, ch) * 0.30);\n' +
+          /* 手常抓的那一圈被粉笔磨得发白：靠摩擦把树脂的亮面提起来 */
+          '  float rub = smoothstep(0.42, 1.02, texture2D(rockA, vHWorld.xy * 3.30 + 0.41).r);\n' +
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + 0.045, rub * 0.34);\n')
+        .replace('#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\n' +
+          '  vec3 hn = texture2D(rockA, vHWorld.xy * 90.0).rgb * 2.0 - 1.0;\n' +
+          '  normal = normalize(normal + (viewMatrix * vec4(hn.xy * 0.15, 0.0, 0.0)).xyz);\n');
+  };
+  mat.customProgramCacheKey = () => 'resindetail-v2';
+  return mat;
+}
+
 /* 把细节层挂到岩壁材质上：世界坐标 uv，两张图按 0.9m / 0.32m 叠加，弱一点的第二层做法线 */
 function addRockDetail(mat) {
   mat.onBeforeCompile = (sh) => {
@@ -1069,6 +2257,265 @@ function addRockDetail(mat) {
   mat.customProgramCacheKey = () => 'rockdetail-v1';
   return mat;
 }
+
+/* ---------- 室内：合板墙的细节层 ----------
+   烘焙图给的只是“整块木板的大调子”，一块 9×10m 的墙面用它铺满，近看就是被拉开的糊。
+   这里按世界坐标再叠三样东西：沿板长方向的木纹、1.22×2.44 的板缝、0.2m 一个的螺栓孔。
+   全部跟着真实米数走，镜头贴到脸上也不会变形。 */
+function addGymDetail(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockA = { value: ROCK.albedo };
+    sh.uniforms.rockN = { value: ROCK.normal };
+    sh.vertexShader = 'varying vec2 vRockXZ;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vRockXZ = (modelMatrix * vec4(position, 1.0)).xy;'
+    );
+    sh.fragmentShader =
+      'uniform sampler2D rockA;\nuniform sampler2D rockN;\nvarying vec2 vRockXZ;\n' +
+      sh.fragmentShader
+        .replace('#include <map_fragment>',
+          '#include <map_fragment>\n' +
+          '  vec2 wp = vRockXZ;\n' +
+          '  vec3 gA = texture2D(rockA, vec2(wp.x * 0.28, wp.y * 5.4)).rgb;\n' +
+          '  vec3 gB = texture2D(rockA, vec2(wp.x * 1.10 + 0.37, wp.y * 15.0 + 0.61)).rgb;\n' +
+          '  vec3 gC = texture2D(rockA, vec2(wp.x * 0.06, wp.y * 1.7)).rgb;\n' +
+          '  float grain1 = pow(clamp(gC.r, 0.0, 1.0), 3.2);\n' +
+          '  float grain2 = pow(clamp(texture2D(rockA, vec2(wp.x * 0.03 + 0.4, wp.y * 4.4)).r, 0.0, 1.0), 4.0);\n' +
+          '  diffuseColor.rgb *= 1.0 - grain1 * 0.30 - grain2 * 0.18;\n' +
+          '  float sand = texture2D(rockA, wp * 74.0).r;\n' +
+          '  diffuseColor.rgb *= 0.97 + sand * 0.06;\n' +
+          '  float chalk = smoothstep(0.62, 0.96, texture2D(rockA, wp * 2.3 + vec2(0.13, 0.77)).r);\n' +
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.89, 0.85), chalk * 0.22);\n' +
+          '  vec3 gD = texture2D(rockA, vec2(wp.x * 0.55 + 0.21, wp.y * 58.0)).rgb;\n' +
+          '  diffuseColor.rgb *= mix(vec3(1.0), gA, 0.18) * mix(vec3(1.0), gB, 0.10) * mix(vec3(1.0), gC, 0.16) * mix(vec3(1.0), gD, 0.09);\n' +
+          '  float sx = abs(fract(wp.x / 1.22 + 0.5) - 0.5) * 1.22;\n' +
+          '  float sy = abs(fract(wp.y / 2.44 + 0.5) - 0.5) * 2.44;\n' +
+          '  float seam = min(1.0, smoothstep(0.0060, 0.0, sx) + smoothstep(0.0060, 0.0, sy));\n' +
+          '  diffuseColor.rgb *= 1.0 - seam * 0.46;\n' +
+          '  vec2 sheet = floor(wp / vec2(1.22, 2.44));\n' +
+          '  float shv = fract(sin(dot(sheet, vec2(12.9898, 78.233))) * 43758.5453);\n' +
+          '  diffuseColor.rgb *= 0.955 + 0.09 * shv;\n' +
+          '  vec2 tg = abs(fract(wp / 0.2 + 0.5) - 0.5) * 0.2;\n' +
+          '  float tn = smoothstep(0.0056, 0.0, length(tg));\n' +
+          '  diffuseColor.rgb *= 1.0 - tn * 0.13;\n')
+        .replace('#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\n' +
+          '  vec3 rN1 = texture2D(rockN, vec2(vRockXZ.x * 0.75, vRockXZ.y * 4.2)).xyz * 2.0 - 1.0;\n' +
+          '  vec3 rN2 = texture2D(rockN, vRockXZ * 6.0 + vec2(0.21, 0.55)).xyz * 2.0 - 1.0;\n' +
+          '  vec2 rNxy = rN1.xy * 0.34 + rN2.xy * 0.24;\n' +
+          '  normal = normalize(normal + (viewMatrix * vec4(rNxy, 0.0, 0.0)).xyz);\n');
+  };
+  mat.customProgramCacheKey = () => 'gymdetail-v1';
+  return mat;
+}
+
+/* ---------- 室内岩点：真几何 ----------
+   以前岩点是画进墙贴图里的一团颜色 + 一圈软阴影，靠近就是“一张被拉伸的糊图”，
+   而且法线跟它没关系，光从哪来都不变。这里按原版同一套轮廓（hook.holdOutline）
+   把每个点做成有厚度、有倒角的树脂件：离壁面 3~4cm，边缘收到 0，颜色沿用原版 8 色。 */
+const HOLD_PALETTE = ['#e2563c', '#ef9f3a', '#3fa89b', '#5b7fd0', '#a86fd0', '#d9c53c', '#dd7896', '#79a83c'];
+const _hc = new THREE.Color();
+let holdMesh = null;
+/* 抓点高度（米）：手脚要落在它前面，不能插进树脂里 */
+function holdTop(h) {
+  return 0.020 + 0.012 * hash2(h.x * 3.1 + 7, h.y * 5.7 + 2);
+}
+/* 把 13 个点的折线轮廓插值成闭合的平滑曲线：树脂点是圆润的，不能有棱角 */
+/* 按角度重采样轮廓半径：树脂点的边是圆润的，不能有多边形的尖角和凹口 */
+function resampleRadial(pts, N) {
+  const arr = pts.map(p => [Math.hypot(p[0], p[1]), Math.atan2(p[1], p[0])]);
+  arr.sort((a, b) => a[1] - b[1]);
+  const M = arr.length;
+  let r = arr.map(a => a[0]);
+  const rMax = Math.max.apply(null, r);
+  r = r.map(v => Math.max(v, rMax * 0.80));
+  let rMean = 0;
+  for (const v of r) rMean += v;
+  rMean /= M;
+  r = r.map(v => v * 0.62 + rMean * 0.38);
+  for (let k = 0; k < 4; k++) {
+    const n2 = r.slice();
+    for (let i = 0; i < M; i++) n2[i] = (r[(i - 1 + M) % M] + 2 * r[i] + r[(i + 1) % M]) / 4;
+    r = n2;
+  }
+  /* 用平滑的参数化轮廓替代逐点插值：原画轮廓上的拇指窝是内凹的，
+     绕一圈采样会把它绕成一个楔形缺口（看着像被咬掉一口）。这里只取它的
+     平均半径做尺度，形状用两三个周期很低的谐波叠出来 —— 不规则但不缺口。 */
+  const ph1 = (rMean * 37.13) % 6.283;
+  const ph2 = (rMean * 91.7) % 6.283;
+  const out = [];
+  for (let i = 0; i < N; i++) {
+    const th = i / N * Math.PI * 2;
+    let rt = 1
+      + 0.085 * Math.sin(3 * th + ph1)
+      + 0.050 * Math.sin(5 * th + ph2)
+      + 0.040 * Math.cos(2 * th + ph1 * 0.5);
+    rt = Math.max(0.84, Math.min(1.18, rt)) * rMean;
+    out.push([Math.cos(th) * rt, Math.sin(th) * rt]);
+  }
+  return out;
+}
+/* 轮廓半径做两遍邻域平均：保留手绘的不规则，但去掉星形的尖角 */
+function smoothRadial(pts, passes) {
+  const n = pts.length;
+  let cx = 0, cy = 0;
+  for (const p of pts) { cx += p[0]; cy += p[1]; }
+  cx /= n; cy /= n;
+  let cur = pts.map(p => [p[0] - cx, p[1] - cy]);
+  for (let k = 0; k < (passes || 2); k++) {
+    const nxt = [];
+    for (let i = 0; i < n; i++) {
+      const a = cur[(i - 1 + n) % n], b = cur[i], c = cur[(i + 1) % n];
+      const la = Math.hypot(a[0], a[1]), lb = Math.hypot(b[0], b[1]), lc = Math.hypot(c[0], c[1]);
+      const l = (la + lb * 2 + lc) / 4;
+      const d = lb > 1e-6 ? [b[0] / lb, b[1] / lb] : [1, 0];
+      nxt.push([d[0] * l, d[1] * l]);
+    }
+    cur = nxt;
+  }
+  return cur.map(p => [p[0] + cx, p[1] + cy]);
+}
+function smoothOutline(pts, mult) {
+  const n = pts.length, out = [];
+  const at = (i) => pts[((i % n) + n) % n];
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    for (let k = 0; k < mult; k++) {
+      const t = k / mult, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  return out;
+}
+const _ht = new THREE.Color();
+function holdTint(h) {
+  const col = _ht.set(HOLD_PALETTE[Math.min(7, Math.floor(hash2(h.x, h.y) * 8))]);
+  /* 原版那 8 个纯色直接当漫反射会亮得像糖霜，把饱和度和明度各压一点，
+     色相不动 —— 还是原来那套颜色，只是读成喷砂树脂而不是塑料糖 */
+  col.offsetHSL(0, -0.16, -0.042);
+  return col;
+}
+function buildHoldField(w) {
+  const hook = H();
+  if (!hook || !hook.holdOutline) return;
+  const PP = [], CC = [], II = [];
+  for (const h of (w.holds || [])) {
+    if (h.sample) continue;
+    let sh = null;
+    try { sh = hook.holdOutline(h, true); } catch (e) { sh = null; }
+    if (!sh || !sh.pts || sh.pts.length < 6) continue;
+    const ca = Math.cos(sh.angle || 0), sa = Math.sin(sh.angle || 0);
+    const ptsA = sh.pts.map(p => [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca]);
+    let ox = 0, oy = 0;
+    for (const p of ptsA) { ox += p[0]; oy += p[1]; }
+    ox /= ptsA.length; oy /= ptsA.length;
+    const HOLD_R = 0.62;
+    const pts = resampleRadial(ptsA.map(p => [p[0] - ox, p[1] - oy]), 44).map(p => [p[0] * HOLD_R, p[1] * HOLD_R]);
+    const cx = 0, cy = 0;
+    const top = holdTop(h);
+    /* 岩点覆盖的那一圈里，壁面自己是有起伏的。只按中心点取基准深度，
+       只要旁边有一处比它更凸，岩壁就会从点中间穿出来，把一颗树脂点切成两半
+       （截图里那些「被三角形切掉一角的岩点」就是这个）。
+       基准取覆盖范围内最靠外的那一处（depthAt 越小越凸），整颗点从最凸的壁面起算。 */
+    const dMinHolds = (function () {
+      let rr2 = 0;
+      for (const p of pts) { const dd = p[0] * p[0] + p[1] * p[1]; if (dd > rr2) rr2 = dd; }
+      const R = Math.sqrt(rr2) * 1.05;
+      let d = depthAt(h.x, h.y);
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8;
+        const d2 = depthAt(h.x + Math.cos(a) * R * 0.9, h.y + Math.sin(a) * R * 0.9);
+        if (d2 < d) d = d2;
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + 0.4;
+        const d2 = depthAt(h.x + Math.cos(a) * R * 0.5, h.y + Math.sin(a) * R * 0.5);
+        if (d2 < d) d = d2;
+      }
+      return d;
+    })();
+    _hc.set(holdTint(h));
+    const base = PP.length / 3;
+    const wx = h.x - w.width / 2, wy = h.y - w.height / 2;
+    /* 中心的螺栓窝只用顶点色画：一颗平的暗圆盘 + 一圈受光的孔口亮边。
+       两个要点：孔底必须是一整片同色（中心点与第一圈同色），否则 44 个三角
+       从圆心散开时各自的明暗梯度方向不同，顶面会拉出一圈「包子褶」 */
+    PP.push(wx, wy, -dMinHolds + top * 1.00);
+    CC.push(_hc.r * 0.72, _hc.g * 0.72, _hc.b * 0.72);
+    /* 每个点长得不一样：腰圈外凸、顶面鼓起各按自身坐标取一个数，
+       不然一墙都是同一个模子倒出来的圆包 */
+    /* 一颗颗的明度差：一墙点如果都是同一个色号，远看就是一套贴纸 */
+    const toneK = 0.86 + 0.28 * hash2(h.x * 2.3 + 3.7, h.y * 5.9 + 1.3);
+    const idA = hash2(h.x * 4.7 + 1.9, h.y * 3.3 + 6.2);
+    const idB = hash2(h.x * 7.1 + 5.5, h.y * 2.3 + 4.4);
+    const bulge = 0.87 + 0.25 * idA;
+    const dome = 0.90 + 0.18 * idB;
+    /* 孔底盘 → 孔口亮边 → 顶面 → 肩、腰、边的圆倒角。
+       hole 标记的圈不参与外形随机，孔口尺寸才稳定。 */
+    const rings = [
+      { r: 0.045, z: 1.000, k: 0.60, hole: 1 },
+      { r: 0.062, z: 1.002, k: 1.18, hole: 1 },
+      /* 顶面 k 几乎不变（1.02→0.96）：一整片受光均匀的平顶。
+         之前按球面均匀降 k，一墙点就成了一堆彩色气球 —— 树脂件的明暗
+         变化几乎全挤在边缘那 8%~15% 的圆倒角里。 */
+      { r: 0.20, z: 1.000, k: 1.020 },
+      { r: 0.35, z: 0.999, k: 1.014 },
+      { r: 0.50, z: 0.995, k: 1.004 },
+      { r: 0.64, z: 0.981, k: 0.992 },
+      { r: 0.76, z: 0.948, k: 0.966 },
+      { r: 0.855, z: 0.880, k: 0.930 },
+      { r: 0.925, z: 0.735, k: 0.860 },
+      { r: 0.968, z: 0.490, k: 0.780 },
+      { r: 0.980, z: 0.072, k: 0.690 },
+      { r: 1.000, z: 0.008, k: 0.520 }
+    ];
+    const N = pts.length;
+    /* 顶面与侧面统一用一个基准深度：树脂点是从壁面上凸出来的一整块，
+       顶面跟着岩壁的起伏一起皱，就会拉出一圈放射褶（「包子褶」的真因）。
+       只有最外那一圈贴壁裙边才用各自的壁面深度。 */
+    const dBase = dMinHolds;
+    for (const rg of rings) {
+      const rr = rg.hole ? rg.r : (rg.r > 0.99 ? rg.r : rg.r * bulge);
+      const zz = rg.hole || rg.r > 0.99 ? rg.z : 1 + (rg.z - 1) * dome;
+      for (let j = 0; j < N; j++) {
+        const lx = cx + (pts[j][0] - cx) * rr;
+        const ly = cy + (pts[j][1] - cy) * rr;
+        const X = h.x + lx, Y = h.y + ly;
+        const dUse = rg.r > 0.99 ? depthAt(X, Y) : dBase;
+        PP.push(X - w.width / 2, Y - w.height / 2, -dUse + top * zz);
+        CC.push(_hc.r * rg.k * toneK, _hc.g * rg.k * toneK, _hc.b * rg.k * toneK);
+      }
+    }
+    for (let j = 0; j < N; j++) {
+      const a = base + 1 + j, b = base + 1 + (j + 1) % N;
+      II.push(base, a, b);
+    }
+    for (let r2 = 0; r2 < rings.length - 1; r2++) {
+      const o1 = base + 1 + r2 * N, o2 = base + 1 + (r2 + 1) * N;
+      for (let j = 0; j < N; j++) {
+        const a = o1 + j, b = o1 + (j + 1) % N, c = o2 + j, d = o2 + (j + 1) % N;
+        II.push(a, c, d, a, d, b);
+      }
+    }
+  }
+  if (!II.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(CC, 3));
+  g.setIndex(II);
+  g.computeVertexNormals();
+  /* 粗糙度 0.48 时高光斑又宽又亮，一整墙读成糖霜/塑料气球。
+     提到 0.86、金属度归零，高光收成一小片哑光树脂的反光，才有「磨砂模压件」的手感 */
+  const m = addResinDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, metalness: 0 }));
+  holdMesh = new THREE.Mesh(g, m);
+  /* 一墙岩点进 shadow map 只是多渲一遍几十万面，投影本身在 1cm 岩点上根本看不出来 */
+  holdMesh.castShadow = false;
+  holdMesh.receiveShadow = true;
+  holdMesh.position.set(w.width / 2, w.height / 2, 0);
+  wallGroup.add(holdMesh);
+}
+
 
 function stdMat(color, rough, map) {
   return new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: .02, map: map || null });
@@ -1116,19 +2563,28 @@ function bonePart(geo, a, b, mat, rScale) {
   return m;
 }
 const MAT = {
-  jacket: bumpIt(stdMatV(0xffffff, .88, TEX.jacket), 0.010),
-  jacketDark: bumpIt(stdMatV(0xffe6d2, .90, TEX.jacket), 0.010),
+  jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.006),
+  jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skin: bumpIt(stdMatV(0xffffff, .74, TEX.skin), 0.0045),
-  skinP: bumpIt(stdMat(0xd9a97f, .74, TEX.skin), 0.0045),
-  skinChalk: bumpIt(stdMatV(0xe6ded2, .80, TEX.skin), 0.0045),
-  helmet: bumpIt(stdMat(0xd2ccbe, .56, TEX.helmet), 0.004),
+  skin: bumpIt(stdMatV(0xffffff, .84, TEX.skin), 0.0045),
+  /* 肤色在暖光下会发橙发亮，往土黄压一档 */
+  skinP: bumpIt(stdMat(0xc08f66, .86, TEX.skin), 0.0045),
+  /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
+     压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
+  skinChalk: bumpIt(stdMatV(0xd6cbbb, .88, TEX.skin), 0.0045),
+  helmet: bumpIt(stdMat(0x3f4a52, .54, TEX.helmet), 0.004),
   harness: stdMat(0x3a4448, .74),
   strap: stdMat(0x262e33, .78),
   chalk: stdMat(0xe9e6dc, 1),
+  shorts: bumpIt(stdMatV(0x3a4550, .90, TEX.pants), 0.010),
   shoe: stdMatV(0x31363c, .84),
   rubber: stdMat(0x1b1f25, .95),
-  hair: stdMat(0x8a6a52, .85)
+  hair: stdMat(0x2e2320, .90),
+  eye: stdMat(0x17100c, .34),
+  skinTube: bumpIt(stdMat(0xd7a276, .80), 0.0045),
+  sleeveTube: bumpIt(stdMat(0xbd6531, .93), 0.006),
+  shortsTube: bumpIt(stdMat(0x333d4a, .93), 0.010),
+  shoeUp: stdMat(0x2b3238, .76)
 };
 const torch = whiteColors(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true));
 const limbG = (function () {
@@ -1150,10 +2606,10 @@ const limbG = (function () {
   p.push(new THREE.Vector2(0.001, 1.0));
   const g = new THREE.LatheGeometry(p, 16);
   g.translate(0, -0.5, 0);
-  return g;
+  return whiteColors(g);
 })();
 const sph = whiteColors(new THREE.SphereGeometry(1, 16, 12));
-const helmGeo = whiteColors(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.72));
+const helmGeo = whiteColors(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
 const torusGeo = whiteColors(new THREE.TorusGeometry(1, 0.22, 8, 20));
 
 /* 躯干：一圈一圈的截面拉出来，有胸、有腰、有胯的体块
@@ -1299,6 +2755,14 @@ function ball(p, r, mat, sy, sx, sz) {
   m.scale.set(r * (sx || 1), (sy || 1) * r, r * (sz || 1));
   return m;
 }
+/* 按给定朝向摆一个体块：手、鞋都用它，免得再靠雕刻件的默认朝向 */
+function oball(geo, mat, p, yDir, zHint, sx, sy, sz) {
+  const m = slot(geo, mat);
+  m.position.copy(p);
+  m.quaternion.copy(basisQuat(yDir, zHint));
+  m.scale.set(sx, sy, sz);
+  return m;
+}
 const UP = new THREE.Vector3(0, 1, 0);
 const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
 const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
@@ -1330,6 +2794,13 @@ function ikJoint(A, C, L1, L2, poleDir, out) {
   return out.copy(A).addScaledVector(dir, a).addScaledVector(pole, h);
 }
 
+
+/* ---------- 连续肢体：把肩→肘→腕、髋→膝→踝各做成一整根管 ----------
+   以前每段骨头都是一个独立的旋转体，肘和膝靠一个球盖住接缝，
+   放大以后就是“塑料管 + 球形关节”的人偶。这里沿骨骼点做一次放样：
+   Catmull-Rom 取脊线、半径沿骨长平滑插值、平行传输定截面朝向，
+   一整根管子从肩长到腕，皮肉是连续的。袖子、短裤是同法的一层壳。
+   注意：管子的几何没有 color 属性，必须配非 vertexColors 的材质。 */
 function syncClimber(G) {
   const hook = H();
   poolI = 0;
@@ -1349,7 +2820,7 @@ function syncClimber(G) {
     const d = depthAt(b.x + ix * 0.16, b.y + iy * 0.22);
     if (d < minD) minD = d;
   }
-  climber.position.z = -minD + 0.028;
+  climber.position.z = -minD + 0.014;
 
   /* 先把四条肢体的骨骼点解出来（和 2.5D 用的是同一个 limbRig） */
   const rigs = [];
@@ -1359,7 +2830,7 @@ function syncClimber(G) {
     if (L) { try { r = hook.rig(L); } catch (e) { r = null; } }
     rigs.push(r);
   }
-  const ZS = 0.66;
+  const ZS = 0.56;
   const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100 * ZS);
 
   /* 肩 = 两只手根部；髋 = 两只脚根部 */
@@ -1377,7 +2848,8 @@ function syncClimber(G) {
   const torso = slot(FIG.torso, MAT.jacket);
   torso.position.copy(hip);
   torso.quaternion.copy(basisQuat(up, FROM_WALL));
-  torso.scale.set(1, tlen * 0.94, 0.78);
+  /* 0.78 时整个人是一块薄片，绕到侧面看没有胸腔厚度 */
+  torso.scale.set(1.05, tlen * 0.95, 0.90);
 
   /* ---- 骨盆 ---- */
   ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.072, MAT.pants, .92, 1.02, .82);
@@ -1402,7 +2874,7 @@ function syncClimber(G) {
 
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
-  seg(neck, neck.clone().addScaledVector(up, 0.058), 0.046, MAT.skinP, torch);
+  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.052, MAT.skinP, torch);
   const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
   const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
   const head = sh.clone().addScaledVector(up, 0.198).addScaledVector(TO_WALL, 0.01)
@@ -1410,18 +2882,31 @@ function syncClimber(G) {
   const hd = slot(FIG.head, MAT.skin);
   hd.position.copy(head);
   hd.quaternion.copy(basisQuat(up, FROM_WALL));
-  hd.scale.set(1.06, 1.05, 1.02);
+  hd.scale.set(1.12, 1.14, 1.08);
   /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
   /* 后颈只留一点皮肤和盔沿的阴影，不再放棕色球 */
   const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(head).addScaledVector(up, 0.008).addScaledVector(TO_WALL, 0.004);
+  helm.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   helm.quaternion.copy(basisQuat(up, FROM_WALL));
-  helm.scale.set(0.082, 0.086, 0.088);
-  /* 盔沿：一圈很薄的裙边，不做成一个外凸的环，免得在脑后压出一道黑箍 */
-  const brim = slot(sph, MAT.helmet);
-  brim.position.copy(head).addScaledVector(up, 0.012).addScaledVector(TO_WALL, 0.002);
+  helm.scale.set(0.094, 0.088, 0.099);
+  /* 盔沿一圈细环，位置贴着额头往上，不再压成一道黑箍 */
+  const brim = slot(torusGeo, MAT.helmet);
+  brim.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   brim.quaternion.copy(basisQuat(up, FROM_WALL));
-  brim.scale.set(0.084, 0.050, 0.087);
+  brim.scale.set(0.095, 0.097, 0.020);
+  /* 后颈的一小片头发：从背后看，头不是一个光秃秃的白球 */
+  const hairP = head.clone().addScaledVector(up, -0.028).addScaledVector(FROM_WALL, 0.030);
+  const hairB = slot(sph, MAT.hair);
+  hairB.position.copy(hairP);
+  hairB.quaternion.copy(basisQuat(up, FROM_WALL));
+  hairB.scale.set(0.070, 0.052, 0.064);
+  /* 耳朵 */
+  for (const sgn of [-1, 1]) {
+    const ear = slot(sph, MAT.skinP);
+    ear.position.copy(head).addScaledVector(side, sgn * 0.098).addScaledVector(up, -0.006).addScaledVector(TO_WALL, 0.004);
+    ear.quaternion.copy(basisQuat(up, FROM_WALL));
+    ear.scale.set(0.016, 0.026, 0.013);
+  }
   /* 下颌带 */
   seg(head.clone().addScaledVector(side, -0.082).addScaledVector(up, -0.005),
     head.clone().addScaledVector(side, -0.05).addScaledVector(up, -0.085), 0.008, MAT.strap, torch);
@@ -1431,7 +2916,8 @@ function syncClimber(G) {
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p, 0.054, MAT.jacket, 1, 1, .98);
+    ball(p, 0.062, MAT.jacket, 1.04, 1.02, 1.0);
+    ball(p.clone().addScaledVector(up, -0.055).addScaledVector(side, (p.x > b.x ? 1 : -1) * 0.010), 0.050, MAT.jacket, 1.0, 1.1, .96);
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
     o.material = occlMat;
@@ -1447,9 +2933,10 @@ function syncClimber(G) {
     const hand = L.kind === 'hand';
     const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
     const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
-    /* climber 组整体在 z = -minD + 0.028；要让手脚落在该点壁面前 2cm，
-       局部 z 应为 (minD - wz) - 0.006，且只能往里收、不能往外推 */
-    C.z = Math.min(C.z, minD - wz - 0.006);
+    /* 室内岩点是立体的树脂件：手要落在它顶面之前，不能插进树脂里；
+       室外抓的是凹槽，按壁面算即可 */
+    const surf = (L.hold && state.world && state.world.env === 'indoor') ? holdTop(L.hold) : 0;
+    C.z = Math.min(C.z, minD - wz + surf - 0.012, 0.018);
 
     if (hand) {
       /* 肘按解剖重解：向外、向下、离壁一点，不再做成“横向撑开的鸡翅” */
@@ -1458,17 +2945,19 @@ function syncClimber(G) {
       const pole = outward.clone().multiplyScalar(.10)
         .add(new THREE.Vector3(0, -.95, 0)).addScaledVector(FROM_WALL, .30);
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
-      bonePart(FIG.armU, A, elbow, MAT.jacket);
-      ball(elbow, 0.040, MAT.jacket, .95, 1.0, .95);
+      bonePart(FIG.armU, A, elbow, MAT.jacket, 1.03);
+      ball(elbow, 0.046, MAT.skinP, .95, 1.0, .95);
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.028);
-      bonePart(FIG.armL, elbow, wrist, MAT.jacketDark);
+      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.06);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
-      const fingerDir = dir.clone().multiplyScalar(.62).addScaledVector(TO_WALL, .62).add(new THREE.Vector3(0, -.12, 0)).normalize();
-      const hnd = slot(FIG.hand, MAT.skinChalk);
+      /* 手掌顺着手臂落到点上，再朝壁面扣一点；
+         原来 .62/.62 的组合让手几乎垂直顶向镜头，近看是一只悬在半空摊开的手套 */
+      const fingerDir = dir.clone().multiplyScalar(.40).addScaledVector(TO_WALL, .86).add(new THREE.Vector3(0, -.34, 0)).normalize();
+      const hnd = slot(FIG.hand, MAT.skinP);
       hnd.position.copy(C).addScaledVector(TO_WALL, 0.006);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.04, 1.04, 1.02);
+      hnd.scale.set(1.16, 1.22, 1.10);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -1479,9 +2968,9 @@ function syncClimber(G) {
       const knee = A.clone()
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
-      bonePart(FIG.thigh, A, knee, MAT.pants, 0.90);
-      ball(knee, 0.043, MAT.pants, .94, 1.0, .94);
-      bonePart(FIG.shin, knee, C, MAT.pants, 0.90);
+      bonePart(FIG.thigh, A, knee, MAT.pants, 1.02);
+      ball(knee, 0.048, MAT.pants, .94, 1.0, .94);
+      bonePart(FIG.shin, knee, C, MAT.skinP, 1.00);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
@@ -1497,10 +2986,15 @@ function syncClimber(G) {
   /* 贴壁的柔和落影：让人真的压在墙上，而不是飘着 */
   if (aoQuad) {
     aoQuad.visible = true;
-    aoQuad.position.set(b.x, b.y - 0.02, 0.014);
+    /* 岩点凸出壁面 5~8cm，影贴 1.4cm 时会被一墙岩点切成碎片；
+       抬到 5.2cm、压淡，变成人周围的一层暗气 */
+    aoQuad.position.set(b.x, b.y - 0.02, 0.052);
   }
 
   /* 多余的网格收起来 */
+  /* 雕刻件一个人就 44 万面，进 shadow map 等于每帧多渲一遍整具人体；
+     投影靠贴壁的那层径向落影表达即可 */
+  for (let i = 0; i < poolI; i++) { const q = pool[i]; if (q && q.castShadow) q.castShadow = false; }
   for (let i = poolI; i < pool.length; i++) pool[i].visible = false;
   for (let i = occlI; i < occlPool.length; i++) occlPool[i].visible = false;
 }
@@ -1517,7 +3011,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v23';
+  d.textContent = '3D v48';
   document.body.appendChild(d);
   return d;
 })();
@@ -1582,7 +3076,7 @@ function frame(G, w, info) {
   const W = info.W, H2 = info.H, dpr = info.DPR || 1;
   if (state.W !== W || state.H !== H2 || state.dpr !== dpr) {
     state.W = W; state.H = H2; state.dpr = dpr;
-    renderer.setPixelRatio(Math.min(dpr, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL.dpr));
     renderer.setSize(W, H2, false);
     canvas.style.width = W + 'px';
     canvas.style.height = H2 + 'px';
@@ -1600,21 +3094,31 @@ function frame(G, w, info) {
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
-  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(new THREE.Vector3(1, 0, 0), 1.2);
+  fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(AXIS_X, 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   syncClimber(G);
   const now = performance.now();
   const dtms = state.lastT ? Math.min(64, now - state.lastT) : 16;
   state.lastT = now;
+  /* 自适应画质：EMA 连续偏高才降档，最多降到第 2 档，不回弹（避免来回抖） */
+  QUAL.ema = QUAL.ema * 0.9 + dtms * 0.1;
+  if (QUAL.ema > (QUAL.step === 0 ? 26 : 30)) {
+    if (++QUAL.slow > (QUAL.step === 0 ? 55 : 90) && QUAL.step < 2) { QUAL.slow = 0; applyQuality(QUAL.step + 1); }
+  } else QUAL.slow = 0;
+  if (document.hidden) return true;
   updateDust(dtms / 1000);
-  /* 背景贴片跟随相机（转视角时始终铺满视野） */
-  const bd = 80, bh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * bd;
-  const dir = new THREE.Vector3();
-  camera.getWorldDirection(dir);
-  bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
-  bgMesh.quaternion.copy(camera.quaternion);
-  bgMesh.scale.set(bh * camera.aspect * 1.25, bh * 1.25, 1);
+  /* 背景：天球跟着相机走（球心永远在眼睛上），否则那是那块平板 */
+  if (skyDome.visible) {
+    skyDome.position.copy(camera.position);
+  } else {
+    const bd = 80, bh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * bd;
+    const dir = V_SCRATCH;
+    camera.getWorldDirection(dir);
+    bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
+    bgMesh.quaternion.copy(camera.quaternion);
+    bgMesh.scale.set(bh * camera.aspect * 1.25, bh * 1.25, 1);
+  }
   renderer.render(scene, camera);
   return true;
 }
