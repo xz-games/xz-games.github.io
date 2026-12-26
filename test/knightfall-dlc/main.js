@@ -1731,6 +1731,7 @@ function autoAimUpdate() {
     if (e.dead) continue;
     if (Math.abs(e.y - player.y) > 132) continue;            // 只认同一高度的（别对着天花板/坑里的怪自动锁）
     const d = Math.hypot(e.x - px, e.y - py);
+    if (d > 430) continue;                                   // 只锁近中距离：站角落也打不到全场，超出必须自己瞄
     if (d < bestD) { bestD = d; best = e; }
   }
   if (best) {
@@ -2280,7 +2281,7 @@ function meleeAttack() {
 // 技能 1：灵矢（远程普攻，按住连射）
 function castBolt() {
   if (player.rCD > 0) return;
-   player.rCD = .12 * CH().cd;
+   player.rCD = .18 * CH().cd;
   let ang = aimAngle();
   const cx = player.x + Math.cos(ang) * 30, cy = player.y - 52 + Math.sin(ang) * 30;
   // 轻度吸附：准星附近 7° 内有敌人就微调过去（设置里可关）
@@ -2289,15 +2290,15 @@ function castBolt() {
     for (const e of enemies) {
       if (e.dead) continue;
       const dx = e.x - cx, dy = (e.y - e.h * .5) - cy, d = Math.hypot(dx, dy);
-      if (d > 540) continue;
+      if (d > 420) continue;
       const diff = Math.abs(angDiff(Math.atan2(dy, dx), ang));
       if (diff < .12 && d < bestD) { bestD = d; bestA = Math.atan2(dy, dx); }
     }
     if (bestA !== null) ang = bestA + rand(-.012, .012);
   }
   ang += rand(-.03, .03);
-  // 灵矢削弱：单发 15→12、穿透 2→1（远程不再无脑压过贴身近战）
-  shoot('arrow', cx, cy, ang, 1120, 12, 1, 'p', { r: 20, life: 1.6, turn: .04 });
+  // 灵矢：射程砍到约 900px（打不到全图）、弹道不再自动拐弯追人、单发 12 穿透 1
+  shoot('arrow', cx, cy, ang, 1120, 12, 1, 'p', { r: 20, life: .8, turn: 0 });
   muzzle(cx, cy, ang, '200,240,255', 1.5);
   ringFx(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18, 30, '215,245,255', .15, 2.2);
   // 三颗顺着弹道拉出去的速度星，连射时像一串流星
