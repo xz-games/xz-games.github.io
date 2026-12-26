@@ -301,22 +301,25 @@
       for (let s = -40; s <= 40; s += 8) {
         const p = [0, 0, 0];
         p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        const L = (s % 16 === 0) ? 2.4 : 1.3;
+        /* 每 20 一根长刻度，其余短刻度：一眼能数出「一格 10」 */
+        const major = s % 20 === 0;
+        const L = major ? 3.6 : 1.5;
         segs[ax].push(p[0], p[1], p[2], p[0] + inw[0] * L, p[1] + inw[1] * L, p[2] + inw[2] * L);
       }
       // 轴名：放在每条棱的中点外侧
-      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 11, true);
-      nm.material.opacity = .75;
-      nm.position.set(mid[0] + inw[0] * 3.2, mid[1] + inw[1] * 3.2, mid[2] + inw[2] * 3.2);
+      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 14, true);
+      nm.material.opacity = 1;
+      nm.position.set(mid[0] + inw[0] * 3.6, mid[1] + inw[1] * 3.6, mid[2] + inw[2] * 3.6);
       frameGroup.add(nm);
-      // 数字：底面的 X/Z 棱 + 前面两条竖棱，每 16 一个
-      const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && a[0] === H && a[2] === H);
-      if (labelable) for (let s = -32; s <= 32; s += 16) {
+      // 数字：底面四条棱 + 前面两条竖棱，每 20 一个，字号放大到看得清
+      const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && (a[0] === H || a[2] === H));
+      if (labelable) for (const s of [-40, -20, 20, 40]) {
+        if (s > H - 2 || s < -(H - 2)) continue;
         const p = [0, 0, 0];
         p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 8.5, true);
-        tg.material.opacity = .5;
-        tg.position.set(p[0] + inw[0] * 4, p[1] + inw[1] * 4, p[2] + inw[2] * 4);
+        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 11.5, true);
+        tg.material.opacity = .92;
+        tg.position.set(p[0] + inw[0] * 5, p[1] + inw[1] * 5, p[2] + inw[2] * 5);
         frameGroup.add(tg);
       }
     }
@@ -325,6 +328,28 @@
       g.setAttribute('position', new T.Float32BufferAttribute(segs[ax], 3));
       frameGroup.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: AXC[ax], transparent: true, opacity: .55, depthWrite: false })));
     }
+  })();
+
+  /* 永久的三根淡轴线 + 正方向箭头：不选中任何东西也能一眼看出 +X / +Y / +Z 朝哪边。
+     原来只有「点了球」才出现中心轴，没选中的时候整个场地没有方向感 */
+  const ghostAxes = new T.Group(); scene.add(ghostAxes);
+  (function buildGhostAxes() {
+    const L = HALF;
+    const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    dirs.forEach((d, i) => {
+      const col = AXC[i];
+      ghostAxes.add(new T.Line(
+        new T.BufferGeometry().setFromPoints([new V(-d[0] * L, -d[1] * L, -d[2] * L), new V(d[0] * L, d[1] * L, d[2] * L)]),
+        new T.LineBasicMaterial({ color: col, transparent: true, opacity: .18, depthWrite: false })));
+      const cone = new T.Mesh(new T.ConeGeometry(0.95, 2.9, 10),
+        new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .78, depthWrite: false }));
+      cone.position.set(d[0] * (L - 1.5), d[1] * (L - 1.5), d[2] * (L - 1.5));
+      if (i === 0) cone.rotation.z = -Math.PI / 2;
+      if (i === 2) cone.rotation.x = Math.PI / 2;
+      ghostAxes.add(cone);
+    });
+    ghostAxes.add(new T.Mesh(new T.SphereGeometry(.75, 12, 9),
+      new T.MeshBasicMaterial({ color: 0xdfefff, transparent: true, opacity: .55 })));
   })();
 
   /* ───────── 中心的坐标轴：只在点了球的时候出现 ───────── */
