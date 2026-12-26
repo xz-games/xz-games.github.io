@@ -588,11 +588,11 @@
   const AIM_LEN = 26;
   (function buildAimGuide() {
     const mkMat = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: T.AdditiveBlending });
-    const shaft = new T.Mesh(new T.CylinderGeometry(.40, .40, AIM_LEN, 10), mkMat(0x8fe6ff, .46));
+    const shaft = new T.Mesh(new T.CylinderGeometry(.72, .14, AIM_LEN, 12), mkMat(0x8fe6ff, .52));
     shaft.position.y = AIM_LEN / 2; aimGuide.add(shaft);
-    const head = new T.Mesh(new T.ConeGeometry(1.25, 3.0, 14), mkMat(0xcdf2ff, .72));
-    head.position.y = AIM_LEN + .9; aimGuide.add(head);
-    const tip = glowSprite(0xbfefff, 7, .5); tip.position.y = AIM_LEN + 2.2; aimGuide.add(tip);
+    const head = new T.Mesh(new T.ConeGeometry(1.9, 4.2, 16), mkMat(0xd8f6ff, .82));
+    head.position.y = AIM_LEN + 1.2; aimGuide.add(head);
+    const tip = glowSprite(0xbfefff, 11, .55); tip.position.y = AIM_LEN + 3.0; aimGuide.add(tip);
     // 炮口一圈小环：标出球真正的出手点
     const ring = new T.Mesh(new T.TorusGeometry(.95, .07, 8, 32), mkMat(0x9fe4ff, .5));
     ring.rotation.x = Math.PI / 2; ring.position.y = .35; aimGuide.add(ring);
@@ -601,6 +601,14 @@
     aimGuide.position.copy(turret.position).addScaledVector(aimDir, 13.2);
     aimGuide.quaternion.setFromUnitVectors(new V(0, 1, 0), aimDir);
     aimGuide.visible = state.mode === 'play' || state.mode === 'edit';
+    /* 标题下面直接报炮口朝哪：上扬/下压几度、朝哪个方位。
+       以前只有一根炮管，玩家看不出球出手后是往上甩还是往下压 */
+    const tag = document.getElementById('aimdir');
+    if (tag) {
+      const up = Math.round(Math.asin(Math.max(-1, Math.min(1, aimDir.y))) * 57.2958);
+      const az = Math.round(((Math.atan2(aimDir.x, aimDir.z) * 57.2958) + 360) % 360);
+      tag.textContent = '炮口 ' + (up >= 0 ? '上扬 ' + up + '°' : '下压 ' + (-up) + '°') + ' · 方位 ' + az + '°';
+    }
   }
 
   /* 炮口闪光 + 炮管后坐：纯表现，发射点坐标只由 turret.position / aimDir 决定，不参与物理 */
@@ -1442,8 +1450,14 @@
       xy: '点空处 → Z 不变，只改 X、Y。',
       yz: '点空处 → X 不变，只改 Y、Z。'
     };
-    if (hint) hint.textContent = TXT[mode] || '';
+    if (hint) {
+      const picked = sel >= 0 || lvSel >= 0;
+      hint.textContent = picked
+        ? '点星球以外的地方（包括面板外的空屏）→ 整个面板直接关掉，什么都不留。'
+        : (TXT[mode] || '');
+    }
     if (!panelMode || mode === 'auto') return;
+    if (sel >= 0 || lvSel >= 0) return;      // 正在看某颗星球的设置，不亮落点网格
     const g = gs[mode]; if (!g) return;
     if (mode === 'xz') g.position.set(0, +P.y.value || 0, 0);
     if (mode === 'xy') g.position.set(0, 0, +P.z.value || 0);
