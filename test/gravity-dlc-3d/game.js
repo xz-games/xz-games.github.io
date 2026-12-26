@@ -241,12 +241,26 @@
     g2.setAttribute('color', new T.BufferAttribute(c2, 3));
     sky.add(new T.Points(g2, new T.PointsMaterial({ size: 1.9, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: .24, depthWrite: false, blending: T.AdditiveBlending })));
 
+    /* 近景尘埃：半径 190~420，镜头一转就有视差，活动区不再是「贴在平面星图前面的一块方框」 */
+    {
+      const DN = 1400, dp = new Float32Array(DN * 3), dcol = new Float32Array(DN * 3);
+      for (let i = 0; i < DN; i++) {
+        const u2 = Math.random() * 2 - 1, th2 = Math.random() * Math.PI * 2, sr = Math.sqrt(1 - u2 * u2), R2 = 190 + Math.random() * 230;
+        dp[i * 3] = Math.cos(th2) * sr * R2; dp[i * 3 + 1] = u2 * R2; dp[i * 3 + 2] = Math.sin(th2) * sr * R2;
+        const g3 = .5 + Math.random() * .5;
+        dcol[i * 3] = .55 * g3; dcol[i * 3 + 1] = .68 * g3; dcol[i * 3 + 2] = .9 * g3;
+      }
+      const dgeo = new T.BufferGeometry();
+      dgeo.setAttribute('position', new T.BufferAttribute(dp, 3));
+      dgeo.setAttribute('color', new T.BufferAttribute(dcol, 3));
+      sky.add(new T.Points(dgeo, new T.PointsMaterial({ map: TEX.glow, size: 2.6, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending })));
+    }
     const nebCols = [0x4a5fa8, 0x6a4a86, 0x2f6f86, 0x7a4a5a];
-    for (let i = 0; i < 7; i++) {
-      const sp = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: nebCols[i % 4], transparent: true, opacity: .09 + Math.random() * .07, depthWrite: false, blending: T.AdditiveBlending }));
+    for (let i = 0; i < 11; i++) {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: nebCols[i % 4], transparent: true, opacity: .12 + Math.random() * .10, depthWrite: false, blending: T.AdditiveBlending }));
       const a = Math.random() * Math.PI * 2, w2 = (Math.random() - .5) * .3;
       sp.position.copy(e1.clone().multiplyScalar(Math.cos(a)).add(e2.clone().multiplyScalar(Math.sin(a))).add(n1.clone().multiplyScalar(w2)).normalize().multiplyScalar(1700));
-      const s = 620 + Math.random() * 780; sp.scale.set(s, s, 1); sky.add(sp);
+      const s = 520 + Math.random() * 760; sp.scale.set(s, s * (.7 + Math.random() * .6), 1); sky.add(sp);
     }
   })();
 
