@@ -368,7 +368,7 @@
     var v = cache.get(s);
     if (v === undefined) {
       var r = lookup(s);
-      if (r === null && /[<>]/.test(s)) r = THTML(s, true);   // 带标签的长句：逐段翻译
+      if (r === null && /<[a-zA-Z\/!]/.test(s)) r = THTML(s, true);   // 带标签的长句：逐段翻译
       v = (r === null || r === s) ? null : r;
       cache.set(s, v);
     }
@@ -381,7 +381,11 @@
     var out = '', i = 0, n = html.length;
     while (i < n) {
       var lt = html.indexOf('<', i);
-      if (lt < 0) { out += T(html.slice(i)); break; }
+      if (lt < 0) {
+        var seg = html.slice(i), r2 = lookup(seg);
+        if (r2 === null) { miss(seg); out += seg; } else out += r2;
+        break;
+      }
       if (lt > i) out += T(html.slice(i, lt));
       var gt = html.indexOf('>', lt);
       if (gt < 0) { out += html.slice(lt); break; }
@@ -418,10 +422,14 @@
       if (typeof v === 'string' && LANG === 'en' && !guard) {
         this.__gwH = v;
         guard++; try { EIH.set.call(this, T(v) || v); } finally { guard--; }
+        this.__gwN = this.childNodes.length;
         return;
       }
-      this.__gwH = (typeof v === 'string') ? v : undefined;
+      // 空串（清空容器）不能当成"整块 HTML 快照"，否则切语言时会把动态塞进去的子节点抹掉
+      this.__gwH = (typeof v === 'string' && v.trim()) ? v : undefined;
+      this.__gwN = undefined;
       EIH.set.call(this, v);
+      if (this.__gwH != null) this.__gwN = this.childNodes.length;
     }
   });
 
@@ -461,9 +469,26 @@
         var zh = c.__gwZ, want = LANG === 'en' ? T(zh) : zh;
         if (c.nodeValue !== want) c.nodeValue = want;
       } else if (c.nodeType === 1) {
-        if (c.__gwH != null) {                       // 整个 innerHTML 交给这里管
+        if (c.__gwH != null) {
+          // 整个 innerHTML 交给这里管。游戏有时写完整块 HTML 后再 appendChild（比如关卡行末尾的按钮），
+          // 这些追加节点要原样留住，所以先摘出来、重设 HTML 再挂回尾巴。
           var wantH = LANG === 'en' ? (T(c.__gwH) || c.__gwH) : c.__gwH;
-          if (EIH.get.call(c) !== wantH) { guard++; try { EIH.set.call(c, wantH); } finally { guard--; } }
+          var extra = (c.__gwN != null && c.childNodes.length > c.__gwN)
+            ? Array.prototype.slice.call(c.childNodes, c.__gwN) : null;
+          if (EIH.get.call(c) !== wantH || extra) {
+            guard++; try { EIH.set.call(c, wantH); } finally { guard--; }
+            if (extra) for (var k = 0; k < extra.length; k++) {
+              var x = extra[k];
+              c.appendChild(x);
+              if (x.nodeType === 1) {
+                // 追加进来的按钮（开始 / 再玩）也要跟着切语言
+                if (x.__gwS != null && x.childNodes.length === 1 &&
+                    x.firstChild.nodeType === 3) x.firstChild.__gwZ = x.__gwS;
+                walk(x);
+              }
+            }
+          }
+          c.__gwN = c.childNodes.length - (extra ? extra.length : 0);
           doAttrs(c);
           continue;
         }
