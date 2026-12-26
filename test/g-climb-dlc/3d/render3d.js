@@ -1456,11 +1456,13 @@ function buildWorld3D(w, forced) {
     /* 远山：真正的低多边形山体，不再只靠背后那张贴图 ——
        转到侧面也立得住，被 80~280m 的距离雾吃掉一半，岩壁才有「站在一片山地里」的纵深 */
     {
-      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x2b3448 : PAL.ridge1, roughness: 1, flatShading: true });
-      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x1f2635 : PAL.ridge2, roughness: 1, flatShading: true });
+      /* 远山配色要压在自己那层的雾色下面：直接用 PAL.ridge 会被 80~280m 的雾漂成奶白金字塔，
+         这里往深里拉一档（×0.55），山才有「远而实」的剪影 */
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x151b26 : new THREE.Color(PAL.ridge1).multiplyScalar(.55), roughness: 1, flatShading: true });
+      const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x0d1118 : new THREE.Color(PAL.ridge2).multiplyScalar(.55), roughness: 1, flatShading: true });
       const RN = 13;
       for (let ri = 0; ri < RN; ri++) {
-        const rr = 26 + Math.random() * 30, rh = 16 + Math.random() * 26;
+        const rr = 30 + Math.random() * 40, rh = 30 + Math.random() * 44;
         const rg = new THREE.ConeGeometry(rr, rh, 5 + (ri % 3), 1);
         const rp = rg.attributes.position;
         for (let k = 0; k < rp.count; k++) {
@@ -1470,7 +1472,7 @@ function buildWorld3D(w, forced) {
         rg.computeVertexNormals();
         const rm = new THREE.Mesh(rg, ri % 2 ? ridgeMat2 : ridgeMat);
         rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 2.6) + (Math.random() - .5) * 40,
-          rh / 2 - 2 - Math.random() * 4, 175 + Math.random() * 95);
+          rh / 2 - 7 - Math.random() * 7, 128 + Math.random() * 92);
         rm.rotation.y = Math.random() * Math.PI;
         rm.scale.set(1 + Math.random() * .5, 1, 1 + Math.random() * .5);
         rm.matrixAutoUpdate = false; rm.updateMatrix();
