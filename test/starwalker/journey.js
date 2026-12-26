@@ -254,9 +254,16 @@ const vmGlowGeo=new T.SphereGeometry(1,14,10);
 const wandHalo=new T.Mesh(vmGlowGeo,haloMat);
 wandHalo.scale.set(.062,.082,.062);wandHalo.position.copy(wandGem.position);vmWand.add(wandHalo);
 vmWand.rotation.set(-.3,0,.30);
+vmWand.scale.setScalar(.74);
+let wandShow=0;
  function vmDraw(){
  const on=fpView&&mode==='play'&&!flight&&!soaring&&!P.diving&&!P.mounted;
  vm.visible=on;if(!on)return
+ /* 法杖平时收起在画面下缘，只在施法 / 近战 / 格挡的时候举起来。
+    一直杵在右下角像一根木棍钉在屏幕上，不是第一人称该有的样子。 */
+ const wandWant=(P.cast>0||P.attack>0||P.guard>0)?1:0;
+ wandShow+=(wandWant-wandShow)*(wandWant?.46:.20);
+ const wandDown=1-wandShow;
  const a=P.attack?1-P.attack/P.duration:0,cut=Math.sin(PI*a);
  const bounce=Math.min(1,walk)*.028*Math.sin(clock*11);
  const sway=.012*Math.sin(clock*1.7);
@@ -266,8 +273,8 @@ vmWand.rotation.set(-.3,0,.30);
  // 近战：法杖当棍子捅一下，幅度小
  const poke=Math.sin(PI*a)*.55;
  wandGemMat.emissive.setHex(allColors[school]);
- vmWand.position.set(sway-.03*poke,.05+bounce-.02*push+.03*poke,-.06*push-.05*poke);
- vmWand.rotation.set(-.3-.46*push-.3*poke,0,.30-.2*push+.12*poke);
+ vmWand.position.set(sway-.03*poke,.05+bounce-.02*push+.03*poke-wandDown*.66,-.06*push-.05*poke-wandDown*.08);
+ vmWand.rotation.set(-.3-.46*push-.3*poke-wandDown*.52,0,.30-.2*push+.12*poke+wandDown*1.02);
  const flare=push*.9+a*.4;
  haloMat.color.setHex(allColors[school]);haloMat.opacity=.07+.48*Math.min(1,flare*1.2);
  const hs=1+.12*Math.sin(clock*3)+.5*flare;
