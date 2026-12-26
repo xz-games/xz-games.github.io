@@ -298,6 +298,9 @@
   </div>
 </div></div>
 
+<!-- 中英双语：所有界面文字 / 画布手写字在出口统一过一遍（切中文就还原） -->
+<script src="i18n.js?v=1"></script>
+
 <script>
 'use strict';
 /* ==========================================================================
@@ -2171,8 +2174,19 @@ function marginNote(){
   const txt = (L.note || '').trim();
   if (!txt) return;
   const x = 40, y = VH - 46;
-  handText('备注：' + txt, x, y, { size:16, color:'rgba(166,54,42,.78)', align:'left', rot:-.015 });
-  ink(linePts(x + 62, y + 13, x + 62 + txt.length * 14, y + 13, 30),
+  const zhFull = '备注：' + txt;
+  handText(zhFull, x, y, { size:16, color:'rgba(166,54,42,.78)', align:'left', rot:-.015 });
+  // 中文照旧；英文按真实字宽画这条手写下划线
+  let x0 = x + 62, x1 = x + 62 + txt.length * 14;
+  if (window.GW_LANG === 'en'){
+    const label = window.GW_T(zhFull);
+    ctx.save();
+    ctx.font = '16px KaiTi, STKaiti, 楷体, serif';
+    x0 = x + ctx.measureText(window.GW_T('备注：')).width + 2;
+    x1 = x + ctx.measureText(label).width + 6;
+    ctx.restore();
+  }
+  ink(linePts(x0, y + 13, x1, y + 13, 30),
       { w:.9, amp:2.6, seed:501, color:'rgba(166,54,42,.30)', passes:1 });
 }
 
