@@ -2209,7 +2209,7 @@ function weave(g, S, step, a) {
 
 const TEX = {
   jacket: texCanvas(512, (g, S) => {
-    g.fillStyle = '#dd7434'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#c9602f'; g.fillRect(0, 0, S, S);
     weave(g, S, 3, .020);
     grain(g, S, 14000, .06);
     /* 沿长度方向的褶皱：宽的明暗带 + 细的压痕，全部竖向走，贴到胳膊腿上不会变成一圈圈 */
@@ -2844,9 +2844,9 @@ const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.0055),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skin: bumpIt(stdMatV(0xd8ac88, .84, TEX.skin), 0.0045),
+  skin: bumpIt(stdMatV(0xc99b78, .84, TEX.skin), 0.0045),
   /* 肤色在暖光下会发橙发亮，往土黄压一档 */
-  skinP: bumpIt(stdMat(0xcf9d79, .86, TEX.skin), 0.0045),
+  skinP: bumpIt(stdMat(0xc0906d, .86, TEX.skin), 0.0045),
   /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
      压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
   skinChalk: bumpIt(stdMatV(0xcdb9a6, .88, TEX.skin), 0.0045),
@@ -2859,6 +2859,7 @@ const MAT = {
   rubber: stdMat(0x1b1f25, .95),
   hair: stdMat(0x2e2320, .90),
   eye: stdMat(0x17100c, .34),
+  lip: stdMat(0xa9705f, .62),
   skinTube: bumpIt(stdMat(0xd7a276, .80), 0.0045),
   sleeveTube: bumpIt(stdMat(0xbd6531, .93), 0.006),
   shortsTube: bumpIt(stdMat(0x333d4a, .93), 0.010),
@@ -3154,8 +3155,9 @@ function syncClimber(G) {
   const torso = slot(FIG.torso, MAT.jacket);
   torso.position.copy(hip);
   torso.quaternion.copy(basisQuat(up, FROM_WALL));
-  /* 0.78 时整个人是一块薄片，绕到侧面看没有胸腔厚度 */
-  torso.scale.set(0.965, tlen * 0.95, 0.855);
+  /* 0.78 时整个人是一块薄片，绕到侧面看没有胸腔厚度；
+     横向再加一点：肩宽出来了，人才不是一根橙色的香肠 */
+  torso.scale.set(1.045, tlen * 0.98, 0.925);
 
   /* ---- 骨盆 ---- */
   ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.072, MAT.pants, .92, 1.02, .82);
@@ -3188,22 +3190,23 @@ function syncClimber(G) {
   const hd = slot(FIG.head, MAT.skin);
   hd.position.copy(head);
   hd.quaternion.copy(basisQuat(up, FROM_WALL));
-  hd.scale.set(1.05, 1.07, 1.02);
+  /* 原来头偏大（1.05/1.07），七头身读成五头身；缩到 .96 之后比例立刻像人 */
+  hd.scale.set(0.96, 1.00, 0.96);
   /* 发际：只在盔沿下面露一小片后颈，不是一整个黑球 */
   /* 后颈只留一点皮肤和盔沿的阴影，不再放棕色球 */
   const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(head).addScaledVector(up, 0.036).addScaledVector(TO_WALL, 0.002);
+  helm.position.copy(head).addScaledVector(up, 0.034).addScaledVector(TO_WALL, 0.002);
   helm.quaternion.copy(basisQuat(up, FROM_WALL));
-  helm.scale.set(0.0905, 0.0900, 0.0955);
+  helm.scale.set(0.0832, 0.0828, 0.0880);
   /* 头盔不往脸上投影：阴影贴图一糙，脸上就是一道黑面罩 */
   helm.castShadow = false;
   /* 盔沿一圈细环，位置贴着额头往上，不再压成一道黑箍 */
   const brim = slot(torusGeo, MAT.helmet);
   /* 环的法线要沿着“头轴”，环才是一圈水平的帽箍；
      之前用 basisQuat 把环竖着立在脸前，正面看就是一道黑面罩 */
-  brim.position.copy(head).addScaledVector(up, 0.030).addScaledVector(FROM_WALL, 0.002);
+  brim.position.copy(head).addScaledVector(up, 0.028).addScaledVector(FROM_WALL, 0.002);
   brim.quaternion.setFromUnitVectors(FROM_WALL, up);
-  brim.scale.set(0.0915, 0.0975, 0.0092);
+  brim.scale.set(0.0842, 0.0896, 0.0088);
   brim.castShadow = false;
   /* 后颈的一小片头发：从背后看，头不是一个光秃秃的白球 */
   /* 后脑勺那撮头发要在脑袋后面；之前是往墙外(+FROM_WALL)推了 3cm，正好糊在嘴上像戴了个黑口罩 */
@@ -3215,20 +3218,73 @@ function syncClimber(G) {
   /* 耳朵 */
   for (const sgn of [-1, 1]) {
     const ear = slot(sph, MAT.skinP);
-    ear.position.copy(head).addScaledVector(side, sgn * 0.098).addScaledVector(up, -0.006).addScaledVector(TO_WALL, 0.004);
+    ear.position.copy(head).addScaledVector(side, sgn * 0.090).addScaledVector(up, -0.006).addScaledVector(TO_WALL, 0.004);
     ear.quaternion.copy(basisQuat(up, FROM_WALL));
-    ear.scale.set(0.016, 0.026, 0.013);
+    ear.scale.set(0.015, 0.024, 0.012);
   }
-  /* 下颌带 */
-  seg(head.clone().addScaledVector(side, -0.079).addScaledVector(up, 0.006).addScaledVector(TO_WALL, 0.004),
-    head.clone().addScaledVector(side, -0.045).addScaledVector(up, -0.062).addScaledVector(TO_WALL, 0.030), 0.0055, MAT.strap, torch);
-  seg(head.clone().addScaledVector(side, 0.079).addScaledVector(up, 0.006).addScaledVector(TO_WALL, 0.004),
-    head.clone().addScaledVector(side, 0.045).addScaledVector(up, -0.062).addScaledVector(TO_WALL, 0.030), 0.0055, MAT.strap, torch);
+
+  /* ---- 五官：一张只有球的脸上不可能有「人」，这里把眼睛、眉、鼻、嘴都做出来 ----
+     比例是照真实人脸来的：眼睛落在头高的 47% 处、瞳距 6.6cm、眉在眼上 1.9cm、
+     鼻底在眼下 2.4cm、嘴在鼻底 1.6cm。头半径只有 8.6cm，多一毫米就糊成一片。 */
+  {
+    for (const sgn of [-1, 1]) {
+      /* 眼球：横向略扁，压在皮肤表面只露一小截 */
+      const eye = slot(sph, MAT.eye);
+      eye.position.copy(head)
+        .addScaledVector(side, sgn * 0.0330).addScaledVector(up, 0.0095)
+        .addScaledVector(FROM_WALL, 0.0800);
+      eye.quaternion.copy(basisQuat(up, FROM_WALL));
+      eye.scale.set(0.0118, 0.0084, 0.0066);
+      /* 眼里的高光：一个小白点，眼神就活了 */
+      const hl = slot(sph, MAT.chalk);
+      hl.position.copy(eye.position)
+        .addScaledVector(side, sgn * 0.0030).addScaledVector(up, 0.0024)
+        .addScaledVector(FROM_WALL, 0.0046);
+      hl.scale.set(0.0026, 0.0026, 0.0020);
+      /* 眉毛：细、短、往上抬——粗一点就成了「胡子长在额头上」 */
+      seg(head.clone().addScaledVector(side, sgn * 0.0170).addScaledVector(up, 0.0300).addScaledVector(FROM_WALL, 0.0775),
+        head.clone().addScaledVector(side, sgn * 0.0430).addScaledVector(up, 0.0352).addScaledVector(FROM_WALL, 0.0718),
+        0.0032, MAT.hair, torch);
+      /* 上眼睑：一条比肤色暗的薄片，眼睛才不是贴纸 */
+      const lid = slot(sph, MAT.skinP);
+      lid.position.copy(eye.position).addScaledVector(up, 0.0062).addScaledVector(FROM_WALL, -0.0010);
+      lid.quaternion.copy(basisQuat(up, FROM_WALL));
+      lid.scale.set(0.0126, 0.0052, 0.0072);
+    }
+    /* 鼻梁到鼻头 */
+    seg(head.clone().addScaledVector(up, 0.0120).addScaledVector(FROM_WALL, 0.0848),
+      head.clone().addScaledVector(up, -0.0098).addScaledVector(FROM_WALL, 0.0896),
+      0.0055, MAT.skinP, torch);
+    const nose = slot(sph, MAT.skinP);
+    nose.position.copy(head).addScaledVector(up, -0.0126).addScaledVector(FROM_WALL, 0.0876);
+    nose.quaternion.copy(basisQuat(up, FROM_WALL));
+    nose.scale.set(0.0098, 0.0078, 0.0092);
+    /* 嘴：一条压进去的唇线，再加一点下唇的厚度 */
+    seg(head.clone().addScaledVector(side, -0.0210).addScaledVector(up, -0.0360).addScaledVector(FROM_WALL, 0.0828),
+      head.clone().addScaledVector(side, 0.0210).addScaledVector(up, -0.0360).addScaledVector(FROM_WALL, 0.0828),
+      0.0032, MAT.lip, torch);
+    const lipL = slot(sph, MAT.lip);
+    lipL.position.copy(head).addScaledVector(up, -0.0408).addScaledVector(FROM_WALL, 0.0822);
+    lipL.quaternion.copy(basisQuat(up, FROM_WALL));
+    lipL.scale.set(0.0160, 0.0038, 0.0052);
+    /* 颧骨的一点体积：小、靠后，侧面看脸不是一片平板，正面也不鼓包 */
+    for (const sgn of [-1, 1]) {
+      const ch = slot(sph, MAT.skinP);
+      ch.position.copy(head).addScaledVector(side, sgn * 0.0520).addScaledVector(up, -0.0200).addScaledVector(FROM_WALL, 0.0440);
+      ch.quaternion.copy(basisQuat(up, FROM_WALL));
+      ch.scale.set(0.0170, 0.0160, 0.0160);
+    }
+  }
+  /* 下颌带不再横跨脸颊：正面那两条斜线读成络腮胡，改到耳后只留一小段 */
+  for (const sgn of [-1, 1]) {
+    seg(head.clone().addScaledVector(side, sgn * 0.082).addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.006),
+      head.clone().addScaledVector(side, sgn * 0.066).addScaledVector(up, -0.052).addScaledVector(TO_WALL, 0.026), 0.0038, MAT.strap, torch);
+  }
 
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p.clone().addScaledVector(side, (p.x > b.x ? -1 : 1) * 0.008).addScaledVector(up, -0.016), 0.043, MAT.jacket, 1.02, 1.16, 0.94);
+    ball(p.clone().addScaledVector(side, (p.x > b.x ? -1 : 1) * 0.008).addScaledVector(up, -0.016), 0.0392, MAT.jacket, 1.02, 1.16, 0.94);
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
     o.material = occlMat;
@@ -3260,11 +3316,27 @@ function syncClimber(G) {
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
       /* 袖子到头臂 2/3 处，袖口留一圈布边，往下一截才是皮肤 */
       bonePart(armUG, A, elbow, MAT.jacket, 1);
+      /* 短袖的袖口：一圈压深一点的布边，胳膊不是凭空从橙色里长出来的 */
+      {
+        const ax = new THREE.Vector3().subVectors(elbow, A).normalize();
+        const cuff = slot(torusGeo, MAT.jacketDark);
+        cuff.position.copy(A).addScaledVector(ax, A.distanceTo(elbow) * 0.62);
+        cuff.quaternion.setFromUnitVectors(FROM_WALL, ax);
+        cuff.scale.set(0.0342, 0.0342, 0.0125);
+      }
       /* 肘关节是一颗和两端等粗的球，不露出接缝台阶 */
-      ball(elbow, 0.0322, MAT.skinP, .98, 1.02, .96);
+      ball(elbow, 0.0298, MAT.skinP, .98, 1.02, .96);
       /* 腕在手掌根：前臂要一直长到手边上，中间不能断出空隙 */
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.016);
       bonePart(armLG, elbow, wrist, MAT.skinP, 1);
+      /* 护腕：腕上一圈深色织带，前臂和手掌之间有了关节，不是一根管子插进去 */
+      {
+        const ax2 = new THREE.Vector3().subVectors(C, elbow).normalize();
+        const band = slot(torusGeo, MAT.strap);
+        band.position.copy(wrist).addScaledVector(ax2, 0.016);
+        band.quaternion.setFromUnitVectors(FROM_WALL, ax2);
+        band.scale.set(0.0252, 0.0252, 0.0098);
+      }
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
       /* 手掌顺着手臂落到点上，再朝壁面扣一点；
@@ -3284,7 +3356,7 @@ function syncClimber(G) {
       /* 手腕接在前臂末端，拳心落在岩点上，指节拱在点的上半 */
       hnd.position.copy(C).addScaledVector(FROM_WALL, 0.008).addScaledVector(fingerDir, -0.030);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.22, 1.20, 1.12);
+      hnd.scale.set(1.10, 1.10, 1.05);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -3295,9 +3367,13 @@ function syncClimber(G) {
       const knee = A.clone()
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
-      bonePart(FIG.thigh, A, knee, MAT.pants, 0.99);
-      ball(knee, 0.049, MAT.pants, .94, 1.0, .94);
+      /* 大腿是皮肤，短裤只盖住上半截：原来整条大腿都是裤子，短裤长到了膝盖 */
+      bonePart(FIG.thigh, A, knee, MAT.skinP, 0.955);
+      bonePart(FIG.thigh, A, A.clone().lerp(knee, 0.60), MAT.shorts, 1.10);
+      ball(knee, 0.049, MAT.skinP, .94, 1.0, .94);
       bonePart(FIG.shin, knee, C, MAT.skinP, 0.98);
+      /* 攀岩袜：踝上一截深色，脚踝和鞋之间不再断出一段裸肤色 */
+      bonePart(FIG.shin, C.clone().lerp(knee, 0.40), C, MAT.shoeUp, 1.035);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
         .multiplyScalar(tucked ? 1 : .78)
