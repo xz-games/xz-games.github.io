@@ -714,6 +714,19 @@ const SKY_COLS = {
 };
 function rockSky(w) { return SKY_COLS[w.id] || null; }
 
+/* 各关岩石的贴图后处理滤镜（去饱和/明度），null 表示保留原样 */
+const ROCK_FILTER = {
+  'out-1': null,
+  'out-2': 'saturate(0.26) brightness(1.12) contrast(1.10)',
+  'out-3': 'saturate(0.30) brightness(1.02) contrast(1.08)',
+  'out-4': 'saturate(0.14) brightness(2.10) contrast(0.94)',
+  'out-5': 'saturate(0.72) brightness(1.00) contrast(1.06)',
+  'out-6': 'saturate(1.00) brightness(1.06) contrast(1.04)',
+  'out-7': 'saturate(0.24) brightness(1.04) contrast(1.06)',
+  'out-8': 'saturate(0.40) brightness(0.90) contrast(1.10)',
+};
+function rockFilter(w) { return ROCK_FILTER[w.id] || null; }
+
 function makeSkyDomeTex(env, P0) {
   const ckey = env + (P0 ? ':' + (P0.top || '') : '');
   if (skyTexCache[ckey]) return skyTexCache[ckey];
@@ -1344,6 +1357,22 @@ function buildWorld3D(w, forced) {
   } catch (e) { }
 
   if (indoorW) { try { repaintGymWall(bake.canvas, w); } catch (e) { } }
+  /* 室外：先把烘焙出来的砂岩底图按这关的岩石去色/调亮，再交给材质上色 */
+  if (!indoorW) {
+    const filt = rockFilter(w);
+    if (filt) {
+      try {
+        const c0 = bake.canvas;
+        const c1 = document.createElement('canvas');
+        c1.width = c0.width; c1.height = c0.height;
+        const cx = c1.getContext('2d');
+        cx.filter = filt;
+        cx.drawImage(c0, 0, 0);
+        cx.filter = 'none';
+        bake.canvas = c1;
+      } catch (e) { }
+    }
+  }
   wallTex = new THREE.CanvasTexture(bake.canvas);
   wallTex.colorSpace = THREE.SRGBColorSpace;
   wallTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1563,7 +1592,57 @@ function buildWorld3D(w, forced) {
       }
     }
 
-for (let i = 0; i < 7; i++) {
+    /* 墙根接地：岩壁在沙地上是「插进去的一块板」，交界一条生硬直线。
+       ① 沿墙脚压一条纵向渐隐的暗带（假接触遮蔽）② 攀爬面这一侧再撒一层贴脚碎石，
+       墙脚就落进地里了。两者都极便宜，不投影、不进 shadow map */
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 4; cv.height = 128;
+      const g2 = cv.getContext('2d');
+      const lg = g2.createLinearGradient(0, 128, 0, 0);
+      lg.addColorStop(0, 'rgba(0,0,0,.66)');
+      lg.addColorStop(.22, 'rgba(0,0,0,.34)');
+      lg.addColorStop(.62, 'rgba(0,0,0,.10)');
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      g2.fillStyle = lg; g2.fillRect(0, 0, 4, 128);
+      const bt = new THREE.CanvasTexture(cv);
+      bt.colorSpace = THREE.SRGBColorSpace;
+      const band = new THREE.Mesh(
+        new THREE.PlaneGeometry(w.width, 1.5),
+        new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+      );
+      band.position.set(w.width / 2, 0.75, -0.022);
+      band.renderOrder = 1;
+      wallGroup.add(band);
+
+      const NB = 58;
+      const bb = new THREE.IcosahedronGeometry(1, 0);
+      const bpos = bb.attributes.position;
+      for (let k = 0; k < bpos.count; k++) {
+        bpos.setXYZ(k, bpos.getX(k) * (0.8 + ((k * 29) % 9) / 14),
+          bpos.getY(k) * (0.34 + ((k * 41) % 7) / 26),
+          bpos.getZ(k) * (0.8 + ((k * 61) % 11) / 16));
+      }
+      bb.computeVertexNormals();
+      const im = new THREE.InstancedMesh(bb, screeMat2, NB);
+      const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(),
+            pp = new THREE.Vector3(), ss = new THREE.Vector3();
+      for (let i = 0; i < NB; i++) {
+        const sc = 0.07 + Math.random() * 0.15;
+        ee.set(Math.random() * .3, Math.random() * 6.28, Math.random() * .3);
+        qq.setFromEuler(ee);
+        pp.set((i + 0.5) / NB * w.width + (Math.random() - .5) * 0.9,
+          -0.015 + sc * 0.26,
+          -(0.05 + Math.random() * 0.62));
+        ss.set(sc * (0.85 + Math.random() * .4), sc, sc * (0.85 + Math.random() * .4));
+        m4.compose(pp, qq, ss); im.setMatrixAt(i, m4);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.receiveShadow = true;
+      wallGroup.add(im);
+    }
+
+    for (let i = 0; i < 7; i++) {
       const sgn = i % 2 ? 1 : -1;
       const bx = sgn * (w.width / 2 + 0.6 + Math.random() * 2.6) + w.width / 2;
       const bz = 0.45 + Math.random() * 0.65;
@@ -1705,11 +1784,11 @@ for (let i = 0; i < 7; i++) {
     /* 脚下乱石：比之前大、有投影，踩在地上的东西才不是贴纸 */
     for (let i = 0; i < 24; i++) {
       const side = i % 2 ? 1 : -1;
-      const sc = 0.09 + Math.random() * 0.17;
-      const rx = w.width / 2 + side * (1.9 + Math.random() * w.width * 0.55);
-      const rz = 1.9 + Math.random() * 5.2;
-      /* 人物正下方这一片留空：脚前堆一圈石头会把人和岩壁隔开 */
-      if (Math.abs(rx - w.width / 2) < 1.75) continue;
+      const sc = 0.07 + Math.random() * 0.13;
+      const rx = w.width / 2 + side * (2.1 + Math.random() * w.width * 0.55);
+      const rz = 0.30 + Math.random() * 0.95;
+      /* 人物正下方这一片留空，也不能往相机那一侧铺：脚前一颗 0.5m 的石头能挡掉半个屏幕 */
+      if (Math.abs(rx - w.width / 2) < 1.95) continue;
       const b = new THREE.Mesh(rockBlob(0.24, i * 1.9), i % 3 ? rockMat : rockMat2);
       b.position.set(rx, sc * 0.34, rz);
       b.scale.set(sc * (1 + Math.random() * .5), sc * (0.55 + Math.random() * .4), sc * (1 + Math.random() * .5));
@@ -1733,6 +1812,23 @@ for (let i = 0; i < 7; i++) {
         edge.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
         edge.castShadow = true;
         wallGroup.add(edge);
+      }
+    }
+
+    /* 转角：正面看是岩体绕过去的鼓包，侧面看正好盖住「一块薄板」的直边 */
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const yy = w.height * (0.16 + 0.30 * k) + (Math.random() - .5) * 0.5;
+        const m3 = new THREE.Mesh(rockBlob(0.20, 3.4 + k * 2.7 + sgn * 1.9), k % 2 ? massMat : massMat2);
+        m3.position.set(
+          w.width / 2 + sgn * (w.width * 0.5 + 0.18),
+          yy,
+          -1.05
+        );
+        m3.scale.set(1.55 + Math.random() * 0.25, w.height * 0.20, 1.75);
+        m3.rotation.set((Math.random() - .5) * .35, Math.random() * 6.28, (Math.random() - .5) * .35);
+        m3.castShadow = true; m3.receiveShadow = true;
+        wallGroup.add(m3);
       }
     }
 
@@ -1765,17 +1861,17 @@ for (let i = 0; i < 7; i++) {
     for (let i = 0; i < 14; i++) {
       const tt = (i + 0.5) / 14;
       const bx2 = w.width * (tt * 0.98 + 0.01) + (Math.random() - .5) * 0.6;
-      const sc2 = 0.42 + Math.random() * 0.55;
+      const sc2 = 0.26 + Math.random() * 0.34;
       const bl = new THREE.Mesh(rockBlob(0.22, 11 + i * 1.7), i % 2 ? massMat : massMat2);
       bl.position.set(bx2, sc2 * 0.30 - 0.10, -0.18 - Math.random() * 0.55);
-      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.72 + Math.random() * .4), sc2 * (1.0 + Math.random() * .4));
+      bl.scale.set(sc2 * (1.1 + Math.random() * .5), sc2 * (0.52 + Math.random() * .30), sc2 * (1.0 + Math.random() * .4));
       bl.rotation.set(Math.random() * .5, Math.random() * 6.28, Math.random() * .5);
       bl.castShadow = true; bl.receiveShadow = true;
       wallGroup.add(bl);
     }
 
     /* 远处另一座岩塔：从侧面看过去有「山」的层次，不是一大片空天 */
-    const farMat = new THREE.MeshBasicMaterial({ color: 0x8f6f58, fog: false });
+    const farMat = new THREE.MeshBasicMaterial({ color: PAL.rockA, fog: false });
     for (let i = 0; i < 3; i++) {
       const t = new THREE.Mesh(rockBlob(0.18, 7.3 + i * 2.1), farMat);
       t.position.set(w.width / 2 + (i - 1) * (w.width * 0.9 + 6), 6 + i * 2.4, -38 - i * 16);
@@ -2079,8 +2175,8 @@ const TEX = {
       const x = Math.random() * S, w = S * (.006 + Math.random() * .018);
       const dark = Math.random() < .55;
       g.fillStyle = dark
-        ? 'rgba(92,34,8,' + (.025 + Math.random() * .05).toFixed(3) + ')'
-        : 'rgba(255,206,158,' + (.02 + Math.random() * .04).toFixed(3) + ')';
+        ? 'rgba(92,34,8,' + (.050 + Math.random() * .105).toFixed(3) + ')'
+        : 'rgba(255,206,158,' + (.035 + Math.random() * .075).toFixed(3) + ')';
       g.beginPath();
       g.moveTo(x, 0);
       g.bezierCurveTo(x + (Math.random() - .5) * S * .10, S * .33, x + (Math.random() - .5) * S * .10, S * .66, x, S);
@@ -2091,7 +2187,7 @@ const TEX = {
     /* 细压痕 */
     for (let i = 0; i < 40; i++) {
       const x = Math.random() * S;
-      g.strokeStyle = 'rgba(70,28,6,' + (.03 + Math.random() * .05).toFixed(3) + ')';
+      g.strokeStyle = 'rgba(70,28,6,' + (.055 + Math.random() * .095).toFixed(3) + ')';
       g.lineWidth = 1 + Math.random() * 2;
       g.beginPath();
       g.moveTo(x, S * Math.random() * .3);
@@ -2573,6 +2669,20 @@ function stdMat(color, rough, map) {
   return new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: .02, map: map || null });
 }
 function bumpIt(m, k) { m.bumpMap = BUMP; m.bumpScale = k; return m; }
+/* 边缘光（菲涅尔）：人物每个件在轮廓上多一圈冷色反光，
+   石墙再花也压不扁他，人立刻从背景里「立」出来。不增加任何 draw call */
+function rimIt(m, k) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
+       float _rimF = 1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+       gl_FragColor.rgb += vec3(0.34, 0.52, 0.78) * pow(_rimF, 2.7) * ${k.toFixed(3)};`
+    );
+  };
+  m.customProgramCacheKey = () => 'rim' + k;
+  return m;
+}
 function stdMatV(color, rough, map) {
   return new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: .02, map: map || null, vertexColors: true });
 }
@@ -2615,15 +2725,15 @@ function bonePart(geo, a, b, mat, rScale) {
   return m;
 }
 const MAT = {
-  jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.006),
+  jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.011),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skin: bumpIt(stdMatV(0xffffff, .84, TEX.skin), 0.0045),
+  skin: bumpIt(stdMatV(0xd8ac88, .84, TEX.skin), 0.0045),
   /* 肤色在暖光下会发橙发亮，往土黄压一档 */
-  skinP: bumpIt(stdMat(0xc08f66, .86, TEX.skin), 0.0045),
+  skinP: bumpIt(stdMat(0xcf9d79, .86, TEX.skin), 0.0045),
   /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
      压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
-  skinChalk: bumpIt(stdMatV(0xd6cbbb, .88, TEX.skin), 0.0045),
+  skinChalk: bumpIt(stdMatV(0xcdb9a6, .88, TEX.skin), 0.0045),
   helmet: bumpIt(stdMat(0x3f4a52, .54, TEX.helmet), 0.004),
   harness: stdMat(0x3a4448, .74),
   strap: stdMat(0x262e33, .78),
@@ -2638,6 +2748,11 @@ const MAT = {
   shortsTube: bumpIt(stdMat(0x333d4a, .93), 0.010),
   shoeUp: stdMat(0x2b3238, .76)
 };
+/* 全体人物件统一上边缘光：皮肤弱一点、布面强一点，眼睛不吃 */
+for (const _mk in MAT) {
+  const _k = (_mk === 'eye' || _mk === 'chalk') ? 0 : (_mk.indexOf('skin') === 0 ? .34 : .52);
+  if (_k) rimIt(MAT[_mk], _k);
+}
 const torch = whiteColors(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true));
 const limbG = (function () {
   /* 沿 y 轴 0..1 的旋转体：下端圆帽 -> 中段最粗 -> 向上收细 -> 上端圆帽。
@@ -2738,17 +2853,40 @@ function mergeGeos(list) {
   return out;
 }
 function handGeo() {
+  /* 抓点的手握成拳头：拳头是圆的，从任何角度看都读得出来是一只抓住点的手；
+     之前做成张开的手掌 + 手指，正面只看到一块薄片，反而更像塑料勺。
+     形状全部合成一个网格：掌心 + 四个指节鼓包 + 蜷起的手指 + 压在点上的拇指。 */
   const parts = [];
-  const add = (g, x, y, z, rx, ry, rz) => {
-    g.applyMatrix4(new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)),
-      new THREE.Vector3(1, 1, 1)));
+  const M = (g, pos, quat, scale) => {
+    g.applyMatrix4(new THREE.Matrix4().compose(pos, quat || new THREE.Quaternion(), scale || new THREE.Vector3(1, 1, 1)));
     parts.push(g);
+    return g;
   };
-  add(new THREE.BoxGeometry(.072, .084, .034), 0, .042, 0, 0, 0, 0);
-  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(.0155, .054, .026), -.0255 + i * .017, .100, -.012, -0.9, 0, 0);
-  add(new THREE.BoxGeometry(.019, .046, .024), -.042, .054, -.004, -.3, 0, .85);
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const S = (p, r, sr) => M(new THREE.SphereGeometry(1, 16, 12), p, null, sr || V3(r, r, r));
+  const JOINT = (a, b, ra, rb) => {
+    const d = b.clone().sub(a), len = d.length();
+    if (len < 1e-5) return;
+    const g = new THREE.CylinderGeometry(rb, ra, len, 10, 1, false);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    M(g, a.clone().add(b).multiplyScalar(0.5), q);
+    S(a, ra); S(b, rb);
+  };
+  /* 手腕（接前臂） */
+  JOINT(V3(0, -0.036, 0.002), V3(0, -0.008, 0), 0.028, 0.031);
+  /* 掌心 / 手背：一个略扁的团 */
+  S(V3(0, 0.006, 0.000), 1, V3(0.040, 0.040, 0.033));
+  /* 指节一排（朝壁面那一侧拱起来） */
+  for (let i = 0; i < 4; i++) {
+    const x = -0.026 + i * 0.0173;
+    S(V3(x, 0.036, -0.012), 1, V3(0.0115, 0.0125, 0.0135));
+    /* 蜷起来的中节指骨：从指节往下前方包住岩点 */
+    JOINT(V3(x, 0.034, -0.016), V3(x * 1.05, 0.012, -0.030), 0.0105, 0.0092);
+    JOINT(V3(x * 1.05, 0.012, -0.030), V3(x * 1.06, -0.008, -0.026), 0.0092, 0.0080);
+  }
+  /* 拇指压在岩点侧面 */
+  JOINT(V3(-0.032, -0.004, 0.008), V3(-0.040, 0.020, -0.014), 0.0125, 0.0105);
+  JOINT(V3(-0.040, 0.020, -0.014), V3(-0.030, 0.034, -0.026), 0.0105, 0.0085);
   return mergeGeos(parts);
 }
 const handG = handGeo();
@@ -2926,7 +3064,7 @@ function syncClimber(G) {
 
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
-  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.052, MAT.skinP, torch);
+  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.044, MAT.skinP, torch);
   const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
   const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
   const head = sh.clone().addScaledVector(up, 0.198).addScaledVector(TO_WALL, 0.01)
@@ -2941,17 +3079,21 @@ function syncClimber(G) {
   helm.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   helm.quaternion.copy(basisQuat(up, FROM_WALL));
   helm.scale.set(0.094, 0.088, 0.099);
+  /* 头盔不往脸上投影：阴影贴图一糙，脸上就是一道黑面罩 */
+  helm.castShadow = false;
   /* 盔沿一圈细环，位置贴着额头往上，不再压成一道黑箍 */
   const brim = slot(torusGeo, MAT.helmet);
   brim.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   brim.quaternion.copy(basisQuat(up, FROM_WALL));
   brim.scale.set(0.095, 0.097, 0.020);
+  brim.castShadow = false;
   /* 后颈的一小片头发：从背后看，头不是一个光秃秃的白球 */
-  const hairP = head.clone().addScaledVector(up, -0.028).addScaledVector(FROM_WALL, 0.030);
+  /* 后脑勺那撮头发要在脑袋后面；之前是往墙外(+FROM_WALL)推了 3cm，正好糊在嘴上像戴了个黑口罩 */
+      const hairP = head.clone().addScaledVector(up, -0.010).addScaledVector(FROM_WALL, -0.030);
   const hairB = slot(sph, MAT.hair);
   hairB.position.copy(hairP);
   hairB.quaternion.copy(basisQuat(up, FROM_WALL));
-  hairB.scale.set(0.070, 0.052, 0.064);
+  hairB.scale.set(0.062, 0.048, 0.046);
   /* 耳朵 */
   for (const sgn of [-1, 1]) {
     const ear = slot(sph, MAT.skinP);
@@ -2968,8 +3110,8 @@ function syncClimber(G) {
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p, 0.062, MAT.jacket, 1.04, 1.02, 1.0);
-    ball(p.clone().addScaledVector(up, -0.055).addScaledVector(side, (p.x > b.x ? 1 : -1) * 0.010), 0.050, MAT.jacket, 1.0, 1.1, .96);
+    ball(p, 0.050, MAT.jacket, 1.18, 0.90, 1.02);
+    ball(p.clone().addScaledVector(up, -0.052).addScaledVector(side, (p.x > b.x ? 1 : -1) * 0.008), 0.042, MAT.jacket, 1.0, 1.10, .95);
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
     o.material = occlMat;
@@ -2998,18 +3140,25 @@ function syncClimber(G) {
         .add(new THREE.Vector3(0, -.95, 0)).addScaledVector(FROM_WALL, .30);
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
       bonePart(FIG.armU, A, elbow, MAT.jacket, 1.03);
-      ball(elbow, 0.046, MAT.skinP, .95, 1.0, .95);
+      ball(elbow, 0.042, MAT.skinP, .96, 1.02, .96);
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.028);
-      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.06);
+      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.16);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
       /* 手掌顺着手臂落到点上，再朝壁面扣一点；
          原来 .62/.62 的组合让手几乎垂直顶向镜头，近看是一只悬在半空摊开的手套 */
-      const fingerDir = dir.clone().multiplyScalar(.40).addScaledVector(TO_WALL, .86).add(new THREE.Vector3(0, -.34, 0)).normalize();
-      const hnd = slot(FIG.hand, MAT.skinP);
-      hnd.position.copy(C).addScaledVector(TO_WALL, 0.006);
+      /* 手指不能整根戳进墙里（那样从正面只看得到手腕的锥子尖）：
+         让手指顺着手臂往上越过岩点顶端，只有一点点往墙里压，正面才看得见手背和拱起的手指 */
+      /* 抓点的手是“从上方扣住”：手指顺着壁面往下包住岩点，
+         掌心贴着点、手背朝镜头。之前手指朝上又朝墙里，正面只剩一块薄片 */
+      const fingerDir = dir.clone().multiplyScalar(.18).add(new THREE.Vector3(0, -.90, 0)).addScaledVector(TO_WALL, .34).normalize();
+      const hnd = slot(handG, MAT.skinP);
+      hnd.castShadow = true;
+      /* 手掌要浮在岩点正面，不能埋在树脂件里（埋进去就只剩前臂一根锥子） */
+      /* 手模型的坐标原点在手腕，掌心在 +y 约 5cm 处：把掌心对准岩点，别把整只手顶到点上方去 */
+      hnd.position.copy(C).addScaledVector(FROM_WALL, 0.014);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.16, 1.22, 1.10);
+      hnd.scale.set(1.06, 1.06, 1.02);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -3063,7 +3212,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v48';
+  d.textContent = '3D v51';
   document.body.appendChild(d);
   return d;
 })();
