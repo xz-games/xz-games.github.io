@@ -7458,16 +7458,44 @@ function btnBase(b) {
   const c = layout.btns[b.id];
   return { x: c ? c.x : h.x, y: c ? c.y : h.y, w: h.w, h: h.h, fs: h.fs || 14 };
 }
-// 按钮大小：以按钮中心为锚点放大 / 缩小，并保证不顶出画布
+// 按钮大小：尺寸按倍数长、底边往上长；走路键贴左、动作键贴右，放大后不会撞在一起
 function applyBtnSize() {
   const k = settings.btnSize || 1;
+  const byId = {};
   for (const b of TOUCH_BTNS) {
     const s = btnBase(b);
-    b.w = Math.round(s.w * k); b.h = Math.round(s.h * k);
-    b.x = clamp(Math.round(s.x + s.w / 2 - b.w / 2), 4, VW - b.w - 4);
-    b.y = clamp(Math.round(s.y + s.h / 2 - b.h / 2), 4, VH - b.h - 4);
-    b.fs = Math.round(s.fs * k);
+    // 宽度按倍数长，高度长得慢一点，放大到 1.8× 才不会吃掉半个画面
+    b.w = Math.round(s.w * k);
+    b.h = Math.round(s.h * (1 + (k - 1) * 0.5));
+    b.y = Math.round(VH - 6 - b.h);
+    // 字号放得比按钮保守一点，1.8× 也不会把字挤爆
+    b.fs = Math.max(10, Math.round(s.fs * (1 + (k - 1) * 0.5)));
+    b.x = Math.round(s.x + s.w / 2 - b.w / 2);
+    byId[b.id] = b;
   }
+  const dragged = id => {
+    const h = BTN_HOME.find(o => o.id === id), c = layout.btns[id];
+    return !!(c && h && Math.abs(c.x - h.x) > 0.5);
+  };
+  const G1 = ['left', 'right'], G2 = ['jump', 'dash', 'shield'];
+  if (!G1.some(dragged)) {
+    let x = 6;
+    for (const id of G1) { const b = byId[id]; b.x = Math.round(x); x += b.w + 6; }
+  }
+  if (!G2.some(dragged)) {
+    let r = VW - 6;
+    for (const id of G2.slice().reverse()) { const b = byId[id]; b.x = Math.round(r - b.w); r -= b.w + 6; }
+  }
+  // 玩家自己拖过的位置优先，只做"别叠上、别出界"的兜底
+  const list = TOUCH_BTNS.slice().sort((a, b) => a.x - b.x);
+  let right = -1e9;
+  for (const b of list) { if (b.x < right + 6) b.x = right + 6; right = b.x + b.w; }
+  const over = right - (VW - 4);
+  if (over > 0) for (const b of list) b.x -= over;
+  let minX = 1e9;
+  for (const b of list) minX = Math.min(minX, b.x);
+  if (minX < 4) for (const b of list) b.x += 4 - minX;
+  for (const b of list) b.x = Math.round(b.x);
 }
 function applyBtnLayout() {
   for (const b of TOUCH_BTNS) {
