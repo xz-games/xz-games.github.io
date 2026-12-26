@@ -2805,7 +2805,7 @@ function limbTube(keys, radial, rings) {
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < radial; j++) {
     const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
-    idx.push(a, c, b, b, c, d);
+    idx.push(a, b, c, b, d, c);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -2850,6 +2850,22 @@ const shinG = limbTube([
   [0.034, 0.90, 0.12],
   [0.026, 0.92, 0.08]
 ], 18, 24);
+
+/* 腿：髋部最粗、膝上收、膝下小腿肚再鼓一下、踝最细 */
+const legUpG = limbTube([
+  [0.076, 0.94, 0.10],
+  [0.079, 0.94, 0.18],
+  [0.070, 0.93, 0.20],
+  [0.059, 0.94, 0.18],
+  [0.053, 0.95, 0.12]
+], 20, 26);
+const legLoG = limbTube([
+  [0.055, 0.94, 0.08],
+  [0.060, 0.93, 0.14],
+  [0.054, 0.92, 0.18],
+  [0.042, 0.92, 0.16],
+  [0.034, 0.92, 0.10]
+], 20, 26);
 
 /* 把一根“骨头”从 a 摆到 b：雕刻件是沿 +y 0..1 归一化烘的，y 缩放即骨长 */
 function bonePart(geo, a, b, mat, rScale) {
@@ -2942,7 +2958,7 @@ function trunkGeo() {
   }
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < N; j++) {
     const a = i * N + j, b = i * N + (j + 1) % N, c = (i + 1) * N + j, d = (i + 1) * N + (j + 1) % N;
-    idx.push(a, c, b, b, c, d);
+    idx.push(a, b, c, b, d, c);
   }
   const cap = (y, hw, hd, zo, flip) => {
     const base = pos.length / 3;
@@ -3181,7 +3197,14 @@ function syncClimber(G) {
   torso.scale.set(1.045, tlen * 0.98, 0.925);
 
   /* ---- 骨盆 ---- */
-  ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.072, MAT.pants, .92, 1.02, .82);
+  ball(hip.clone().addScaledVector(up, 0.004).addScaledVector(TO_WALL, 0.020), 0.082, MAT.pants, .94, 1.02, .86);
+  /* 裆部补一颗深色球，别让外套的下摆从两腿之间露出来 */
+  ball(hip.clone().addScaledVector(up, -0.052).addScaledVector(TO_WALL, 0.026), 0.072, MAT.pants, 1.02, 0.80, 0.90);
+  /* 两条腿的根各补一颗球，接住加粗后的大腿 */
+  for (let i = 2; i < 4; i++) if (rigs[i]) {
+    const a = V(rigs[i], 'a');
+    ball(a.clone().addScaledVector(up, -0.016).addScaledVector(TO_WALL, 0.004), 0.062, MAT.skinP, 1.04, 1.0, 0.96);
+  }
 
   /* ---- 安全带：腰带 + 两条腿环（贴着腿，不是套一圈呼啦圈） ---- */
   const belt = slot(torusGeo, MAT.harness);
@@ -3388,22 +3411,27 @@ function syncClimber(G) {
       const knee = A.clone()
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
-      /* 大腿是皮肤，短裤只盖住上半截：原来整条大腿都是裤子，短裤长到了膝盖 */
-      bonePart(FIG.thigh, A, knee, MAT.skinP, 0.955);
-      bonePart(FIG.thigh, A, A.clone().lerp(knee, 0.60), MAT.shorts, 1.10);
-      ball(knee, 0.049, MAT.skinP, .94, 1.0, .94);
-      bonePart(FIG.shin, knee, C, MAT.skinP, 0.98);
-      /* 攀岩袜：踝上一截深色，脚踝和鞋之间不再断出一段裸肤色 */
-      bonePart(FIG.shin, C.clone().lerp(knee, 0.40), C, MAT.shoeUp, 1.035);
+      /* 腿改成一条长裤：髋到膝、膝到踝两段锥形管，膝盖一颗球接住；
+         不再用雕刻腿（放大以后会露出一圈一圈的肌肉环，像充气人） */
+      /* 裤腰接进外套下摆里一点，不然橘色下摆会在胯上翻成一条短裙 */
+      const A0 = A.clone().addScaledVector(new THREE.Vector3().subVectors(A, knee).normalize(), 0.115);
+      bonePart(legUpG, A0, knee, MAT.pants, 1);
+      ball(knee, 0.057, MAT.pants, .96, 1.0, .96);
+      bonePart(legLoG, knee, knee.clone().lerp(C, 0.88), MAT.pants, 1);
       /* 鞋：顺着小腿方向伸出去，脚尖点壁 */
       const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
-        .multiplyScalar(tucked ? 1 : .78)
-        .addScaledVector(TO_WALL, tucked ? .12 : .42)
-        .addScaledVector(up, tucked ? -.45 : 0).normalize();
-      const shoe = slot(FIG.shoe, MAT.shoe);
-      shoe.position.copy(C).addScaledVector(toeDir, -0.020);
+        .multiplyScalar(tucked ? 1 : .30)
+        .addScaledVector(TO_WALL, tucked ? .10 : .26)
+        .addScaledVector(up, tucked ? -.45 : -.95)
+        .addScaledVector(side, (A.x > b.x ? 1 : -1) * (tucked ? 0 : .22)).normalize();
+      const shoe = slot(sph, MAT.shoe);
+      shoe.position.copy(C).addScaledVector(toeDir, 0.058).addScaledVector(FROM_WALL, 0.012);
       shoe.quaternion.copy(basisQuat(toeDir, FROM_WALL));
-      shoe.scale.set(1.14, 1.16, 1.10);
+      shoe.scale.set(0.058, 0.100, 0.042);
+      const toeCap = slot(sph, MAT.rubber);
+      toeCap.position.copy(C).addScaledVector(toeDir, 0.140).addScaledVector(FROM_WALL, 0.012);
+      toeCap.quaternion.copy(basisQuat(toeDir, FROM_WALL));
+      toeCap.scale.set(0.050, 0.038, 0.034);
     }
   }
 
@@ -3435,7 +3463,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v59';
+  d.textContent = '3D v67';
   document.body.appendChild(d);
   return d;
 })();
