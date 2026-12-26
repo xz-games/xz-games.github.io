@@ -708,7 +708,7 @@
     return { x: px, y: py, a: Math.atan2(dy, dx) };
   }
 
-  const CINE_W = 320, CINE_H = 180;
+  const CINE_W = 480, CINE_H = 270;   // 480×270：放回 960×540 只放大 2 倍，比原来 320×180（放大 3 倍）细一档，画面看得清是什么
   let cineBuf = null, cineG2 = null;
   function cineCtx() {
     if (!cineBuf) {
@@ -727,7 +727,7 @@
     g.fillStyle = '#000'; g.fillRect(0, 0, CINE_W, CINE_H);
     const caps = [];
     g.save();
-    g.scale(1 / 3, 1 / 3);
+    g.scale(CINE_W / VW, CINE_H / VH);
     const c = T.cine;
     const p = clamp(c.t / c.dur, 0, 1);
     const q = c.dir > 0 ? p : 1 - p;
@@ -1204,23 +1204,14 @@
       }
     }
     g.restore();
-    /* ── 后处理：暗角 + 颗粒 ──
-       画在 320×180 这张小缓冲上，放大回屏幕时颗粒本身就是像素颗粒，跟像素画风是一家的；
-       暗角让视线往画面中间收，边缘不再"平"。整段只有一个小渐变 + 90 个 1px 点，手机无压力。 */
-    const vg = g.createRadialGradient(160, 90, 44, 160, 90, 208);
+    /* ── 后处理：只留一圈很淡的暗角 ──
+       上一版撒的胶片颗粒放大后变成一块块大像素，把画面糊住了 —— 去掉。
+       暗角按缓冲尺寸算，以后改分辨率也不会错位。 */
+    const vg = g.createRadialGradient(CINE_W * .5, CINE_H * .5, CINE_W * .16, CINE_W * .5, CINE_H * .5, CINE_W * .72);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(.62, 'rgba(0,0,0,.10)');
-    vg.addColorStop(1, 'rgba(0,0,0,.50)');
-    g.fillStyle = vg; g.fillRect(0, 0, 320, 180);
-    const gr = (tms / 70) | 0;
-    g.globalAlpha = .10;
-    for (let i = 0; i < 90; i++) {
-      const n1 = Math.sin((i + gr * 7.13) * 12.9898) * 43758.5453;
-      const n2 = Math.sin((i + gr * 3.71) * 78.233) * 12345.678;
-      g.fillStyle = i % 3 === 0 ? '#ffffff' : '#000000';
-      g.fillRect((n1 - Math.floor(n1)) * 320, (n2 - Math.floor(n2)) * 180, 1, 1);
-    }
-    g.globalAlpha = 1;
+    vg.addColorStop(.66, 'rgba(0,0,0,.07)');
+    vg.addColorStop(1, 'rgba(0,0,0,.40)');
+    g.fillStyle = vg; g.fillRect(0, 0, CINE_W, CINE_H);
     CG = CG0;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
