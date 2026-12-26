@@ -88,12 +88,12 @@
     '一本潦草的物理实验记录本。放下<i>引力核</i>把球拽弯，让它砸在靶心上。':
       'A scribbled notebook of physics experiments. Drop a <i>gravity core</i>, bend the ball, and land it on the target.',
     '挑战': 'Challenge',
-    '教学关 + 11 关实验记录': 'Tutorial + 11 lab pages',
+    '教学关 + 11 关实验记录': ' Tutorial + 11 lab pages',
     '造关': 'Build',
     '自己画墙、放核、定靶心，做完了发链接给人玩':
-      'Draw walls, place cores, set the target — then share a link',
+      ' Draw walls, place cores, set the target — then share a link',
     '我的关卡': 'My pages',
-    '还没有存过': 'Nothing saved yet',
+    '还没有存过': ' Nothing saved yet',
     '导入分享码': 'Import a code',
     '怎么玩': 'How to play',
 
