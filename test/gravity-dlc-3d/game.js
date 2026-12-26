@@ -449,8 +449,9 @@
         segs[ax].push(p[0], p[1], p[2], p[0] + inw[0] * L, p[1] + inw[1] * L, p[2] + inw[2] * L);
       }
       // 轴名：放在每条棱的中点外侧
-      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 14, true);
-      nm.material.opacity = 1;
+      /* 轴名不带底板：每条棱一个，带底板就是满屏黑块，把球和刻度都盖住了 */
+      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 12, false);
+      nm.material.opacity = .82;
       nm.position.set(mid[0] + inw[0] * 3.6, mid[1] + inw[1] * 3.6, mid[2] + inw[2] * 3.6);
       frameGroup.add(nm);
       // 数字：底面四条棱 + 前面两条竖棱，每 20 一个，字号放大到看得清
@@ -459,8 +460,8 @@
         if (s > H - 2 || s < -(H - 2)) continue;
         const p = [0, 0, 0];
         p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 11.5, true);
-        tg.material.opacity = .92;
+        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 14.5, true);
+        tg.material.opacity = 1;
         tg.position.set(p[0] + inw[0] * 5, p[1] + inw[1] * 5, p[2] + inw[2] * 5);
         frameGroup.add(tg);
       }
@@ -1474,6 +1475,14 @@
       new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, depthWrite: false }));
     selGuide.add(m); return m;
   });
+  /* 读数牌贴在「框」的三条不同棱上，而不是挤在中心：X 贴底面前棱、
+     Y 贴右侧竖棱、Z 贴右侧底棱。这样读数和框上的刻度是一条竖线对齐的，
+     一眼就能在这个尺子上找到自己的球在哪。 */
+  const axValLab = AXC.map(c => {
+    const s = textSprite('0', '#' + c.toString(16).padStart(6, '0'), 14, true);
+    s.material.opacity = 1; s.material.depthTest = false; s.renderOrder = 13;
+    selGuide.add(s); return s;
+  });
   function paintSelGuide(b) {
     if (!b) { selGuide.visible = false; axisGroup.visible = false; return; }
     selGuide.visible = true; axisGroup.visible = true;
@@ -1486,6 +1495,12 @@
       dashLines[i].geometry = new T.BufferGeometry().setFromPoints([new V(p[0], p[1], p[2]), new V(ax[i][0], ax[i][1], ax[i][2])]);
       dashLines[i].computeLineDistances();
       dashDots[i].position.set(ax[i][0], ax[i][1], ax[i][2]);
+      const v = Math.round(p[i]) || 0;
+      axValLab[i].userData.set('XYZ'[i] + (v >= 0 ? ' +' : ' ') + v);
+      const H2 = HALF;
+      if (i === 0) axValLab[i].position.set(p[0], -H2 + 3.4, H2 - 3.2);
+      else if (i === 1) axValLab[i].position.set(H2 - 3.2, p[1], H2 - 3.2);
+      else axValLab[i].position.set(H2 - 3.2, -H2 + 3.4, p[2]);
     }
   }
 
