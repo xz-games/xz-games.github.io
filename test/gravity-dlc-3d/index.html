@@ -113,6 +113,27 @@
   #p-hr{height:1px;background:rgba(110,175,240,.16);margin:12px 0}
   #p-editonly{display:none}
   #p-editonly h4{font-size:11px;font-weight:500;letter-spacing:.14em;color:#8fb2d4;margin:10px 0 7px}
+  #p-editonly input[type=text]{width:100%;padding:6px 7px;border-radius:7px;border:1px solid rgba(120,180,240,.24);
+    background:rgba(8,14,24,.85);color:#dbeaf8;font-size:12px;font-family:inherit;outline:none}
+
+  /* 公共大厅 */
+  #hall{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:12;
+    background:radial-gradient(120% 90% at 50% 45%,rgba(8,14,26,.72),rgba(4,7,13,.95))}
+  #hall.on{display:flex}
+  #hbox{width:min(92vw,520px);max-height:82vh;display:flex;flex-direction:column;
+    padding:18px 16px 14px;border-radius:16px;background:rgba(12,20,33,.96);
+    border:1px solid rgba(110,175,240,.3);box-shadow:0 18px 60px rgba(0,0,0,.7)}
+  #htitle{font-size:15px;letter-spacing:.2em;color:#eaf7ff}
+  #hsub{margin-top:6px;font-size:11.5px;line-height:1.7;color:#8fa6bf;letter-spacing:.04em}
+  #hlist{margin:12px 0 10px;overflow-y:auto;flex:1}
+  .hrow{display:flex;align-items:center;gap:9px;padding:9px 10px;margin-bottom:6px;border-radius:10px;
+    background:rgba(20,32,48,.75);border:1px solid rgba(110,175,240,.14)}
+  .hrow .hmeta{flex:1;min-width:0;font-size:12px;color:#cfe4ff;line-height:1.5;letter-spacing:.03em}
+  .hrow .hmeta i{display:block;font-style:normal;font-size:10.5px;color:#6d879f;margin-top:2px}
+  .hrow button{padding:7px 14px;border-radius:12px;border:1px solid rgba(120,195,255,.4);
+    background:rgba(20,36,56,.85);color:#cfe4ff;font-size:11.5px;font-family:inherit;letter-spacing:.08em}
+  #hfoot{display:flex;gap:8px;justify-content:flex-end}
+  #hempty{font-size:11.5px;line-height:1.8;color:#7f95ad;padding:10px 4px}
 </style>
 </head>
 <body>
@@ -126,6 +147,7 @@
 <div id="topbar">
   <button id="placeBtn">摆天体</button>
   <button id="editBtn">造关</button>
+  <button id="hallBtn">大厅</button>
 </div>
 
 <div id="tip">拖动空白处 · 环绕视角<br>滚轮 / 双指 · 拉近拉远</div>
@@ -179,12 +201,24 @@
     <div class="erowline"><label>X</label><input id="p-ux" type="number" step="0.05" value="0.62">
       <label>Y</label><input id="p-uy" type="number" step="0.05" value="0.42">
       <label>Z</label><input id="p-uz" type="number" step="0.05" value="0.66"></div>
-    <div class="erowline"><button class="ebtn" id="p-play">试玩</button></div>
+    <h4>这一关叫什么 · 谁造的</h4>
+    <div class="erowline"><input id="p-lname" type="text" maxlength="24" placeholder="关名，比如「斜穿双星」"></div>
+    <div class="erowline"><input id="p-lby" type="text" maxlength="16" placeholder="你的名字"></div>
+    <div class="erowline"><button class="ebtn" id="p-play">试玩</button>
+      <button class="ebtn" id="p-pub">发布到大厅</button></div>
   </div>
   <div id="p-info"></div>
 </div>
 
+<div id="hall"><div id="hbox">
+  <div id="htitle">公共大厅</div>
+  <div id="hsub">别人造的关，存在网上，点开就能玩。</div>
+  <div id="hlist"></div>
+  <div id="hfoot"><button class="ebtn" id="hclose">关掉</button></div>
+</div></div>
+
 <script src="lib/three.global.js"></script>
-<script src="game.js?v=23"></script>
+<script src="../gwshare.js?v=1"></script>
+<script src="game.js?v=24"></script>
 </body>
 </html>
