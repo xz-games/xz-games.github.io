@@ -3634,7 +3634,7 @@ function frame(G, w, info) {
     camera.getWorldDirection(dir);
     bgMesh.position.copy(camera.position).addScaledVector(dir, bd);
     bgMesh.quaternion.copy(camera.quaternion);
-    bgMesh.scale.set(bh * camera.aspect * 1.25, bh * 1.25, 1);
+    bgMesh.scale.set(bh * camera.aspect * 1.6, bh * 1.6, 1);
   }
   renderer.render(scene, camera);
   return true;
