@@ -2280,7 +2280,7 @@ function meleeAttack() {
 // 技能 1：灵矢（远程普攻，按住连射）
 function castBolt() {
   if (player.rCD > 0) return;
-   player.rCD = .1 * CH().cd;
+   player.rCD = .12 * CH().cd;
   let ang = aimAngle();
   const cx = player.x + Math.cos(ang) * 30, cy = player.y - 52 + Math.sin(ang) * 30;
   // 轻度吸附：准星附近 7° 内有敌人就微调过去（设置里可关）
@@ -2296,7 +2296,8 @@ function castBolt() {
     if (bestA !== null) ang = bestA + rand(-.012, .012);
   }
   ang += rand(-.03, .03);
-  shoot('arrow', cx, cy, ang, 1120, 15, 2, 'p', { r: 20, life: 1.6, turn: .04 });
+  // 灵矢削弱：单发 15→12、穿透 2→1（远程不再无脑压过贴身近战）
+  shoot('arrow', cx, cy, ang, 1120, 12, 1, 'p', { r: 20, life: 1.6, turn: .04 });
   muzzle(cx, cy, ang, '200,240,255', 1.5);
   ringFx(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18, 30, '215,245,255', .15, 2.2);
   // 三颗顺着弹道拉出去的速度星，连射时像一串流星
