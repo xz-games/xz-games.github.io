@@ -124,6 +124,35 @@
     '复制链接': 'Copy link',
     '删掉了': 'Deleted',
 
+    /* — 公共大厅 — */
+    '公共大厅': 'Community',
+    '别人造好的关，点开就能玩': ' Pages other people built — tap to play',
+    '大厅': 'HALL',
+    '这些都是别人造的关，存在网上，点开就能玩。自己造的关在「造关」里按「发布」也会出现在这儿。':
+      'Pages other people built, kept online — tap to play. Publish yours in Build and it shows up here too.',
+    '正在从网上取名单…': 'Fetching the list…',
+    '大厅还空着。去「造关」造一关，按「发布」就能放上来。':
+      'The hall is empty. Build a page and hit Publish to put it here.',
+    '没连上（可能没网）。': 'No connection (maybe offline). ',
+    '都存在这台机器的浏览器里。按「发布」能把它送到公共大厅，别人打开游戏就能看到。':
+      'They live in this browser. Hit Publish to send one to the community hall for everyone.',
+    '还没有存过关卡。去「造关」画一页，试玩通过后就能存下来。':
+      'Nothing saved yet. Go to Build, draw a page, clear a test run, and it is kept.',
+    '发布': 'Publish',
+    '正在上传…': 'Uploading…',
+    '已发到公共大厅': 'Posted to the community hall',
+    '已经发到公共大厅': 'Posted to the community hall',
+    '别人打开游戏，在「公共大厅」里就能看到并直接玩你这关。':
+      'Anyone opening the game can see and play this page from the Community list.',
+    '发布 · 公共大厅': 'Publish · Community',
+    '已经存到网上。<b>别人打开游戏，「公共大厅」里就能看到、直接点开玩</b>，不用你发链接。<br>想单独发给谁，就把下面这条链接复制过去。':
+      'Saved online. <b>Anyone opening the game can see and play it from the Community list</b> — no link needed.<br>To send it to one person, copy the link below.',
+    '这条链接也能直接发人。<span style="color:#8f4738">刚才网有点慢，大厅可能还没收到，过会儿再按一次「发布」。</span><br>想单独发给谁，就把下面这条链接复制过去。':
+      'You can still send this link directly to someone. <span style="color:#8f4738">The network was slow, so the hall may not have it yet — press Publish again in a moment.</span><br>To send it to one person, copy the link below.',
+    '自己画墙、放核、定靶心，做完了发给别人玩':
+      ' Draw walls, place cores, set the target — then publish it',
+    '存了 3 关，能玩、能改、能发布': '3 saved — play, edit, publish',
+
     /* — 小窗 / 提示 — */
     '复制好了，发给谁谁能打开': 'Copied — send it to anyone.',
     '没复制成功，手动全选复制一下': 'Copy failed — select the text and copy it by hand.',
@@ -313,8 +342,19 @@
     '8. In Build you draw walls, set the target and the launcher. Clear a test run before publishing.';
   var RULES = [
     [/^1\. 点空白处放/, function () { return EN_HELP; }],
-    [/^存了 (\d+) 关，能玩、能改、能发链接$/, function (m) {
-      return m[1] + ' saved — play, edit, share';
+    [/^存了 (\d+) 关，能玩、能改、能发布$/, function (m) {
+      return m[1] + ' saved — play, edit, publish';
+    }],
+    [/^(\d+) 堵墙 · (\d+) 个门 · 最多 (\d+) 颗核 · (.+)$/, function (m) {
+      return m[1] + ' ' + pl(m[1], 'wall', 'walls') + ' · ' + m[2] + ' ' + pl(m[2], 'door', 'doors') +
+        ' · up to ' + m[3] + ' ' + pl(m[3], 'core', 'cores') + ' · ' + lookup(m[4]);
+    }],
+    [/^刚刚$/, function () { return 'just now'; }],
+    [/^(\d+) 分钟前$/, function (m) { return m[1] + ' min ago'; }],
+    [/^(\d+) 小时前$/, function (m) { return m[1] + ' h ago'; }],
+    [/^(\d+) 天前$/, function (m) { return m[1] + ' d ago'; }],
+    [/^发了 (\d+) 段，网有点慢，可能没传全$/, function (m) {
+      return 'Sent ' + m[1] + ' parts; the network was slow, so it may be incomplete.';
     }],
     [/^删掉「(.+)」？删了找不回来$/, function (m) {
       return 'Delete “' + m[1] + '”? This cannot be undone.';
