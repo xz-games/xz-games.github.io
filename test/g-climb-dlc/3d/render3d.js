@@ -793,7 +793,7 @@ function makeSkyDomeTex(env, P0) {
 
   /* 脚下：地平线以下，被地面遮住大半，绕视角时露出来的部分要和地面同色系 */
   const low = g.createLinearGradient(0, HZ, 0, H2);
-  if (night) { low.addColorStop(0, '#2c4560'); low.addColorStop(0.07, '#22374a'); low.addColorStop(0.30, '#16232f'); low.addColorStop(1, '#080b10'); }
+  if (night) { low.addColorStop(0, '#34506a'); low.addColorStop(0.07, '#22374a'); low.addColorStop(0.30, '#16232f'); low.addColorStop(1, '#080b10'); }
   else if (P0 && P0.low) { low.addColorStop(0, P0.low[0]); low.addColorStop(0.10, P0.low[1]); low.addColorStop(0.42, P0.low[1]); low.addColorStop(1, P0.low[2]); }
   else { low.addColorStop(0, '#e6c4a2'); low.addColorStop(0.06, '#c3a37c'); low.addColorStop(0.16, '#a68d6e'); low.addColorStop(0.42, '#86735c'); low.addColorStop(1, '#5c503f'); }
   g.fillStyle = low; g.fillRect(0, HZ, W, H2 - HZ);
@@ -896,6 +896,23 @@ function makeSkyDomeTex(env, P0) {
     ridgePath(amp, seed, 0);
     g.fillStyle = col; g.fill();
     g.globalAlpha = 1;
+  }
+
+  /* 夜间地平线柔化：天空渐变末端和地面渐变起始色本来是两个色值，
+     直接相接会在山脚留一条偏硬的亮边，远看像贴片。这里压一层厚雾把接缝吃掉。 */
+  if (night) {
+    const band = g.createLinearGradient(0, HZ - 74, 0, HZ + 44);
+    band.addColorStop(0.00, 'rgba(58,88,116,0)');
+    band.addColorStop(0.42, 'rgba(62,94,122,0.26)');
+    band.addColorStop(0.56, 'rgba(70,104,132,0.40)');
+    band.addColorStop(0.74, 'rgba(52,74,94,0.20)');
+    band.addColorStop(1.00, 'rgba(30,44,58,0)');
+    g.fillStyle = band; g.fillRect(0, HZ - 74, W, 118);
+    /* 谷底再留一点冷光，让地平线不是一刀切 */
+    const gl = g.createLinearGradient(0, HZ - 6, 0, HZ + 30);
+    gl.addColorStop(0, 'rgba(96,132,164,0.18)');
+    gl.addColorStop(1, 'rgba(96,132,164,0)');
+    g.fillStyle = gl; g.fillRect(0, HZ - 6, W, 36);
   }
 
   /* 地平线上的台地 / 岩塔：背景要有「石头」的形，不能只剩几条软波浪。
@@ -1737,27 +1754,31 @@ function buildWorld3D(w, forced) {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2f26, roughness: 1 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a362f, roughness: 1, flatShading: true });
     {
-      /* 3 根树干 + 9 层锥 = 12 个 mesh，合成两个 InstancedMesh */
-      const trunkGeo = new THREE.CylinderGeometry(0.06, 0.10, 0.42, 6);
-      const coneGeo = new THREE.ConeGeometry(0.92, 0.50, 8);
-      const imT = new THREE.InstancedMesh(trunkGeo, trunkMat, 3);
-      const imC = new THREE.InstancedMesh(coneGeo, leafMat, 9);
+      /* 树干 + 四层锥：两个 InstancedMesh 搞定。锥要窄高，
+         之前半径 0.92、高 0.50 是「宽扁三角」，远看像路牌不像杉树。 */
+      const NTR = 4, LAY = 4;
+      const trunkGeo = new THREE.CylinderGeometry(0.048, 0.092, 0.60, 6);
+      const coneGeo = new THREE.ConeGeometry(0.60, 1.02, 9);
+      const imT = new THREE.InstancedMesh(trunkGeo, trunkMat, NTR);
+      const imC = new THREE.InstancedMesh(coneGeo, leafMat, NTR * LAY);
       const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(),
             _p = new THREE.Vector3(), _s = new THREE.Vector3();
       let ci = 0;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < NTR; i++) {
         const sgn = i % 2 ? 1 : -1;
-        const tx = w.width / 2 + sgn * (w.width / 2 + 2.6 + i * 1.1);
-        const tz = 4.2 + i * 1.3;
-        const th = 2.4 + Math.random() * 1.6;
+        const tx = w.width / 2 + sgn * (w.width / 2 + 2.4 + i * 1.25);
+        const tz = 3.6 + i * 1.15;
+        const th = 2.55 + Math.random() * 1.45;
         _e.set(0, 0, 0); _q.setFromEuler(_e);
-        _p.set(tx, th * 0.21, tz); _s.set(1, th, 1);
+        _p.set(tx, th * 0.155, tz); _s.set(1, th * 0.86, 1);
         _m4.compose(_p, _q, _s); imT.setMatrixAt(i, _m4);
-        for (let k = 0; k < 3; k++) {
-          /* 三层锥要分明：半径差拉开、高度错开，才像一棵杉树而不是一个尖锥 */
-          _e.set(0, k * 0.4, 0); _q.setFromEuler(_e);
-          _p.set(tx, th * (0.30 + k * 0.21), tz);
-          _s.set(1 - k * 0.26, th * (1 - k * 0.16), 1 - k * 0.26);
+        for (let k = 0; k < LAY; k++) {
+          /* 四层锥从下往上收：半径差拉开、高度错开、每层错半个角，
+             轮廓才有杉树那种锯齿边，而不是一个光滑的尖锥。 */
+          _e.set(0, k * 0.38 + i * 0.7, 0); _q.setFromEuler(_e);
+          _p.set(tx, th * (0.235 + k * 0.196), tz);
+          const rr = 1 - k * 0.225;
+          _s.set(rr, th * (0.72 - k * 0.075), rr);
           _m4.compose(_p, _q, _s); imC.setMatrixAt(ci++, _m4);
         }
       }
