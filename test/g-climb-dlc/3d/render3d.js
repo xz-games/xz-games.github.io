@@ -2664,12 +2664,12 @@ const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.006),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skin: bumpIt(stdMatV(0xffffff, .84, TEX.skin), 0.0045),
+  skin: bumpIt(stdMatV(0xd8ac88, .84, TEX.skin), 0.0045),
   /* 肤色在暖光下会发橙发亮，往土黄压一档 */
-  skinP: bumpIt(stdMat(0xc08f66, .86, TEX.skin), 0.0045),
+  skinP: bumpIt(stdMat(0xcf9d79, .86, TEX.skin), 0.0045),
   /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
      压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
-  skinChalk: bumpIt(stdMatV(0xd6cbbb, .88, TEX.skin), 0.0045),
+  skinChalk: bumpIt(stdMatV(0xcdb9a6, .88, TEX.skin), 0.0045),
   helmet: bumpIt(stdMat(0x3f4a52, .54, TEX.helmet), 0.004),
   harness: stdMat(0x3a4448, .74),
   strap: stdMat(0x262e33, .78),
@@ -2784,17 +2784,49 @@ function mergeGeos(list) {
   return out;
 }
 function handGeo() {
+  /* 手掌是椭球，指根一排肉垫，手指三段往掌心扣：这些东西合成一个网格，
+     每帧只占一个 draw call，形状却看得出手指 */
   const parts = [];
-  const add = (g, x, y, z, rx, ry, rz) => {
-    g.applyMatrix4(new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)),
-      new THREE.Vector3(1, 1, 1)));
+  const M = (g, pos, quat, scale) => {
+    g.applyMatrix4(new THREE.Matrix4().compose(pos, quat || new THREE.Quaternion(), scale || new THREE.Vector3(1, 1, 1)));
     parts.push(g);
+    return g;
   };
-  add(new THREE.BoxGeometry(.072, .084, .034), 0, .042, 0, 0, 0, 0);
-  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(.0155, .054, .026), -.0255 + i * .017, .100, -.012, -0.9, 0, 0);
-  add(new THREE.BoxGeometry(.019, .046, .024), -.042, .054, -.004, -.3, 0, .85);
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const seg3 = (a, b, ra, rb) => {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len < 1e-5) return;
+    const g = new THREE.CylinderGeometry(rb, ra, len, 9, 1, false);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    M(g, a.clone().add(b).multiplyScalar(0.5), q);
+    /* 两头补球：指节处不留缝 */
+    M(new THREE.SphereGeometry(1, 8, 6), a, null, V3(ra, ra, ra));
+    M(new THREE.SphereGeometry(1, 8, 6), b, null, V3(rb, rb, rb));
+  };
+  /* 手腕 → 手掌 */
+  M(new THREE.CylinderGeometry(0.026, 0.029, 0.026, 12, 1, false), V3(0, 0.010, 0));
+  M(new THREE.SphereGeometry(1, 18, 12), V3(0, 0.050, -0.002), null, V3(0.041, 0.052, 0.019));
+  /* 指根肉垫 */
+  M(new THREE.SphereGeometry(1, 14, 10), V3(0, 0.092, -0.005), null, V3(0.039, 0.018, 0.017));
+  /* 四指：食指-中指-无名指-小指，长度依次变短 */
+  const F = [
+    [-0.0275, 0.070, 0.0084], [-0.0092, 0.076, 0.0090],
+    [0.0092, 0.071, 0.0086], [0.0272, 0.056, 0.0075]
+  ];
+  for (let i = 0; i < F.length; i++) {
+    const fx = F[i][0], len = F[i][1], r0 = F[i][2];
+    const p0 = V3(fx, 0.094, -0.006);
+    const p1 = V3(fx * 1.04, 0.094 + len * 0.38, -0.015);
+    const p2 = V3(fx * 1.06, 0.094 + len * 0.68, -0.031);
+    const p3 = V3(fx * 1.06, 0.094 + len * 0.85, -0.043);
+    seg3(p0, p1, r0, r0 * 0.94);
+    seg3(p1, p2, r0 * 0.94, r0 * 0.87);
+    seg3(p2, p3, r0 * 0.87, r0 * 0.74);
+  }
+  /* 拇指：从掌心偏下的位置斜出去，扣在点上 */
+  seg3(V3(-0.030, 0.040, 0.003), V3(-0.048, 0.058, -0.014), 0.0115, 0.0100);
+  seg3(V3(-0.048, 0.058, -0.014), V3(-0.055, 0.076, -0.030), 0.0100, 0.0080);
   return mergeGeos(parts);
 }
 const handG = handGeo();
@@ -2972,7 +3004,7 @@ function syncClimber(G) {
 
   /* ---- 脖子 / 头 / 头发 / 头盔 ---- */
   const neck = sh.clone().addScaledVector(up, 0.01);
-  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.052, MAT.skinP, torch);
+  seg(neck, neck.clone().addScaledVector(up, 0.062), 0.044, MAT.skinP, torch);
   const hc0 = rigs[0] ? rigs[0].c[1] : 0, hc1 = rigs[1] ? rigs[1].c[1] : 0;
   const upHand = hc0 < hc1 ? -1 : 1;            /* 抬得更高的那只手在哪一侧 */
   const head = sh.clone().addScaledVector(up, 0.198).addScaledVector(TO_WALL, 0.01)
@@ -2987,17 +3019,21 @@ function syncClimber(G) {
   helm.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   helm.quaternion.copy(basisQuat(up, FROM_WALL));
   helm.scale.set(0.094, 0.088, 0.099);
+  /* 头盔不往脸上投影：阴影贴图一糙，脸上就是一道黑面罩 */
+  helm.castShadow = false;
   /* 盔沿一圈细环，位置贴着额头往上，不再压成一道黑箍 */
   const brim = slot(torusGeo, MAT.helmet);
   brim.position.copy(head).addScaledVector(up, 0.030).addScaledVector(TO_WALL, 0.001);
   brim.quaternion.copy(basisQuat(up, FROM_WALL));
   brim.scale.set(0.095, 0.097, 0.020);
+  brim.castShadow = false;
   /* 后颈的一小片头发：从背后看，头不是一个光秃秃的白球 */
-  const hairP = head.clone().addScaledVector(up, -0.028).addScaledVector(FROM_WALL, 0.030);
+  /* 后脑勺那撮头发要在脑袋后面；之前是往墙外(+FROM_WALL)推了 3cm，正好糊在嘴上像戴了个黑口罩 */
+      const hairP = head.clone().addScaledVector(up, -0.010).addScaledVector(FROM_WALL, -0.030);
   const hairB = slot(sph, MAT.hair);
   hairB.position.copy(hairP);
   hairB.quaternion.copy(basisQuat(up, FROM_WALL));
-  hairB.scale.set(0.070, 0.052, 0.064);
+  hairB.scale.set(0.062, 0.048, 0.046);
   /* 耳朵 */
   for (const sgn of [-1, 1]) {
     const ear = slot(sph, MAT.skinP);
@@ -3014,8 +3050,8 @@ function syncClimber(G) {
   /* ---- 肩窝 ---- */
   for (let i = 0; i < 2; i++) if (rigs[i]) {
     const p = V(rigs[i], 'a');
-    ball(p, 0.062, MAT.jacket, 1.04, 1.02, 1.0);
-    ball(p.clone().addScaledVector(up, -0.055).addScaledVector(side, (p.x > b.x ? 1 : -1) * 0.010), 0.050, MAT.jacket, 1.0, 1.1, .96);
+    ball(p, 0.053, MAT.jacket, 1.10, 1.0, 1.0);
+    ball(p.clone().addScaledVector(up, -0.052).addScaledVector(side, (p.x > b.x ? 1 : -1) * 0.008), 0.044, MAT.jacket, 1.0, 1.12, .94);
     /* 肩与躯干的交界压一层暗，胳膊才像长在身上 */
     const o = occl(p.clone().addScaledVector(FROM_WALL, 0.088), 0.22);
     o.material = occlMat;
@@ -3046,16 +3082,21 @@ function syncClimber(G) {
       bonePart(FIG.armU, A, elbow, MAT.jacket, 1.03);
       ball(elbow, 0.046, MAT.skinP, .95, 1.0, .95);
       const wrist = C.clone().addScaledVector(C.clone().sub(elbow).normalize(), -0.028);
-      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.06);
+      bonePart(FIG.armL, elbow, wrist, MAT.skinP, 1.16);
       const dir = new THREE.Vector3().subVectors(C, elbow).normalize();
       /* 手掌顺着手臂的方向扣上去，只往里压一点 */
       /* 手掌顺着手臂落到点上，再朝壁面扣一点；
          原来 .62/.62 的组合让手几乎垂直顶向镜头，近看是一只悬在半空摊开的手套 */
-      const fingerDir = dir.clone().multiplyScalar(.40).addScaledVector(TO_WALL, .86).add(new THREE.Vector3(0, -.34, 0)).normalize();
-      const hnd = slot(FIG.hand, MAT.skinP);
-      hnd.position.copy(C).addScaledVector(TO_WALL, 0.006);
+      /* 手指不能整根戳进墙里（那样从正面只看得到手腕的锥子尖）：
+         让手指顺着手臂往上越过岩点顶端，只有一点点往墙里压，正面才看得见手背和拱起的手指 */
+      const fingerDir = dir.clone().multiplyScalar(.88).addScaledVector(TO_WALL, .22).add(new THREE.Vector3(0, -.22, 0)).normalize();
+      const hnd = slot(handG, MAT.skinP);
+      hnd.castShadow = true;
+      /* 手掌要浮在岩点正面，不能埋在树脂件里（埋进去就只剩前臂一根锥子） */
+      /* 手模型的坐标原点在手腕，掌心在 +y 约 5cm 处：把掌心对准岩点，别把整只手顶到点上方去 */
+      hnd.position.copy(C).addScaledVector(FROM_WALL, 0.030).addScaledVector(fingerDir, -0.074);
       hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
-      hnd.scale.set(1.16, 1.22, 1.10);
+      hnd.scale.set(1.62, 1.34, 1.12);
     } else {
       /* 膝盖按解剖重建：膝盖往外前，别照抄 2.5D 那种外八的极向量 */
       const legLen = A.distanceTo(C);
@@ -3109,7 +3150,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v50';
+  d.textContent = '3D v51';
   document.body.appendChild(d);
   return d;
 })();
