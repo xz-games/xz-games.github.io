@@ -38,8 +38,12 @@
     font-size:11px;line-height:1.75;color:#6f849c;letter-spacing:.06em;pointer-events:none;z-index:5}
 
   #legend{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 34px);
-    font-size:11px;letter-spacing:.1em;color:#6f849c;pointer-events:none;z-index:5;text-align:right}
-  #legend b{font-weight:600}
+    font-size:11px;letter-spacing:.06em;color:#7f95ad;pointer-events:none;z-index:5;text-align:right;
+    display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+  #legend b{font-weight:700;font-size:12px;width:11px;display:inline-block;text-align:center}
+  #legend .ax{display:flex;align-items:center;gap:7px}
+  #legend .ax i{display:block;width:16px;height:3px;border-radius:2px}
+  #legend .rng{margin-top:2px;font-size:10px;color:#5a6d84;letter-spacing:.02em}
 
   #levels{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 86px);
     display:flex;flex-wrap:wrap;gap:6px;max-width:min(62vw,320px);z-index:6}
@@ -125,7 +129,7 @@
 </div>
 
 <div id="tip">拖动空白处 · 环绕视角<br>滚轮 / 双指 · 拉近拉远</div>
-<div id="legend"><b style="color:#ff8a78">X</b> <b style="color:#8dffa8">Y</b> <b style="color:#8ab8ff">Z</b> 轴</div>
+<div id="legend"><div class="ax"><b style="color:#ff8a78">X</b><i style="background:#ff8a78"></i><span>左右</span></div><div class="ax"><b style="color:#8dffa8">Y</b><i style="background:#8dffa8"></i><span>上下</span></div><div class="ax"><b style="color:#8ab8ff">Z</b><i style="background:#8ab8ff"></i><span>前后</span></div><div class="rng">框上刻度每 10 · 数字就是坐标</div></div>
 <div id="levels"></div>
 <div id="fire">按空格 · 发射</div>
 
@@ -181,6 +185,6 @@
 </div>
 
 <script src="lib/three.global.js"></script>
-<script src="game.js?v=20"></script>
+<script src="game.js?v=21"></script>
 </body>
 </html>
