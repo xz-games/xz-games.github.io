@@ -1532,6 +1532,369 @@
     ctx.restore();
   }
 
+  // ═══════════════════ 五·七 精锐小队：三只不打子弹、专门"组队打你"的怪 ═══════════════════
+  // 用户要求：别来人海，一层四五只，每只技能都不一样，而且会互相配合。
+  // ① 缚索者 gaoler ：把玩家甩到离它最近的同伙脸上（落地就吃冲锋）
+  // ② 裂隙使者 porter：把同伙直接搬到你面前（远程怪一眨眼贴脸）
+  // ③ 锁链使 chainer ：链住你，半径 265 内跑不掉，逼你先解决它
+  ENEMY_DEF.gaoler = {
+    hp: 300, speed: 66, reach: 92, dmg: 16, tele: .50, w: 30, h: 58,
+    color: '#2b2438', glow: '#c9a6ff', name: '缚索者',
+  };
+  ENEMY_DEF.porter = {
+    hp: 240, speed: 72, reach: 86, dmg: 12, tele: .55, w: 32, h: 54,
+    color: '#1d3340', glow: '#8fe6ff', name: '裂隙使者',
+  };
+  ENEMY_DEF.chainer = {
+    hp: 280, speed: 74, reach: 88, dmg: 14, tele: .48, w: 28, h: 56,
+    color: '#33261c', glow: '#ffc98a', name: '锁链使',
+  };
+
+  const aliveOthers = e => enemies.filter(o => o !== e && o.hp > 0 && !o.boss);
+
+  // ① 缚索者：起手 0.85 秒（看得见它抬手），然后把你拽到最近的同伙旁边
+  function gaolerTick(e, dt) {
+    if (e.gT === undefined) e.gT = rand(3.4, 4.6);
+    if (e.hp <= 0 || e.stun > 0) { e.cast = 0; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    if (e.cast > 0) {
+      e.cast -= dt;
+      if (e.cast <= 0) {
+        let tgt = null, bd = 1e9;
+        for (const o of aliveOthers(e)) {
+          const d = Math.abs(o.x - player.x);
+          if (d < bd) { bd = d; tgt = o; }
+        }
+        const anchor = tgt || e;
+        const side = Math.sign(player.x - anchor.x) || 1;
+        const tx = clamp(anchor.x + side * 66, 40, ARENA.w - 40);
+        const p = platAt(tx) || platAt(anchor.x) || L().plats[0];
+        player.x = tx; player.y = p.y; player.vy = 0; player.grounded = true;
+        player.hp = Math.max(2, player.hp - e.dmg * .5);
+        floatText(tx, p.y - 96, TR('牵 引', 'YANKED'), '#d9c2ff', 15);
+        ringFx(tx, p.y - 10, 70, '190,160,255', .35, 5);
+        kick(tx, p.y - 6, 14, { c: '#c9a6ff', sp0: 90, sp1: 340 });
+        e.gT = rand(6.5, 8.2);
+      }
+      return;
+    }
+    if (Math.abs(player.x - e.x) > 1000) return;
+    e.gT -= dt;
+    e.state = 'idle';
+    if (e.gT <= 0) {
+      e.cast = .85; e.state = 'tele';
+      ringFx(e.x, e.y - 30, 66, '190,160,255', .30, 5);
+      floatText(e.x, e.y - e.h - 12, TR('缚 索', 'HOOK'), '#c9a6ff', 14);
+    }
+  }
+
+  // ② 裂隙使者：起手 0.75 秒，然后把最近的两只同伙搬到玩家左右两侧
+  function porterTick(e, dt) {
+    if (e.pT === undefined) e.pT = rand(2.6, 3.6);
+    if (e.hp <= 0 || e.stun > 0) { e.cast = 0; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    if (e.cast > 0) {
+      e.cast -= dt;
+      if (e.cast <= 0) { riftBring(e); e.pT = rand(7.4, 8.8); }
+      return;
+    }
+    if (Math.abs(player.x - e.x) > 1100) return;
+    e.pT -= dt;
+    e.state = e.pT < .6 ? 'tele' : 'idle';
+    if (e.pT <= 0) {
+      e.cast = .75;
+      ringFx(e.x, e.y - 30, 60, '140,225,255', .30, 5);
+      floatText(e.x, e.y - e.h - 12, TR('裂 隙', 'RIFT'), '#8fe6ff', 14);
+    }
+  }
+  function riftBring(e) {
+    const pool = aliveOthers(e).filter(o => Math.abs(o.x - player.x) > 150);
+    if (!pool.length) return;
+    pool.sort((a, b) => Math.abs(a.x - player.x) - Math.abs(b.x - player.x));
+    const take = pool.slice(0, 2), spots = [-1, 1];
+    for (let i = 0; i < take.length; i++) {
+      const o = take[i];
+      const tx = clamp(player.x + spots[i] * rand(95, 155), 40, ARENA.w - 40);
+      const p = platAt(tx) || L().plats[0];
+      ringFx(o.x, o.y - 28, 46, '120,200,255', .30, 4);
+      o.x = tx; o.y = p.y - (o.fly ? 90 : 0); o.vx = 0; o.vy = 0; o.stun = .12; o.state = 'idle';
+      if (o.ax !== undefined) { o.ax = tx; o.ay = o.y - 38; }   // 钟摆魔要重挂锚点，不然会飞回去
+      ringFx(tx, p.y - 20, 58, '150,225,255', .34, 5);
+      kick(tx, p.y - 10, 10, { c: '#9fe6ff', sp0: 60, sp1: 260 });
+    }
+    floatText(player.x, player.y - 112, TR('搬 到 你 面 前', 'BROUGHT TO YOU'), '#9fe6ff', 14);
+  }
+
+  // ③ 锁链使：链住玩家 5.4 秒，半径 265 内跑不掉（它的同伙正好围上来）
+  const LEASH_R = 265;
+  function chainerTick(e, dt) {
+    if (e.cT === undefined) e.cT = rand(2.8, 4.2);
+    if (e.hp <= 0 || e.stun > 0) { e.chainT = 0; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    if (e.chainT > 0) {
+      e.chainT -= dt;
+      const dx = player.x - e.x;
+      if (Math.abs(dx) > LEASH_R) {
+        player.x = e.x + Math.sign(dx) * LEASH_R;
+        if (player.vx) player.vx *= .2;
+      }
+      if (e.chainT <= 0) floatText(e.x, e.y - e.h - 12, TR('链 断', 'CHAIN SNAPPED'), '#ffd8a0', 13);
+      return;
+    }
+    e.cT -= dt;
+    e.state = e.cT < .6 ? 'tele' : 'idle';
+    if (e.cT <= 0) {
+      if (Math.abs(player.x - e.x) < 620) {
+        e.chainT = 5.4;
+        ringFx(e.x, e.y - 30, 72, '255,190,120', .34, 6);
+        floatText(e.x, e.y - e.h - 12, TR('锁 住', 'CHAINED'), '#ffce96', 14);
+      }
+      e.cT = rand(9, 11);
+    }
+  }
+
+  // ── 美术：和缚根者同一套像素块画法（整数矩形，不用描边椭圆）──
+  function pxBox(X, Y, flash, o) {
+    const P = (x, y, w, h, c) => { ctx.fillStyle = flash ? '#ffffff' : c; ctx.fillRect(X + x, Y + y, w, h); };
+    const B = (x, y, w, h, c) => { ctx.fillStyle = '#07080c'; ctx.fillRect(X + x - 2, Y + y - 2, w + 4, h + 4); P(x, y, w, h, c); };
+    return { P, B };
+  }
+  function shad(X, Y, w) {
+    ctx.fillStyle = 'rgba(0,0,0,.42)';
+    ctx.fillRect(X - w, Y - 2, w * 2, 5);
+  }
+
+  // 美术统一走"阶梯轮廓"：肩膀收窄、下摆张开、部件之间留一道暗缝，
+  // 不做成一个大方盒（方盒在像素游戏里最显廉价）
+  function drawGaoler(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const X = Math.round(sx), Y = Math.round(sy), flash = e.flash > 0;
+    const { P, B } = pxBox(X, Y, flash);
+    const t = performance.now();
+    ctx.save();
+    shad(X, Y, 13);
+    // 腿
+    B(-7, -12, 5, 12, '#171422'); B(2, -12, 5, 12, '#171422');
+    // 长袍：下摆宽 22、腰 16、肩 18，一层层收
+    B(-9, -22, 18, 12, '#241e33');   // 下摆
+    P(-11, -16, 22, 4, '#1b1728');
+    B(-8, -34, 16, 13, '#2b2438');   // 腰
+    B(-9, -40, 18, 7, '#332a44');    // 肩
+    P(-6, -32, 3, 10, '#3b3150');    // 衣褶亮面
+    // 兜帽：尖顶，脸是黑的，只露两点光
+    B(-8, -54, 16, 15, '#2f2740');
+    P(-8, -54, 16, 2, '#443a5c');
+    P(-8, -40, 16, 2, '#1d1829');
+    ctx.fillStyle = 'rgba(4,3,8,.95)';
+    ctx.fillRect(X - 6, Y - 50, 12, 7);
+    const eye = .5 + .5 * Math.sin(t * .005);
+    ctx.fillStyle = `rgba(212,176,255,${.6 + .4 * eye})`;
+    ctx.fillRect(X - 5, Y - 48, 3, 2); ctx.fillRect(X + 2, Y - 48, 3, 2);
+    // 手上的索钩 + 拖到地上的一串链环
+    const raise = e.state === 'tele' ? 1 : 0;
+    P(f > 0 ? 8 : -12, -30 - raise * 6, 4, 4, '#8e7cb8');
+    ctx.strokeStyle = 'rgba(150,134,190,.9)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(X + f * 10, Y - 28 - raise * 6);
+    ctx.quadraticCurveTo(X + f * 24, Y - 18 - raise * 4, X + f * 26, Y - 2);
+    ctx.stroke();
+    for (let i = 1; i <= 4; i++) {
+      const k = i / 5;
+      ctx.strokeStyle = 'rgba(190,170,225,.75)'; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(X + f * (10 + 16 * k), Y - 28 + 26 * k - raise * 6 * (1 - k), 2, 0, TAU);
+      ctx.stroke();
+    }
+    if (raise) {
+      const k = .4 + .6 * Math.abs(Math.sin(t * .01));
+      ctx.strokeStyle = `rgba(200,164,255,${.45 * k})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(X, Y, 30 + 8 * k, 9, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPorter(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const X = Math.round(sx), Y = Math.round(sy), flash = e.flash > 0;
+    const { P, B } = pxBox(X, Y, flash);
+    const t = performance.now();
+    ctx.save();
+    // 悬浮：底下不落地，脚下压一团发亮的裂隙
+    const hover = Math.round(Math.sin(t * .003) * 2);
+    ctx.fillStyle = 'rgba(90,200,255,.16)';
+    ctx.fillRect(X - 14, Y - 5 + hover, 28, 5);
+    if (e.state === 'tele') {
+      const k = .4 + .6 * Math.abs(Math.sin(t * .012));
+      ctx.strokeStyle = `rgba(150,235,255,${.5 * k})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(X, Y - 26, 28 + 8 * k, 15 + 4 * k, 0, 0, TAU); ctx.stroke();
+    }
+    // 下摆是撕开的布条，不是平底
+    B(-9, -30 + hover, 18, 14, '#1d3340');
+    for (let i = 0; i < 5; i++) {
+      const x2 = -8 + i * 3.6;
+      P(x2, -17 + hover + (i % 2) * 3, 3, 4 - (i % 2) * 2, '#16303c');
+    }
+    // 肩 + 胸：中间一道竖直的亮裂
+    B(-9, -40 + hover, 18, 11, '#26495c');
+    P(-9, -40 + hover, 18, 2, '#3a6a82');
+    ctx.fillStyle = `rgba(150,240,255,${.55 + .45 * Math.sin(t * .008)})`;
+    ctx.fillRect(X - 1, Y - 38 + hover, 2, 20);
+    // 头：面罩，一道横缝发光
+    B(-7, -54 + hover, 14, 15, '#20394a');
+    ctx.fillStyle = 'rgba(4,10,14,.95)';
+    ctx.fillRect(X - 5, Y - 50 + hover, 10, 5);
+    ctx.fillStyle = `rgba(160,240,255,${.7 + .3 * Math.sin(t * .009)})`;
+    ctx.fillRect(X - 4, Y - 49 + hover, 8, 2);
+    // 两把悬浮的裂隙碎片（起手时往外张开）
+    const spread = e.state === 'tele' ? 4 : 0;
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = 'rgba(150,225,255,.9)';
+      ctx.fillRect(X + s * (13 + spread) - 1, Y - 36 + hover, 2, 7);
+      ctx.fillRect(X + s * (13 + spread) - 3, Y - 33 + hover, 6, 2);
+    }
+    ctx.restore();
+  }
+
+  function drawChainer(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const X = Math.round(sx), Y = Math.round(sy), flash = e.flash > 0;
+    const { P, B } = pxBox(X, Y, flash);
+    const t = performance.now();
+    ctx.save();
+    shad(X, Y, 15);
+    // 粗腿（外八）＋铁靴
+    B(-11, -14, 8, 14, '#3a2b1c'); B(3, -14, 8, 14, '#3a2b1c');
+    P(-11, -3, 8, 3, '#20160f'); P(3, -3, 8, 3, '#20160f');
+    // 躯干：上宽下窄的厚甲
+    B(-10, -40, 20, 26, '#4a3626');
+    B(-12, -42, 24, 5, '#5d4531');
+    P(-8, -38, 4, 20, '#62492f'); P(5, -36, 3, 17, '#553f2b');
+    P(-12, -42, 24, 2, '#7a5c42');
+    // 缠在身上的链子（斜着一环环）
+    for (let i = 0; i < 5; i++) {
+      const lx = -10 + i * 5, ly = -36 + i * 4;
+      ctx.strokeStyle = 'rgba(196,168,124,.8)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(X + lx, Y + ly, 2.2, 0, TAU); ctx.stroke();
+    }
+    // 头盔：横缝里两团火，两边是护颊
+    B(-8, -56, 16, 16, '#3a2b1c');
+    P(-8, -56, 16, 2, '#57402c');
+    P(-8, -44, 16, 2, '#241a11');
+    ctx.fillStyle = 'rgba(6,4,2,.95)';
+    ctx.fillRect(X - 6, Y - 50, 12, 5);
+    ctx.fillStyle = `rgba(255,196,132,${.65 + .35 * Math.sin(t * .007)})`;
+    ctx.fillRect(X - 5, Y - 49, 4, 2); ctx.fillRect(X + 1, Y - 49, 4, 2);
+    // 手里的链锤：链环 + 铁球
+    const raise = e.state === 'tele' ? 1 : 0;
+    const bx = X + f * 16, by = Y - 30 - raise * 8;
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = 'rgba(196,168,124,.85)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(bx + f * i * 3, by + i * 5, 2, 0, TAU); ctx.stroke();
+    }
+    ctx.fillStyle = flash ? '#fff' : '#6a5038';
+    ctx.fillRect(bx + f * 9 - 4, by + 15, 9, 9);
+    ctx.fillStyle = '#3f2d1d';
+    ctx.fillRect(bx + f * 9 - 1, by + 18, 3, 3);
+    // 链住时：一条像素链甩到玩家身上
+    if (e.chainT > 0) {
+      const px0 = X, py0 = Y - 30;
+      const px1 = Math.round(player.x - camera.x), py1 = Math.round(player.y - 34);
+      const seg = 8;
+      ctx.strokeStyle = 'rgba(255,206,150,.55)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px0, py0);
+      for (let i = 1; i <= seg; i++) {
+        const k = i / seg, sag = Math.sin(k * Math.PI) * 16;
+        ctx.lineTo(px0 + (px1 - px0) * k, py0 + (py1 - py0) * k + sag);
+      }
+      ctx.stroke();
+      for (let i = 1; i < seg; i++) {
+        const k = i / seg, sag = Math.sin(k * Math.PI) * 16;
+        ctx.strokeStyle = 'rgba(255,238,206,.9)'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(Math.round(px0 + (px1 - px0) * k), Math.round(py0 + (py1 - py0) * k + sag), 2.4, 0, TAU);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 新怪接进渲染
+  const _de2 = drawEnemy;
+  drawEnemy = function (e) {
+    if (e.k === 'gaoler') return drawGaoler(e);
+    if (e.k === 'porter') return drawPorter(e);
+    if (e.k === 'chainer') return drawChainer(e);
+    return _de2(e);
+  };
+  if (typeof drawStragglers === 'function') {
+    const _str2 = drawStragglers;
+    drawStragglers = function () {
+      const lifted = [];
+      for (const e of enemies) if (e.k === 'gaoler' || e.k === 'porter' || e.k === 'chainer') { lifted.push([e, e.h]); e.h += 16; }
+      try { _str2(); } finally { for (const p of lifted) p[0].h = p[1]; }
+    };
+  }
+
+  // ═══════════════════ 五·八 塔内改成"精锐小队"：每波最多 4 只，血厚一点 ═══════════════════
+  // 人海很无聊：数量砍到 4 只以内，但同一层的怪技能互不重复，靠血量和配合撑难度
+  const _L0 = L;
+  const _lvCache = new WeakMap();
+  window.L = function () {
+    const lv = _L0();
+    if (!T.on) return lv;
+    let c = _lvCache.get(lv);
+    if (c) return c;
+    const waves = lv.waves.map(w => {
+      const out = []; let n = 0;
+      for (const g of w) {
+        if (n >= 4) break;
+        const take = Math.min(g.n || 1, 4 - n);
+        if (take > 0) { out.push({ k: g.k, n: take }); n += take; }
+      }
+      return out.length ? out : w.slice(0, 1);
+    });
+    c = Object.assign(Object.create(Object.getPrototypeOf(lv)), lv, { waves });
+    _lvCache.set(lv, c);
+    return c;
+  };
+
+  const _spawnAt0 = spawnAt;
+  spawnAt = function (kind, x, y, pid, tune) {
+    const e = _spawnAt0.apply(this, arguments);
+    if (T.on && e && !e.boss) {
+      // 少了一半的杂兵，就得每只都能打：血量随层数长，伤害固定 +12%
+      const k = 1 + Math.min(.55, .05 * Math.max(0, (T.floor || 1) - 1));
+      e.maxhp = Math.round(e.maxhp * k); e.hp = e.maxhp;
+      if (typeof e.dmg === 'number') e.dmg *= 1.12;
+    }
+    return e;
+  };
+
+  // 塔的 9~12 层改成手写的"一组四五只、各个不同"的编成（前 8 层是原作关卡，只做上面的收敛）
+  (function () {
+    const setW = (fi, waves) => { const lv = LVS[fi]; if (lv) lv.waves = waves; };
+    setW(8, [
+      [{ k: 'gaoler', n: 1 }, { k: 'charger', n: 2 }, { k: 'husk', n: 1 }],
+      [{ k: 'porter', n: 1 }, { k: 'brute', n: 1 }, { k: 'wraith', n: 1 }],
+      [{ k: 'frostfang', n: 1 }],
+    ]);
+    setW(9, [
+      [{ k: 'chainer', n: 1 }, { k: 'mirror', n: 2 }],
+      [{ k: 'gaoler', n: 1 }, { k: 'porter', n: 1 }, { k: 'brute', n: 1 }],
+      [{ k: 'rootbinder', n: 1 }, { k: 'wing', n: 2 }, { k: 'vigil', n: 1 }],
+    ]);
+    setW(10, [
+      [{ k: 'chainer', n: 1 }, { k: 'bell', n: 1 }, { k: 'skyshot', n: 1 }],
+      [{ k: 'gaoler', n: 1 }, { k: 'porter', n: 1 }, { k: 'pendulum', n: 2 }],
+      [{ k: 'brute', n: 1 }, { k: 'bell', n: 1 }, { k: 'limb', n: 2 }],
+    ]);
+    setW(11, [
+      [{ k: 'gaoler', n: 1 }, { k: 'chainer', n: 1 }, { k: 'vigil', n: 2 }],
+      [{ k: 'frostfang', n: 1 }],
+      [{ k: 'boss2', n: 1 }],
+    ]);
+  })();
+
   // ═══════════════════ 六、挂到主循环上 ═══════════════════
   // 自由模式（不进塔）到第 8 关打完就收尾，9~12 层留给 DLC
   const baseNext = enterNextLevel;
@@ -1577,6 +1940,9 @@
     for (const e of enemies) {
       if (e.k === 'frostbinder' || e.k === 'pendulum' || e.k === 'mirror') newEnemyTick(e, dt);
       else if (e.k === 'rootbinder') rootbinderTick(e, dt);
+      else if (e.k === 'gaoler') gaolerTick(e, dt);
+      else if (e.k === 'porter') porterTick(e, dt);
+      else if (e.k === 'chainer') chainerTick(e, dt);
     }
     sigTick(dt);
     sinTick(dt);
