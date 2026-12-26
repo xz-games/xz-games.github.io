@@ -714,6 +714,19 @@ const SKY_COLS = {
 };
 function rockSky(w) { return SKY_COLS[w.id] || null; }
 
+/* 各关岩石的贴图后处理滤镜（去饱和/明度），null 表示保留原样 */
+const ROCK_FILTER = {
+  'out-1': null,
+  'out-2': 'saturate(0.26) brightness(1.12) contrast(1.10)',
+  'out-3': 'saturate(0.30) brightness(1.02) contrast(1.08)',
+  'out-4': 'saturate(0.14) brightness(2.10) contrast(0.94)',
+  'out-5': 'saturate(0.72) brightness(1.00) contrast(1.06)',
+  'out-6': 'saturate(1.00) brightness(1.06) contrast(1.04)',
+  'out-7': 'saturate(0.24) brightness(1.04) contrast(1.06)',
+  'out-8': 'saturate(0.40) brightness(0.90) contrast(1.10)',
+};
+function rockFilter(w) { return ROCK_FILTER[w.id] || null; }
+
 function makeSkyDomeTex(env, P0) {
   const ckey = env + (P0 ? ':' + (P0.top || '') : '');
   if (skyTexCache[ckey]) return skyTexCache[ckey];
@@ -1344,6 +1357,22 @@ function buildWorld3D(w, forced) {
   } catch (e) { }
 
   if (indoorW) { try { repaintGymWall(bake.canvas, w); } catch (e) { } }
+  /* 室外：先把烘焙出来的砂岩底图按这关的岩石去色/调亮，再交给材质上色 */
+  if (!indoorW) {
+    const filt = rockFilter(w);
+    if (filt) {
+      try {
+        const c0 = bake.canvas;
+        const c1 = document.createElement('canvas');
+        c1.width = c0.width; c1.height = c0.height;
+        const cx = c1.getContext('2d');
+        cx.filter = filt;
+        cx.drawImage(c0, 0, 0);
+        cx.filter = 'none';
+        bake.canvas = c1;
+      } catch (e) { }
+    }
+  }
   wallTex = new THREE.CanvasTexture(bake.canvas);
   wallTex.colorSpace = THREE.SRGBColorSpace;
   wallTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1705,11 +1734,11 @@ for (let i = 0; i < 7; i++) {
     /* 脚下乱石：比之前大、有投影，踩在地上的东西才不是贴纸 */
     for (let i = 0; i < 24; i++) {
       const side = i % 2 ? 1 : -1;
-      const sc = 0.09 + Math.random() * 0.17;
-      const rx = w.width / 2 + side * (1.9 + Math.random() * w.width * 0.55);
-      const rz = 1.9 + Math.random() * 5.2;
-      /* 人物正下方这一片留空：脚前堆一圈石头会把人和岩壁隔开 */
-      if (Math.abs(rx - w.width / 2) < 1.75) continue;
+      const sc = 0.07 + Math.random() * 0.13;
+      const rx = w.width / 2 + side * (2.1 + Math.random() * w.width * 0.55);
+      const rz = 0.30 + Math.random() * 0.95;
+      /* 人物正下方这一片留空，也不能往相机那一侧铺：脚前一颗 0.5m 的石头能挡掉半个屏幕 */
+      if (Math.abs(rx - w.width / 2) < 1.95) continue;
       const b = new THREE.Mesh(rockBlob(0.24, i * 1.9), i % 3 ? rockMat : rockMat2);
       b.position.set(rx, sc * 0.34, rz);
       b.scale.set(sc * (1 + Math.random() * .5), sc * (0.55 + Math.random() * .4), sc * (1 + Math.random() * .5));
@@ -1733,6 +1762,23 @@ for (let i = 0; i < 7; i++) {
         edge.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
         edge.castShadow = true;
         wallGroup.add(edge);
+      }
+    }
+
+    /* 转角：正面看是岩体绕过去的鼓包，侧面看正好盖住「一块薄板」的直边 */
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const yy = w.height * (0.16 + 0.30 * k) + (Math.random() - .5) * 0.5;
+        const m3 = new THREE.Mesh(rockBlob(0.20, 3.4 + k * 2.7 + sgn * 1.9), k % 2 ? massMat : massMat2);
+        m3.position.set(
+          w.width / 2 + sgn * (w.width * 0.5 + 0.18),
+          yy,
+          -1.05
+        );
+        m3.scale.set(1.55 + Math.random() * 0.25, w.height * 0.20, 1.75);
+        m3.rotation.set((Math.random() - .5) * .35, Math.random() * 6.28, (Math.random() - .5) * .35);
+        m3.castShadow = true; m3.receiveShadow = true;
+        wallGroup.add(m3);
       }
     }
 
@@ -3063,7 +3109,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v48';
+  d.textContent = '3D v49';
   document.body.appendChild(d);
   return d;
 })();
