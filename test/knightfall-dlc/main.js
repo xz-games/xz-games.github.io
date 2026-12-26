@@ -6725,7 +6725,7 @@ function drawHUD() {
 }
 
 // ── 设置面板 ────────────────────────────────────────────────────
-const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 56, rowH: 23, rowGap: 1 };
+const SP = { w: 580, h: 540, x: 190, y: 6, rowY: 44, rowH: 25, rowGap: 0 };
 const SET_ROWS = [
   { id: 'ctrl', label: '操作', en: 'Controls', hint: 'PC（鼠标瞄准）/ iPad（触控按钮 + 自动瞄准）· 点了立刻生效', hintEn: 'PC (mouse aim) / iPad (touch buttons + auto-aim) · applies instantly' },
   { id: 'tutorial', label: '新手引导', en: 'Tutorial', hint: '点一下重播新手引导（不写 seen，重开后还会弹）', hintEn: 'Click to replay the tutorial from step 1 (does not set the seen flag)' },
