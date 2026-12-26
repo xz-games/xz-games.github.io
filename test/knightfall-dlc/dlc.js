@@ -1692,7 +1692,47 @@
       ctx.textAlign = 'left';
     }
     ctx.restore();
+    drawBellBtn();
   }
+
+  /* 钟的触屏按钮：右下动作键（跳 / 冲刺）正上方单独一块，离动作键留 24px，
+     手指往下摸到的是动作键、够不到这块，不容易误触。只在靠近钟、且这层还没敲过时出现。 */
+  function bellBtnRect() { return { x: 646, y: 336, w: 198, h: 74 }; }
+  function bellCanRing() {
+    const b = T.bell;
+    if (!b || b.rung) return false;
+    return Math.abs(player.x - b.x) < 110 && Math.abs(player.y - b.y) < 140;
+  }
+  function drawBellBtn() {
+    if (!bellCanRing()) return;
+    if (typeof ipadMode === 'function' && !ipadMode()) return;   // 有键盘时照旧按 E
+    const r = bellBtnRect();
+    const pulse = .5 + .5 * Math.sin(performance.now() / 260);
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,14,20,.82)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = 'rgba(255,210,140,' + (.55 + pulse * .35).toFixed(2) + ')';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,232,178,.96)';
+    ctx.font = '700 24px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('敲 钟', 'RING'), r.x + r.w / 2, r.y + 34);
+    ctx.fillStyle = 'rgba(255,226,170,.55)';
+    ctx.font = '12px "Microsoft YaHei", system-ui';
+    ctx.fillText(TR('多来两只 · 回一格血', 'two more · heal'), r.x + r.w / 2, r.y + 56);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+  /* 给 main.js 的 pointerdown 用：命中就敲钟，并吃掉这次点按（别顺手挥刀） */
+  window.XZ_BELL_AT = function (x, y) {
+    if (!bellCanRing()) return false;
+    if (typeof ipadMode === 'function' && !ipadMode()) return false;
+    const r = bellBtnRect();
+    if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return false;
+    ringBell();
+    return true;
+  };
 
   // ── ② 中世纪石塔：换层时那一段盘旋石阶 ──
   function drawStairIntro() {
