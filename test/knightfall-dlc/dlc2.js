@@ -3268,6 +3268,206 @@
     ctx.restore();
   };
 
+  // ⑨ Boss 细节层：剪影和厚重感保留，身上补甲片 / 铆钉 / 肩甲 / 胸口核心 / 磨损 / 甲裙
+  const ICE_BOSS = { frostfang: 1, boss2: 1 };
+  function bossDetail(e) {
+    const sx = Math.round(e.x - camera.x), sy = Math.round(e.y - camera.y);
+    const w = e.w, h = e.h, t = performance.now();
+    const ice = !!ICE_BOSS[e.k];
+    const ph = e.phase || 1;
+    ctx.save();
+    // 跟原剪影同一条轮廓裁一下，细节不会跑到身体外面
+    ctx.beginPath();
+    ctx.moveTo(sx - w * .5, sy);
+    ctx.lineTo(sx - w * .38, sy - h * .78);
+    ctx.quadraticCurveTo(sx, sy - h - 6, sx + w * .38, sy - h * .78);
+    ctx.lineTo(sx + w * .5, sy);
+    ctx.closePath();
+    ctx.clip();
+    const LI = ice ? '220,246,255' : '255,214,196';
+    const DK = ice ? '20,52,82' : '34,8,16';
+    // 甲片横缝：分段（不是一条通到底的条纹），每段上沿提亮、下沿压暗
+    const seams = [.22, .42, .62];
+    const segs = [[-.46, -.17], [-.10, .12], [.17, .46]];
+    for (const k of seams) {
+      const yy = Math.round(sy - h * k);
+      for (const [a, b] of segs) {
+        const x0 = Math.round(sx + w * a), x1 = Math.round(sx + w * b);
+        ctx.fillStyle = 'rgba(0,0,0,.34)'; ctx.fillRect(x0, yy, x1 - x0, 2);
+        ctx.fillStyle = `rgba(${LI},.10)`; ctx.fillRect(x0, yy - 1, x1 - x0, 1);
+      }
+    }
+    // 竖向甲缝：把正面分成三块板
+    for (const vx of [-.13, .13]) {
+      ctx.fillStyle = 'rgba(0,0,0,.24)';
+      ctx.fillRect(Math.round(sx + w * vx), Math.round(sy - h * .72), 1, Math.round(h * .4));
+    }
+    // 竖向中缝
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    ctx.fillRect(sx - 1, Math.round(sy - h * .74), 2, Math.round(h * .74));
+    // 铆钉
+    for (const k of seams) {
+      const yy = Math.round(sy - h * k) + 5;
+      for (let i = -2; i <= 2; i++) {
+        const xx = Math.round(sx + i * w * .17);
+        ctx.fillStyle = `rgba(${LI},.5)`;
+        ctx.fillRect(xx, yy, 2, 2);
+        ctx.fillStyle = 'rgba(0,0,0,.45)';
+        ctx.fillRect(xx, yy + 2, 2, 1);
+      }
+    }
+    // 肩甲（斜切的一块板，带边光）
+    const shY = sy - h * .79;
+    for (const s of [-1, 1]) {
+      const bx = sx + s * w * .28;
+      ctx.fillStyle = ice ? 'rgba(112,182,220,.55)' : 'rgba(112,34,56,.6)';
+      ctx.beginPath();
+      ctx.moveTo(bx, shY - h * .05);
+      ctx.lineTo(bx + s * w * .18, shY - h * .01);
+      ctx.lineTo(bx + s * w * .15, shY + h * .09);
+      ctx.lineTo(bx - s * w * .02, shY + h * .07);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(${LI},.42)`; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.fillRect(Math.round(bx + s * w * .02), Math.round(shY + h * .075), Math.round(w * .12), 2);
+    }
+    // 胸口核心：菱形符文，按阶段亮几格
+    const cy = sy - h * .5;
+    const pulse = .5 + .5 * Math.sin(t * .004);
+    ctx.fillStyle = ice ? `rgba(180,235,255,${(.32 + pulse * .3).toFixed(2)})`
+      : `rgba(255,86,116,${(.28 + pulse * .3).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(sx, cy - h * .075); ctx.lineTo(sx + w * .11, cy);
+    ctx.lineTo(sx, cy + h * .075); ctx.lineTo(sx - w * .11, cy);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fillRect(sx - 1, cy - 1, 2, 2);
+    for (let i = 0; i < ph; i++) {
+      ctx.fillStyle = ice ? 'rgba(200,240,255,.85)' : 'rgba(255,150,170,.85)';
+      ctx.fillRect(sx - w * .06 + i * 5, cy + h * .09, 3, 2);
+    }
+    // 磨损刮痕
+    ctx.strokeStyle = ice ? 'rgba(226,248,255,.16)' : 'rgba(255,206,210,.13)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const xx = Math.round(sx - w * .3 + ((i * 37) % Math.max(8, Math.round(w * .6))));
+      const yy = Math.round(sy - h * (.18 + ((i * 13) % Math.max(2, Math.round(h * .45)))));
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx + 7, yy + 4); ctx.stroke();
+    }
+    // 甲裙：下摆垂下来的一片片铁叶
+    for (let i = -3; i <= 3; i++) {
+      const cx3 = sx + i * w * .13;
+      const bw = w * .075, bh = h * (.09 + ((i * 7) % 4) * .018);
+      ctx.fillStyle = `rgba(${DK},.85)`;
+      ctx.beginPath();
+      ctx.moveTo(cx3 - bw, sy - h * .17);
+      ctx.lineTo(cx3 + bw, sy - h * .17);
+      ctx.lineTo(cx3 + bw * .62, sy - h * .17 + bh);
+      ctx.lineTo(cx3 - bw * .68, sy - h * .17 + bh * .82);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(${LI},.10)`;
+      ctx.fillRect(Math.round(cx3 - bw), Math.round(sy - h * .17), Math.round(bw * 2), 1);
+    }
+    // 冰系 Boss：甲片缝里长出碎冰
+    if (ice) {
+      for (let i = 0; i < 6; i++) {
+        const xx = Math.round(sx - w * .38 + ((i * 43) % Math.max(8, Math.round(w * .76))));
+        const yy = Math.round(sy - h * (.24 + (i % 3) * .19));
+        ctx.fillStyle = 'rgba(224,246,255,.34)';
+        ctx.fillRect(xx, yy, 3, 5);
+        ctx.fillRect(xx + 1, yy + 5, 1, 3);
+      }
+    }
+    // 下半身压暗，重心更沉
+    const bgd = ctx.createLinearGradient(0, sy - h * .3, 0, sy);
+    bgd.addColorStop(0, 'rgba(0,0,0,0)'); bgd.addColorStop(1, 'rgba(0,0,0,.36)');
+    ctx.fillStyle = bgd; ctx.fillRect(sx - w, sy - h * .3, w * 2, h * .3);
+    ctx.restore();
+    // 眉骨 + 下颌板（盖在眼睛上下，脸才不是一块平铁）
+    ctx.fillStyle = 'rgba(0,0,0,.45)';
+    ctx.fillRect(Math.round(sx - w * .24), Math.round(sy - h * .9), Math.round(w * .48), 2);
+    ctx.fillStyle = `rgba(${LI},.16)`;
+    ctx.fillRect(Math.round(sx - w * .24), Math.round(sy - h * .9) - 1, Math.round(w * .48), 1);
+    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    ctx.fillRect(Math.round(sx - w * .18), Math.round(sy - h * .77), Math.round(w * .36), 2);
+  }
+  const _de10 = drawEnemy;
+  drawEnemy = function (e) {
+    _de10.apply(this, arguments);
+    if (e && !e.dead && e.boss && !e.giant) bossDetail(e);
+  };
+
+  // ⑩ 普通地图细节：石砖墙裙 / 挂下来的铁链 / 墙上的火把 / 地面碎石（冰层不加，冰层有自己那套）
+  const _bg10 = drawBg;
+  drawBg = function () {
+    _bg10.apply(this, arguments);
+    if (frostAmt() > .6) return;         // 大雪层走冰景，薄雪层照样补普通地图细节
+    const t = performance.now();
+    const lv = L();
+    ctx.save();
+    // 石砖墙裙：贴地一层一层的砖，越靠地越暗
+    const px = camera.x * .6;
+    const top = FLOOR - camera.y - 250;
+    for (let row = 0; row < 7; row++) {
+      const yy = top + row * 34;
+      if (yy > VH) break;
+      const off = (row % 2 ? 26 : 0) - (px % 52);
+      for (let i = -1; i < Math.ceil(VW / 52) + 1; i++) {
+        const xx = Math.round(off + i * 52);
+        ctx.fillStyle = `rgba(24,30,44,${.30 + row * .03})`;
+        ctx.fillRect(xx, Math.round(yy), 50, 30);
+        ctx.fillStyle = 'rgba(255,255,255,.028)';
+        ctx.fillRect(xx, Math.round(yy), 50, 1);
+      }
+    }
+    // 铁链：从顶上垂下来的两条，会轻微摆
+    for (const ch of [{ x: 260, len: 210, p: .35 }, { x: 980, len: 300, p: .45 }]) {
+      const cx4 = ch.x - camera.x * ch.p + Math.sin(t * .0007 + ch.x) * 6;
+      for (let i = 0; i < ch.len; i += 9) {
+        const yy = -6 + i;
+        ctx.fillStyle = 'rgba(14,18,26,.55)';
+        ctx.fillRect(Math.round(cx4 - 2 + Math.sin(i * .3) * 1.5), Math.round(yy), 4, 7);
+        ctx.fillStyle = 'rgba(160,190,220,.10)';
+        ctx.fillRect(Math.round(cx4 - 2 + Math.sin(i * .3) * 1.5), Math.round(yy), 1, 7);
+      }
+    }
+    // 墙上火把：托架 + 跳动的火苗 + 一小圈暖光
+    for (const tc of [{ x: 520, p: .5 }, { x: 1180, p: .5 }, { x: 60, p: .5 }]) {
+      const bx = Math.round(tc.x - camera.x * tc.p), by = Math.round(FLOOR - camera.y - 176);
+      if (bx < -40 || bx > VW + 40) continue;
+      ctx.fillStyle = 'rgba(12,10,10,.75)';
+      ctx.fillRect(bx - 2, by, 4, 26);
+      ctx.fillRect(bx - 5, by - 2, 10, 3);
+      const fl = .7 + .3 * Math.sin(t * .012 + tc.x);
+      ctx.globalCompositeOperation = 'lighter';
+      const lg = ctx.createRadialGradient(bx, by - 6, 2, bx, by - 6, 46);
+      lg.addColorStop(0, `rgba(255,190,110,${.22 * fl})`); lg.addColorStop(1, 'transparent');
+      ctx.fillStyle = lg; ctx.fillRect(bx - 46, by - 52, 92, 92);
+      ctx.fillStyle = `rgba(255,205,120,${.85 * fl})`;
+      ctx.fillRect(bx - 2, by - 8, 4, 6);
+      ctx.fillStyle = `rgba(255,130,60,${.7 * fl})`;
+      ctx.fillRect(bx - 3, by - 4, 6, 4);
+      ctx.fillStyle = 'rgba(255,246,220,.9)';
+      ctx.fillRect(bx - 1, by - 6, 2, 3);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // 地面碎石和裂缝
+    for (const p of lv.plats) {
+      const sx5 = Math.round(p.x - camera.x), sy5 = Math.round(p.y - camera.y);
+      if (sx5 > VW + 40 || sx5 + p.w < -40) continue;
+      ctx.fillStyle = 'rgba(8,10,16,.5)';
+      for (let i = 12; i < p.w; i += 37) {
+        const h6 = 2 + ((i + (p.x | 0)) % 3);
+        ctx.fillRect(sx5 + i, sy5 - h6, 4, h6);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.05)';
+      for (let i = 24; i < p.w; i += 63) {
+        ctx.beginPath(); ctx.moveTo(sx5 + i, sy5 + 4); ctx.lineTo(sx5 + i + 11, sy5 + 9); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  };
+
   // 调试
   D.sin = () => sinStart();
   D.cine = (dir, dur) => cineStart(dir || 1, dur || 30);
