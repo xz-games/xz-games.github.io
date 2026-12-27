@@ -422,8 +422,17 @@
   /* ───────── 框子上的坐标系（永久）：12 条棱打刻度，按轴配色 ───────── */
   const AXC = [0xff8a78, 0x8dffa8, 0x8ab8ff];   // X 红 / Y 绿 / Z 蓝
   const frameGroup = new T.Group(); scene.add(frameGroup);
+  const frameLabels = [];   // 框上的字：按「棱」分组，整组一起开关
+  const frameEdges = [];
   (function buildFrame() {
     const H = HALF;
+    // 给一条棱记下「必须和镜头同号」的固定坐标（只算 x / z，y 不算：人总在上头）
+    const cullSpec = (ax, a) => {
+      const spec = [];
+      if (ax !== 0 && a[0] !== 0) spec.push(0, a[0]);
+      if (ax !== 2 && a[2] !== 0) spec.push(2, a[2]);
+      return spec;
+    };
     const edges = [];
     for (const s of [-1, 1]) {
       edges.push([[-H, -H, s * H], [H, -H, s * H]]);   // 沿 X（底）
@@ -440,30 +449,41 @@
       const inw = [0, 0, 0];
       inw[fx[0]] = -(mid[fx[0]] > 0 ? 1 : -1);
       inw[fx[1]] = -(mid[fx[1]] > 0 ? 1 : -1);
-      for (let s = -40; s <= 40; s += 8) {
+      for (let s = -40; s <= 40; s += 5) {
         const p = [0, 0, 0];
         p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        /* 每 20 一根长刻度，其余短刻度：一眼能数出「一格 10」 */
-        const major = s % 20 === 0;
-        const L = major ? 3.6 : 1.5;
+        /* 小刻度：每 5 一根短的，每 10 略长一点点；刻度本身要小，别抢数字的戏 */
+        const major = s % 10 === 0;
+        const L = major ? 1.9 : 1.0;
         segs[ax].push(p[0], p[1], p[2], p[0] + inw[0] * L, p[1] + inw[1] * L, p[2] + inw[2] * L);
       }
+      // 这条棱上的所有字归一组：要么一起显示，要么一起藏
+      const grp = { ax, mid, cull: cullSpec(ax, a), w: 13, sprites: [] };
+      frameEdges.push(grp);
       // 轴名：放在每条棱的中点外侧
       /* 轴名不带底板：每条棱一个，带底板就是满屏黑块，把球和刻度都盖住了 */
-      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 12, false);
-      nm.material.opacity = .82;
-      nm.position.set(mid[0] + inw[0] * 3.6, mid[1] + inw[1] * 3.6, mid[2] + inw[2] * 3.6);
+      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 13, false);
+      nm.material.opacity = .85;
+      nm.position.set(mid[0] + inw[0] * 3.4, mid[1] + inw[1] * 3.4, mid[2] + inw[2] * 3.4);
+      grp.sprites.push(nm); frameLabels.push(nm);
       frameGroup.add(nm);
-      // 数字：底面四条棱 + 前面两条竖棱，每 20 一个，字号放大到看得清
+      // 数字：底面四条棱每 10 一个（大字号，看清天体在哪格），竖棱只标 20 的倍数（竖向太挤）
       const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && (a[0] === H || a[2] === H));
-      if (labelable) for (const s of [-40, -20, 20, 40]) {
-        if (s > H - 2 || s < -(H - 2)) continue;
-        const p = [0, 0, 0];
-        p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-        const tg = textSprite(String(s), '#' + AXC[ax].toString(16).padStart(6, '0'), 14.5, true);
-        tg.material.opacity = 1;
-        tg.position.set(p[0] + inw[0] * 5, p[1] + inw[1] * 5, p[2] + inw[2] * 5);
-        frameGroup.add(tg);
+      const steps = ax === 1 ? [-40, -20, 20, 40] : [-40, -30, -20, -10, 10, 20, 30, 40];
+      const fontW = ax === 1 ? 16.5 : 19;
+      if (labelable) {
+        grp.w = fontW;
+        for (const s of steps) {
+          if (s > H - 2 || s < -(H - 2)) continue;
+          const p = [0, 0, 0];
+          p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
+          const tg = textSprite(String(s).replace('-', '−'), '#' + AXC[ax].toString(16).padStart(6, '0'), fontW, false);
+          tg.material.opacity = 1;
+          tg.userData.v = Math.abs(s);
+          tg.position.set(p[0] + inw[0] * 5.2, p[1] + inw[1] * 5.2, p[2] + inw[2] * 5.2);
+          grp.sprites.push(tg); frameLabels.push(tg);
+          frameGroup.add(tg);
+        }
       }
     }
     for (let ax = 0; ax < 3; ax++) {
@@ -495,6 +515,55 @@
       new T.MeshBasicMaterial({ color: 0xdfefff, transparent: true, opacity: .55 })));
   })();
 
+  /* 框上的字跟着视角走：
+     ① 背面那几条棱整条关掉；② 棱被压扁、数字会叠在一起时也关掉（按屏幕上的实际间距算）；
+     ③ 屏幕越矮（手机横屏）框越小，数字按屏幕高度补大一点。 */
+  const _camDir = new T.Vector3(), _rightV = new T.Vector3(), _pa = new T.Vector3(), _pb = new T.Vector3();
+  let _labelBoost = 0;
+  function cullFrameLabels() {
+    const cx = camera.position.x, cz = camera.position.z;
+    camera.getWorldDirection(_camDir);
+    const boost = Math.min(1.55, Math.max(1, 620 / Math.max(240, innerHeight)));
+    const rescale = Math.abs(boost - _labelBoost) > .02;
+    if (rescale) {
+      _labelBoost = boost;
+      for (let i = 0; i < frameLabels.length; i++) {
+        const s = frameLabels[i], w = s.userData.w * boost;
+        s.scale.set(w, w / 4, 1);
+      }
+    }
+    const pxX = innerWidth / 2, pxY = innerHeight / 2;
+    _rightV.setFromMatrixColumn(camera.matrixWorld, 0);
+    for (let e = 0; e < frameEdges.length; e++) {
+      const ed = frameEdges[e], mid = ed.mid, c = ed.cull;
+      let show = 1;   // 1=全显示 2=只显示 20 的倍数 0=全藏
+      if (Math.abs(_camDir.getComponent(ed.ax)) >= .8) show = 0;
+      for (let k = 0; show && k < c.length; k += 2) {
+        const v = c[k] === 0 ? cx : cz;
+        if (v * c[k + 1] < -0.001) show = 0;
+      }
+      if (show) {
+        // 屏幕上 10 个单位有多宽 + 一个字有多宽：太挤就隔一个藏一个，还挤就整条别显示
+        _pa.set(mid[0], mid[1], mid[2]).project(camera);
+        _pb.set(mid[0], mid[1], mid[2]).addScaledVector(_rightV, 1).project(camera);
+        const pxPerUnit = Math.hypot((_pb.x - _pa.x) * pxX, (_pb.y - _pa.y) * pxY);
+        const ax0 = ed.ax;
+        _pb.set(mid[0], mid[1], mid[2]);
+        _pb.setComponent(ax0, _pb.getComponent(ax0) + 10);
+        _pa.set(mid[0], mid[1], mid[2]).project(camera);
+        _pb.project(camera);
+        const d10 = Math.hypot((_pb.x - _pa.x) * pxX, (_pb.y - _pa.y) * pxY);
+        const glyphPx = ed.w * boost * pxPerUnit * .34;
+        if (d10 < glyphPx * 1.15) show = 2;
+        if (d10 * 2 < glyphPx * 1.15) show = 0;
+      }
+      for (let i = 0; i < ed.sprites.length; i++) {
+        const sp = ed.sprites[i];
+        sp.visible = show !== 0 && (show === 1 || sp.userData.v == null || sp.userData.v % 20 === 0);
+      }
+    }
+  }
+
   /* ───────── 中心的坐标轴：只在点了球的时候出现 ───────── */
   function textSprite(txt, css, w, plate) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -510,6 +579,8 @@
         g.fill();
       }
       g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 12;
+      // 没有底板的字（框上的坐标数字）：描一圈深色边，星星上也能看清
+      if (!plate) { g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = 'rgba(3,7,13,.9)'; g.strokeText(s, 128, 34); }
       g.fillStyle = col || css; g.fillText(s, 128, 34); g.shadowBlur = 0;
     }
     draw(txt, css);
@@ -518,6 +589,7 @@
     t.anisotropy = 4;
     const sp = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, opacity: .92, depthWrite: false }));
     sp.scale.set(w, w / 4, 1);
+    sp.userData.w = w;   // 框上的坐标数字：小屏要按屏幕高度放大，才看得清
     sp.userData.set = (s, col) => { draw(s, col); t.needsUpdate = true; };
     return sp;
   }
@@ -1941,6 +2013,7 @@
     targetGroup.rotation.x += dt * .22;
 
     updateCamera();
+    cullFrameLabels();
     if (pickMark.visible) pickRing.lookAt(camera.position);
     if (selGuide.visible) selGuide.children[0].quaternion.copy(camera.quaternion);
     key.position.copy(camera.position);
