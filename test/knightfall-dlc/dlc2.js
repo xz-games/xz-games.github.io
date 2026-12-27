@@ -3175,6 +3175,99 @@
     ctx.restore();
   };
 
+  // ⑧ 大件冰景：冰封拱门 / 冰壳地面 / 漂浮冰晶 / 更密的雪
+  for (let i = 0; i < 90; i++) {
+    SNOW.push({ x: Math.random() * VW, y: Math.random() * VH,
+      r: Math.random() < .3 ? 3 : Math.random() < .55 ? 2 : 1,
+      vy: 16 + Math.random() * 44, ph: Math.random() * 6.28, k: .25 + Math.random() * .8 });
+  }
+
+  const ARCHES = [150, 560, 1010, 1420];
+  const _frostBack9 = frostBack;
+  frostBack = function () {
+    const amt = frostAmt(); if (!amt) return;
+    ctx.save(); ctx.globalAlpha = amt * .78;
+    for (let i = 0; i < ARCHES.length; i++) {
+      const sx = Math.round(ARCHES[i] - camera.x * .5);
+      if (sx < -180 || sx > VW + 180) continue;
+      const hh = 210 + (i % 2) * 60;
+      // 两根冰柱
+      ctx.fillStyle = 'rgba(96,168,210,.62)';
+      ctx.fillRect(sx - 96, FLOOR - hh, 22, hh);
+      ctx.fillRect(sx + 74, FLOOR - hh, 22, hh);
+      ctx.fillStyle = 'rgba(196,238,255,.4)';
+      ctx.fillRect(sx - 96, FLOOR - hh, 7, hh);
+      ctx.fillRect(sx + 74, FLOOR - hh, 7, hh);
+      // 拱顶：小方块拼弧
+      ctx.fillStyle = 'rgba(96,168,210,.62)';
+      for (let k = 0; k <= 10; k++) {
+        const ang = Math.PI * (k / 10);
+        const px = sx - 85 + Math.cos(ang) * 85;
+        const py = FLOOR - hh - Math.sin(ang) * 52;
+        ctx.fillRect(Math.round(px) - 8, Math.round(py), 16, 12);
+      }
+      // 拱沿垂冰
+      ctx.fillStyle = 'rgba(226,248,255,.5)';
+      for (let k = 1; k < 10; k += 2) {
+        const ang = Math.PI * (k / 10);
+        const px = sx - 85 + Math.cos(ang) * 85;
+        const py = FLOOR - hh - Math.sin(ang) * 52 + 12;
+        ctx.fillRect(Math.round(px) - 1, Math.round(py), 2, 5 + (k % 4) * 3);
+      }
+    }
+    ctx.restore();
+    _frostBack9.call(this);
+  };
+
+  // 冰壳地面 + 漂浮冰晶（画在平台之后、角色之前）
+  const _frostFront9 = frostFront;
+  frostFront = function () {
+    _frostFront9.call(this);
+    const amt = frostAmt(); if (!amt) return;
+    const t = performance.now();
+    const lv = L();
+    ctx.save();
+    for (const p of lv.plats) {
+      const sx = Math.round(p.x - camera.x), sy = Math.round(p.y - camera.y);
+      if (sx > VW + 100 || sx + p.w < -100) continue;
+      ctx.globalAlpha = amt;
+      const g = ctx.createLinearGradient(0, sy, 0, sy + 18);
+      g.addColorStop(0, 'rgba(198,238,255,.40)');
+      g.addColorStop(1, 'rgba(150,212,248,.05)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, sy, p.w, 18);
+      // 会缓慢移过的反光条
+      for (let i = 0; i < p.w; i += 54) {
+        const ox = (i + (t * .02) % 54) | 0;
+        ctx.fillStyle = 'rgba(240,253,255,.14)';
+        ctx.fillRect(sx + ox, sy + 2, 16, 1);
+      }
+      // 冰裂纹
+      ctx.strokeStyle = 'rgba(214,244,255,.18)';
+      ctx.lineWidth = 1;
+      for (let i = 14; i < p.w; i += 61) {
+        ctx.beginPath();
+        ctx.moveTo(sx + i, sy + 3);
+        ctx.lineTo(sx + i + 8, sy + 9);
+        ctx.lineTo(sx + i + 3, sy + 15);
+        ctx.stroke();
+      }
+    }
+    // 漂浮冰晶
+    for (let i = 0; i < 10; i++) {
+      const cx2 = ((i * 173 + t * .018 * (i % 2 ? 1 : -1)) % (VW + 80) + VW + 80) % (VW + 80) - 40;
+      const cy = 96 + ((i * 97) % Math.max(120, VH - 200)) + Math.sin(t / 700 + i) * 10;
+      const tw = .45 + .55 * Math.abs(Math.sin(t / 500 + i * 2));
+      ctx.globalAlpha = amt * .55 * tw;
+      ctx.fillStyle = 'rgba(226,248,255,.95)';
+      ctx.fillRect(Math.round(cx2), Math.round(cy) - 4, 2, 8);
+      ctx.fillRect(Math.round(cx2) - 2, Math.round(cy) - 1, 6, 2);
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.fillRect(Math.round(cx2), Math.round(cy) - 4, 2, 2);
+    }
+    ctx.restore();
+  };
+
   // 调试
   D.sin = () => sinStart();
   D.cine = (dir, dur) => cineStart(dir || 1, dur || 30);
