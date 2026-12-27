@@ -65,7 +65,7 @@ sun.shadow.radius = 1.4;
 scene.add(sun);
 const hemi = new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72);
 scene.add(hemi);
-const fill = new THREE.DirectionalLight(0xb9c9dc, 0.92);
+const fill = new THREE.DirectionalLight(0xc7d2e0, 1.16);
 /* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
 const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
 scene.add(rim);
@@ -2267,7 +2267,7 @@ const TEX = {
     vignette(g, S, .22);
   }),
   pants: texCanvas(512, (g, S) => {
-    g.fillStyle = '#33414f'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#4a5b6d'; g.fillRect(0, 0, S, S);
     weave(g, S, 3, .028);
     grain(g, S, 14000, .08);
     for (let i = 0; i < 24; i++) {
@@ -2899,7 +2899,7 @@ const MAT = {
   strap: stdMat(0x262e33, .78),
   chalk: stdMat(0xe9e6dc, 1),
   shorts: bumpIt(stdMatV(0x3a4550, .90, TEX.pants), 0.010),
-  shoe: stdMatV(0x394049, .80),
+  shoe: stdMatV(0x59626d, .74),
   rubber: stdMat(0x2b3036, .92),
   hair: stdMat(0x2e2320, .90),
   eye: stdMat(0x17100c, .34),
@@ -3159,12 +3159,12 @@ const BODY_G = (function () {
 
 /* 攀岩短裤：罩住胯和腿根，压在外套下摆外面（外套塞进裤子，露出一圈裤腰） */
 const SHORTS_G = loftGeo([
-  { y: -0.150, rx: 0.086, rz: 0.070, cz: 0.012, n: 2.6 },
-  { y: -0.090, rx: 0.138, rz: 0.100, cz: 0.014, n: 2.5 },
+  { y: -0.205, rx: 0.112, rz: 0.082, cz: 0.014, n: 2.4 },
+  { y: -0.120, rx: 0.146, rz: 0.102, cz: 0.014, n: 2.5 },
   { y: -0.020, rx: 0.157, rz: 0.105, cz: 0.010, n: 2.4 },
   { y: 0.075, rx: 0.155, rz: 0.102, cz: 0.005, n: 2.3 },
   { y: 0.160, rx: 0.150, rz: 0.098, cz: 0.002, n: 2.3 }
-], 22, 3, true, true);
+], 22, 3, true, false);
 
 /* ---- 四肢：肩→肘、肘→腕、髋→膝、膝→踝。y 归一化 0..1，半径按真实米数 ---- */
 const UPPER_ARM_G = loftGeo([
@@ -3210,20 +3210,20 @@ const SLEEVE_G = loftGeo([
 ], 16, 3, false, false);
 /* 裤腿：大腿一段、小腿一段，踝口收一圈（攀岩裤是收口的，不拖地） */
 const PANT_UP_G = loftGeo([
-  { y: 0, rx: 0.094, rz: 0.100, n: 2.35 },
-  { y: 0.18, rx: 0.091, rz: 0.096, n: 2.3 },
-  { y: 0.42, rx: 0.082, rz: 0.088, n: 2.25 },
-  { y: 0.72, rx: 0.069, rz: 0.073, n: 2.2 },
-  { y: 0.94, rx: 0.058, rz: 0.061, n: 2.15 },
-  { y: 1, rx: 0.056, rz: 0.058, n: 2.1 }
+  { y: 0, rx: 0.096, rz: 0.101, n: 2.0 },
+  { y: 0.18, rx: 0.093, rz: 0.097, n: 2.0 },
+  { y: 0.42, rx: 0.083, rz: 0.089, n: 2.0 },
+  { y: 0.72, rx: 0.070, rz: 0.074, n: 2.0 },
+  { y: 0.94, rx: 0.059, rz: 0.062, n: 2.0 },
+  { y: 1, rx: 0.057, rz: 0.059, n: 2.0 }
 ], 18, 3, false, false);
 const PANT_LO_G = loftGeo([
-  { y: 0, rx: 0.056, rz: 0.058, n: 2.1 },
-  { y: 0.12, rx: 0.058, rz: 0.063, n: 2.15 },
-  { y: 0.34, rx: 0.053, rz: 0.058, n: 2.1 },
-  { y: 0.62, rx: 0.042, rz: 0.046, n: 2.05 },
-  { y: 0.86, rx: 0.032, rz: 0.035, n: 2.0 },
-  { y: 1, rx: 0.029, rz: 0.031, n: 2.0 }
+  { y: 0, rx: 0.057, rz: 0.059, n: 2.0 },
+  { y: 0.12, rx: 0.059, rz: 0.064, n: 2.0 },
+  { y: 0.34, rx: 0.054, rz: 0.059, n: 2.0 },
+  { y: 0.62, rx: 0.043, rz: 0.047, n: 2.0 },
+  { y: 0.86, rx: 0.033, rz: 0.036, n: 2.0 },
+  { y: 1, rx: 0.030, rz: 0.032, n: 2.0 }
 ], 18, 3, false, false);
 
 /* ---- 攀岩鞋：脚跟→足弓→前掌→下勾的鞋头，鞋底另做一层橡胶 ---- */
@@ -3262,6 +3262,23 @@ const SOLE_G = (function () {
   g.translate(0, -0.196, -0.004);
   return g;
 })();
+
+/* ---- 头：颅骨放样（下巴→下颌角→颧→额→颅顶），前脸平、后脑鼓。
+   y 用 ±1 表示下巴/颅顶，实例上按 头宽16.5 / 高23.5 / 深18.5cm 缩放 ---- */
+const HEAD_G = loftGeo([
+  { y: -1.00, rx: 0.26, rz: 0.32, cz: 0.045, n: 2.2 },   /* 下巴尖 */
+  { y: -0.90, rx: 0.50, rz: 0.55, cz: 0.038, n: 2.3 },
+  { y: -0.78, rx: 0.68, rz: 0.71, cz: 0.026, n: 2.5 },   /* 下颌角 */
+  { y: -0.60, rx: 0.80, rz: 0.83, cz: 0.014, n: 2.6 },   /* 腮 */
+  { y: -0.35, rx: 0.90, rz: 0.92, cz: 0.004, n: 2.7 },   /* 颧 */
+  { y: -0.10, rx: 0.97, rz: 0.97, cz: -0.002, n: 2.7 },
+  { y: 0.15, rx: 1.00, rz: 0.99, cz: -0.006, n: 2.7 },   /* 额 */
+  { y: 0.38, rx: 0.96, rz: 0.96, cz: -0.006, n: 2.6 },
+  { y: 0.62, rx: 0.83, rz: 0.85, cz: -0.004, n: 2.4 },
+  { y: 0.84, rx: 0.58, rz: 0.62, cz: 0.000, n: 2.2 },
+  { y: 0.96, rx: 0.28, rz: 0.32, cz: 0.004, n: 2.0 },
+  { y: 1.00, rx: 0.07, rz: 0.09, cz: 0.006, n: 2.0 }
+], 26, 4, true, true);
 
 /* ---- 手：抓点的手是“手指扣住岩点边缘、掌根压住点面”，不是一颗拳头的球。
    local: +Y 从腕指向指根，+Z 指向镜头（手背），-Z 朝墙（掌心） ---- */
@@ -3572,28 +3589,33 @@ function syncClimber(G) {
   const faceDir = FROM_WALL.clone().applyAxisAngle(up, 0.46).normalize();
   const sideH = new THREE.Vector3().crossVectors(up, faceDir).normalize();
   const qHead = basisQuat(up, faceDir);
-  /* 真实头高 23.5cm：按包围盒把雕刻头缩到这个尺寸。
-     雕刻头的颅骨偏窄长（真人头宽/高 ≈ 0.72），横向拉宽、竖向压一点才不显成长蛋 */
-  const hk = (0.236 * BS) / Math.max(0.05, HEAD_BOX.size.y);
-  const hkx = hk * 1.10, hky = hk * 0.955, hkz = hk * 1.03;
-  const hrx = hkx * HEAD_BOX.size.x * .5, hry = hky * HEAD_BOX.size.y * .5, hrz = hkz * HEAD_BOX.size.z * .5;
-  const hd = slot(FIG.head, MAT.skin);
+  /* 真实头：宽 16.5 / 高 23.5 / 深 18.5cm，由肩胯距推出来。
+     之前用雕刻头，颅骨偏窄长、又带着一圈暗色“兜帽”，侧脸看像戴头套；
+     现在改用和身体同一套放样：颅骨、下颌、颧骨是连续的，光也在同一个方向上。 */
+  const hrx = 0.0825 * BS, hry = 0.1175 * BS, hrz = 0.0925 * BS;
+  const hd = slot(HEAD_G, MAT.skin);
   hd.quaternion.copy(qHead);
-  hd.scale.set(hkx, hky, hkz);
-  hd.position.copy(headC).addScaledVector(up, 0).addScaledVector(_v1.set(
-    -HEAD_BOX.center.x * hkx, -HEAD_BOX.center.y * hky, -HEAD_BOX.center.z * hkz).applyQuaternion(qHead), 1);
+  hd.scale.set(hrx, hry, hrz);
+  hd.position.copy(headC);
+  /* 短发：一团贴在颅后，正面绝不越到脸上 */
+  {
+    const hair = slot(HEAD_G, MAT.hair);
+    hair.quaternion.copy(qHead);
+    hair.scale.set(hrx * 1.03, hry * 0.92, hrz * 0.86);
+    hair.position.copy(headC).addScaledVector(up, hry * 0.10).addScaledVector(faceDir, -hrz * 0.26);
+  }
 
   /* 头盔：包住颅顶，边缘压在眉弓上方（尺寸必须按头的实际半径给，不能按 BS） */
   const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(headC).addScaledVector(up, -0.015 * hry);
+  helm.position.copy(headC).addScaledVector(up, -0.030 * hry);
   helm.quaternion.copy(qHead);
-  helm.scale.set(hrx * 1.13, hry * 1.20, hrz * 1.13);
+  helm.scale.set(hrx * 1.22, hry * 1.30, hrz * 1.22);
   helm.castShadow = false; helm.userData.noShadow = true;
   /* 盔沿：贴着盔口一圈稍暗的边，落在眉线以上 */
   const brim = slot(torusGeo, MAT.helmetDark);
-  brim.position.copy(headC).addScaledVector(up, hry * 0.26);
+  brim.position.copy(headC).addScaledVector(up, hry * 0.22);
   brim.quaternion.copy(qHead);
-  brim.scale.set(hrx * 1.06, hrz * 1.06, hry * 0.045);
+  brim.scale.set(hrx * 1.16, hrz * 1.16, hry * 0.050);
   brim.castShadow = false; brim.userData.noShadow = true;
   /* 头盔上的通风槽 */
   for (const sgn of [-1, 1]) {
@@ -3624,30 +3646,33 @@ function syncClimber(G) {
     ear.scale.set(hrx * 0.14, hry * 0.26, hrz * 0.22);
   }
 
-  /* ---- 五官：全部贴着颅骨表面放（眼在头高 47%、瞳距 6.4cm、眉上 1.8cm） ---- */
+  /* ---- 五官：按 23.5cm 头高的真实比例贴在新颅骨表面（眼在头中线、瞳距 6.4cm） ---- */
   {
     const FH = (du, ds, df) => headC.clone()
       .addScaledVector(up, du * hry).addScaledVector(sideH, ds * hrx).addScaledVector(faceDir, df * hrz);
     for (const sgn of [-1, 1]) {
-      /* 眼白 + 虹膜 + 高光：只有一个黑点会像贴纸 */
-      const ew = oball(sph, MAT.eyeWhite, FH(0.05, sgn * 0.40, 0.88), up, faceDir, hrx * 0.19, hry * 0.10, hrz * 0.07);
+      /* 眼白 + 虹膜 + 高光 */
+      const ew = oball(sph, MAT.eyeWhite, FH(0.04, sgn * 0.38, 0.955), up, faceDir, hrx * 0.20, hry * 0.095, hrz * 0.075);
       ew.castShadow = false;
-      const ir = oball(sph, MAT.eye, FH(0.05, sgn * 0.40, 1.00), up, faceDir, hrx * 0.085, hry * 0.055, hrz * 0.030);
+      const ir = oball(sph, MAT.eye, FH(0.04, sgn * 0.38, 1.005), up, faceDir, hrx * 0.088, hry * 0.052, hrz * 0.030);
       ir.castShadow = false;
-      const hl = oball(sph, MAT.chalk, FH(0.075, sgn * 0.425, 1.005), up, faceDir, hrx * 0.030, hry * 0.026, hrz * 0.012);
+      const hl = oball(sph, MAT.chalk, FH(0.062, sgn * 0.405, 1.008), up, faceDir, hrx * 0.030, hry * 0.026, hrz * 0.012);
       hl.castShadow = false;
       /* 上眼睑：一道压下去的阴影，眼睛才有厚度 */
-      seg(FH(0.095, sgn * 0.24, 0.93), FH(0.098, sgn * 0.57, 0.86), hrx * 0.045, MAT.skinP, torch);
+      seg(FH(0.085, sgn * 0.22, 0.955), FH(0.088, sgn * 0.55, 0.900), hrx * 0.045, MAT.skinP, torch);
       /* 眉毛：细、往外略上扬 */
-      seg(FH(0.185, sgn * 0.20, 0.93), FH(0.205, sgn * 0.60, 0.82), hrx * 0.048, MAT.brow, torch);
+      seg(FH(0.175, sgn * 0.18, 0.935), FH(0.200, sgn * 0.56, 0.860), hrx * 0.048, MAT.brow, torch);
+      /* 颧骨：一点点体积，正面才不是一张平板 */
+      const cheek = oball(sph, MAT.skin, FH(-0.10, sgn * 0.62, 0.80), up, faceDir, hrx * 0.20, hry * 0.14, hrz * 0.14);
+      cheek.castShadow = false;
     }
     /* 鼻：鼻梁一路收到鼻头 */
-    seg(FH(0.09, 0, 0.945), FH(-0.075, 0, 1.02), hrx * 0.085, MAT.skinP, torch);
-    const nose = oball(sph, MAT.skinP, FH(-0.085, 0, 1.005), up, faceDir, hrx * 0.15, hry * 0.09, hrz * 0.15);
+    seg(FH(0.100, 0, 1.000), FH(-0.060, 0, 1.055), hrx * 0.085, MAT.skinP, torch);
+    const nose = oball(sph, MAT.skinP, FH(-0.075, 0, 1.035), up, faceDir, hrx * 0.15, hry * 0.09, hrz * 0.13);
     nose.castShadow = false;
     /* 嘴：一道压进去的唇线 + 一点下唇 */
-    seg(FH(-0.30, -0.26, 0.93), FH(-0.305, 0.26, 0.93), hrx * 0.042, MAT.lip, torch);
-    const lip = oball(sph, MAT.lip, FH(-0.345, 0, 0.915), up, faceDir, hrx * 0.24, hry * 0.045, hrz * 0.06);
+    seg(FH(-0.300, -0.24, 0.985), FH(-0.305, 0.24, 0.985), hrx * 0.042, MAT.lip, torch);
+    const lip = oball(sph, MAT.lip, FH(-0.335, 0, 0.975), up, faceDir, hrx * 0.24, hry * 0.045, hrz * 0.06);
     lip.castShadow = false;
   }
   /* 下颌带：从盔沿沿着腮边到下巴，只在耳前露出两小段 */
@@ -3656,6 +3681,10 @@ function syncClimber(G) {
       headC.clone().addScaledVector(sideH, sgn * hrx * 0.60).addScaledVector(up, -hry * 0.52).addScaledVector(faceDir, hrz * 0.40),
       hrx * 0.05, MAT.strap, torch);
   }
+
+  /* 胯裆：短裤下摆到两条腿之间不能露出墙（之前那块 V 形空隙就是这么来的） */
+  ball(hip.clone().addScaledVector(up, -0.055 * BS).addScaledVector(TO_WALL, -0.004),
+    0.066 * BS, MAT.pants, 1.06, 0.90, 0.94);
 
   /* ---- 三角肌：肩头的圆帽，把手臂和躯干缝在一起 ---- */
   for (let i = 0; i < 4; i++) if (rigs[i]) {
@@ -3742,32 +3771,43 @@ function syncClimber(G) {
       const knee = A.clone()
         .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
         .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
+      /* 攀岩鞋：鞋尖踏面正好落在接触点上。
+         先定鞋尖朝向，再按“鞋里的踝口在哪”反推踝点 —— 顺序反了鞋就会和裤腿脱开，飘在半空 */
+      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
+        .multiplyScalar(tucked ? 1 : .34)
+        .addScaledVector(TO_WALL, tucked ? .10 : .78)
+        .addScaledVector(up, tucked ? -.45 : -.36)
+        .addScaledVector(side, (A.x > b.x ? 1 : -1) * (tucked ? 0 : .26)).normalize();
+      const shoeS = BS * 1.24;
+      /* 踝口在鞋局部 y=-0.030 处（鞋尖是原点），换到世界就是沿 -toeDir 走这么长 */
+      const ankle = C.clone().addScaledVector(toeDir, -0.105 * shoeS);
       /* 裤腿：大腿一段、小腿一段，膝上一颗球接住 */
       bonePart(PANT_UP_G, A, knee, MAT.pants, BS * 1.05, Math.max(0.12, A.distanceTo(knee) / 1));
       ball(knee, 0.058 * BS, MAT.pants, .96, 1.0, .96);
-      const ankle = knee.clone().lerp(C, 0.88);
       bonePart(PANT_LO_G, knee, ankle, MAT.pants, BS);
-      /* 攀岩鞋：鞋尖踏面正好落在接触点上 */
-      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
-        .multiplyScalar(tucked ? 1 : .32)
-        .addScaledVector(TO_WALL, tucked ? .10 : .30)
-        .addScaledVector(up, tucked ? -.45 : -.92)
-        .addScaledVector(side, (A.x > b.x ? 1 : -1) * (tucked ? 0 : .20)).normalize();
-      const hUp = new THREE.Vector3().subVectors(C, ankle).normalize();
-      const upHint = new THREE.Vector3().crossVectors(toeDir, new THREE.Vector3().crossVectors(hUp, toeDir)).normalize();
+      /* 安全带腿环：一圈贴在裤腿上，把大腿和胯连成一件事（同时也盖住裤腿的接缝） */
+      {
+        const legAx = new THREE.Vector3().subVectors(knee, A).normalize();
+        const loop = slot(torusGeo, MAT.harness);
+        loop.position.copy(A).addScaledVector(legAx, 0.062 * BS);
+        loop.quaternion.setFromUnitVectors(FROM_WALL, legAx);
+        loop.scale.set(0.098 * BS, 0.098 * BS, 0.019 * BS);
+      }
+      /* 鞋的“上方”：世界 up 投到垂直于 toeDir 的平面上（不能用踝→趾的方向，那两者几乎共线） */
+      const footUp = up.clone().addScaledVector(toeDir, -up.dot(toeDir)).normalize();
       const shoe = slot(SHOE_G, MAT.shoe);
       shoe.position.copy(C).addScaledVector(FROM_WALL, 0.012);
-      shoe.quaternion.copy(basisQuat(toeDir, upHint.dot(FROM_WALL) > 0.55 ? FROM_WALL : upHint));
-      shoe.scale.setScalar(BS * 1.12);
+      shoe.quaternion.copy(basisQuat(toeDir, footUp));
+      shoe.scale.setScalar(shoeS);
       const sole = slot(SOLE_G, MAT.rubber);
       sole.position.copy(shoe.position);
       sole.quaternion.copy(shoe.quaternion);
-      sole.scale.setScalar(BS * 1.12);
-      /* 鞋口一圈橡胶护条 */
+      sole.scale.setScalar(shoeS);
+      /* 鞋口一圈橡胶护条（压在踝口） */
       const rand = slot(torusGeo, MAT.rubber);
-      rand.position.copy(C).addScaledVector(toeDir, -0.055 * BS).addScaledVector(FROM_WALL, 0.014);
-      rand.quaternion.copy(basisQuat(toeDir, hUp));
-      rand.scale.set(0.042 * BS, 0.038 * BS, 0.013 * BS);
+      rand.position.copy(ankle).addScaledVector(FROM_WALL, 0.004);
+      rand.quaternion.copy(basisQuat(toeDir, footUp));
+      rand.scale.set(0.044 * BS, 0.040 * BS, 0.013 * BS);
     }
   }
 
@@ -3802,7 +3842,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v68';
+  d.textContent = '3D v69';
   document.body.appendChild(d);
   return d;
 })();
