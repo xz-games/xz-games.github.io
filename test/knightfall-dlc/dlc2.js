@@ -3030,64 +3030,40 @@
     }
   };
 
-  // ═══════════════════ 六、v0.8：削伤害 / 加 CD / 简化基础怪 / 更浓的冰 ═══════════════════
-  // 用户反馈：还是一下就被打死；最基础的小怪花样太多；连发太凶；冰的元素还不够浓。
-  const ICEZONE = () => T.on && (frostAmt() > 0 || T.floor >= 8);
-
-  // ① 最基础的小怪（腐躯）只留一招慢突刺：抓拽 / 滑铲 / 骨刺 全砍掉，先举刀再捅
-  const _pick8 = pickSpecial;
-  pickSpecial = function (e, dist, rr) {
-    if (e && e.k === 'husk') return (dist > 70 && dist < 300) ? 'lunge' : null;
-    return _pick8.apply(this, arguments);
+  // ═══════════════════ 六、v0.9：怪太弱 → 血量按玩家的实际输出定 ═══════════════════
+  // 上一版方向搞反了：最基础的远程攻击一两下就把怪打死，战斗没过程。
+  // 现在每只怪生成时看玩家最近一下能打多少，按"小怪 7 下 / 精英 13 下 / Boss 22 下"的血量出场，
+  // 换更强的技能也照样耐打；想整体再硬/再软，只改 HITS 这三个数字。
+  const HITSTAT = { avg: 0 };
+  const _dmg9 = damageEnemy;
+  damageEnemy = function (e, dmg, kx, crit, headOk, final) {
+    if (e && !e.dead && typeof dmg === 'number' && dmg > 0 && dmg < 1e6) {
+      const v = Math.min(dmg, e.maxhp || dmg);
+      HITSTAT.avg = HITSTAT.avg > 0 ? HITSTAT.avg * .86 + v * .14 : v;
+    }
+    return _dmg9.apply(this, arguments);
   };
 
-  // ② 挨打降档：塔内统一 ×0.78，冰层再紧一档 ×0.72（真伤/连段也一起进这个系数）
-  const _hurt8 = hurtPlayer;
-  hurtPlayer = function (d, srcX) {
-    const k = ICEZONE() ? .72 : (T.on ? .78 : 1);
-    return _hurt8.call(this, d * k, srcX);
-  };
+  const HITS = { normal: 7, elite: 13, boss: 22 };
+  const MOB_HP = { normal: 1.25, elite: 1.2, boss: 1.05 };   // 底线：至少比原来耐打这么多
 
-  // ③ 冰层的怪生成时就削攻击力；地面招（荆棘/蔓沼/冰刺）再轻一档
-  const _spawn8 = spawnAt;
-  spawnAt = function () {
-    const e = _spawn8.apply(this, arguments);
-    if (e && ICEZONE() && e.dmg) e.dmg = Math.max(2, Math.round(e.dmg * .85));
+  const _spawn9 = spawnAt;
+  spawnAt = function (kind, x, y, pid, tune) {
+    const e = _spawn9.apply(this, arguments);
+    if (!e || !e.maxhp) return e;
+    const tier = (e.boss || kind === 'boss' || kind === 'boss2') ? 'boss' : (e.elite ? 'elite' : 'normal');
+    const floorHp = e.maxhp * MOB_HP[tier];
+    const wantHp = HITSTAT.avg > 0 ? HITSTAT.avg * HITS[tier] : 0;
+    const hp = Math.round(Math.max(floorHp, Math.min(wantHp, floorHp * 10)));
+    e.maxhp = Math.max(1, hp); e.hp = e.maxhp;
     return e;
   };
-  const _haz8 = spawnHazard;
-  spawnHazard = function (x, y, o) {
-    if (o && ICEZONE() && o.dmg) o.dmg = Math.max(2, Math.round(o.dmg * .7));
-    return _haz8.apply(this, arguments);
-  };
+  D.hitStat = HITSTAT;   // 调试用：看最近的平均单击伤害
 
-  // ④ 冻得更短：寒气 1.8s→1.35s，霜牙在场 2.4s→1.2s（冻住照样能连点破）
-  const _mxF8 = mxFreeze;
-  mxFreeze = function (sec, src) {
-    const s = src === 'boss' ? Math.min(sec, 1.2) : Math.min(sec, 1.35);
-    return _mxF8.call(this, s, src);
-  };
-
-  // ⑤ 连发加 CD：冰缚行者两连射拉长到 3.2~4.4 秒，另两只远程怪同步放缓、弹伤下调
-  ENEMY_DEF.frostbinder.shot.cd0 = 3.2;
-  ENEMY_DEF.frostbinder.shot.cd1 = 4.4;
-  ENEMY_DEF.frostbinder.shot.dmg = 9;
-  ENEMY_DEF.pendulum.shot.cd0 = 2.5; ENEMY_DEF.pendulum.shot.cd1 = 3.6; ENEMY_DEF.pendulum.shot.dmg = 9;
-  ENEMY_DEF.mirror.shot.cd0 = 2.1; ENEMY_DEF.mirror.shot.cd1 = 3.0; ENEMY_DEF.mirror.shot.dmg = 7;
-  if (ENEMY_DEF.frostward) ENEMY_DEF.frostward.dmg = 14;
-  if (ENEMY_DEF.rootbinder) ENEMY_DEF.rootbinder.dmg = 10;
-  if (ENEMY_DEF.frostfang) ENEMY_DEF.frostfang.dmg = 18;
-
-  // ⑥ 冰锥：飞得慢一点、打得更轻（可打碎的老规矩不变）
-  const _throw8 = throwCone;
-  throwCone = function (e) {
-    _throw8.apply(this, arguments);
-    const c = CONES[CONES.length - 1];
-    if (c) {
-      const sp = Math.hypot(c.vx, c.vy) || 1, nk = 175 / sp;
-      c.vx *= nk; c.vy *= nk;
-      c.dmg = Math.max(3, Math.round(c.dmg * .72));
-    }
+  // 塔里挨打留一点点缓冲（怪血厚了、围上来更久，别一被包就秒）
+  const _hurt9 = hurtPlayer;
+  hurtPlayer = function (d, srcX) {
+    return _hurt9.call(this, T.on ? d * .85 : d, srcX);
   };
 
   // ⑦ 更浓的冰：极光 / 远处冰峰 / 顶端垂冰 / 平台冰晶闪点
