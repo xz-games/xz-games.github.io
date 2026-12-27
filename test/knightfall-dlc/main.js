@@ -987,17 +987,17 @@ let enemies = [];
 // ── 近战武器（滚轮切换，左键出招）──────────────────────────────
 const MELEE = [
   { name: '长剑', desc: '三段连斩 · 第三斩放剑气', reach: 90, dmg: [16, 19, 38], cd: [.22, .24, .40],
-    push: [260, 300, 760], color: '235,245,255', arc: 1.75, shake: 1.2, wave: .55 },
+    push: [260, 300, 760], color: '235,245,255', arc: 1.10, shake: 1.2, wave: .55 },
   { name: '巨剑', desc: '重砸 · 强击退 · 双向冲击', reach: 118, dmg: [44, 72], cd: [.60, .82],
-    push: [560, 1180], color: '255,214,150', arc: 1.35, shake: 2.8 },
+    push: [560, 1180], color: '255,214,150', arc: .88, shake: 2.8 },
   { name: '旋刃', desc: '回旋 · 打到身后 · 扫清弹幕', reach: 104, dmg: [22, 34], cd: [.46, .60],
     push: [200, 380], color: '190,235,255', arc: Math.PI * 2, shake: 1.8 },
   { name: '长枪', desc: '远刺 · 前冲 · 贯穿', reach: 150, dmg: [30, 46], cd: [.42, .56],
-    push: [600, 860], color: '255,238,196', arc: .55, shake: 1.4, lunge: 30 },
+    push: [600, 860], color: '255,238,196', arc: .40, shake: 1.4, lunge: 30 },
   { name: '双刃', desc: '极速四连', reach: 84, dmg: [11, 12, 13, 27], cd: [.15, .15, .18, .34],
-    push: [140, 160, 180, 360], color: '205,235,255', arc: 1.9, shake: 1 },
+    push: [140, 160, 180, 360], color: '205,235,255', arc: 1.15, shake: 1 },
   { name: '战锤', desc: '裂地 · 范围震', reach: 112, dmg: [50, 82], cd: [.72, .96],
-    push: [680, 1300], color: '255,196,130', arc: 1.1, shake: 3.4, quake: true },
+    push: [680, 1300], color: '255,196,130', arc: .80, shake: 3.4, quake: true },
 ];
 let meleeIdx = 0, meleeStage = 0, meleeT = 0;
 // 近战做成「远程玩家的续航工具」：命中就喂远程冷却、顺手扫掉敌弹、打断蓄力
