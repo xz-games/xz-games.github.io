@@ -898,7 +898,50 @@ function bsMod(id) {
   const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
   return m || null;
 }
-function bsEach(fn) { for (const id of player.bs) { const m = bsMod(id); if (m && fn(m) === false) return; } }
+// ── v0.18：Boss 技从"常驻被动"改成"按按钮开的主动技" ─────────────
+// 按一下：立刻开这招，持续 BS_DUR 秒；时间到自动关闭并进 BS_CD 秒冷却。
+// 同一时间只能开一招。学会的招还在（player.bs 不变），成长加成 perkK 也不变。
+const BS_DUR = 10;      // 持续 10 秒
+const BS_CD = 20;       // 关闭后冷却 20 秒
+const bsState = { active: null, t: 0, cd: {} };
+function bsActiveOn() { return !!bsState.active && bsState.t > 0; }
+function bsCdLeft(id) { return bsState.cd[id] || 0; }
+function bsActivate(id) {
+  if (!bsHas(id)) return false;
+  if (bsState.active === id && bsState.t > 0) return false;
+  if ((bsState.cd[id] || 0) > 0) return false;
+  const prev = bsState.active;
+  if (prev && prev !== id) bsState.cd[prev] = Math.max(bsState.cd[prev] || 0, BS_CD * .5);   // 中途换招，旧的吃半cd
+  bsState.active = id; bsState.t = BS_DUR;
+  const m0 = window.BOSS_MODULES && window.BOSS_MODULES[id];
+  if (m0 && m0.reset) { try { m0.reset(); } catch (e) { } }
+  bsToastId = id; bsToastT = 1.2;
+  impact(.8);
+  return true;
+}
+function bsClock(dt) {
+  if (bsState.t > 0) {
+    bsState.t -= dt;
+    if (bsState.t <= 0) {
+      const id = bsState.active;
+      bsState.active = null; bsState.t = 0;
+      if (id) {
+        bsState.cd[id] = BS_CD;
+        const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
+        if (m && m.reset) { try { m.reset(); } catch (e) { } }
+      }
+    }
+  }
+  for (const k in bsState.cd) {
+    if (bsState.cd[k] > 0) { bsState.cd[k] -= dt; if (bsState.cd[k] < 0) bsState.cd[k] = 0; }
+  }
+}
+// 只有"正开着的那一招"生效；其余学会的招在冷却里躺着
+function bsEach(fn) {
+  if (!bsState.active || bsState.t <= 0) return;
+  const m = bsMod(bsState.active);
+  if (m) fn(m);
+}
 function bsDmgK() {
   let k = 1; bsEach(m => { if (m.dmgK) { const v = m.dmgK(); if (v > 0) k *= v; } }); return k;
 }
@@ -948,6 +991,9 @@ function bsTick(dt) { bsEach(m => { if (m.tick) m.tick(dt); }); }
 function bsDraw(c) { bsEach(m => { if (m.draw) m.draw(c || ctx); }); }
 function bsReset() {
   bsEach(m => { if (m.reset) m.reset(); });
+  // 换关 / 重开：主动技状态清空，冷却也清掉
+  bsState.active = null; bsState.t = 0;
+  for (const k in bsState.cd) delete bsState.cd[k];
 }
 function bsSave() { try { localStorage.setItem('knight2d.perks', JSON.stringify(player.bs)); } catch (e) { } }
 function bsLoad() {
@@ -2945,6 +2991,7 @@ function update(dt) {
 
   run.t += dt;
   bsTick(dt);                                      // Boss 技自己的计时器
+  bsClock(dt);                                     // Boss 技：持续 10 秒 / 冷却 20 秒
   if (bsToastT > 0) bsToastT -= dt;
   if (tut.flash > 0) tut.flash -= dt * 2.4;   // 引导卡换步时的那下高亮
   // 死亡演出：骑士被黑气侵染 —— 0.9s 里眼睛烧成猩红、全身压成剪影，最后一记深紫爆散
@@ -6436,37 +6483,83 @@ function meleeRect(i) {
   return c ? { x: c.x, y: c.y, w: CW, h: CH2 } : { x: 20 + i * (CW + GAP), y: skillBarY().meleeY, w: CW, h: CH2 };
 }
 
+const bsButtons = [];      // 这一帧的按钮矩形（给点击判定用）
 function drawBossSkills() {
+  bsButtons.length = 0;
   const n = player.bs.length;
   if (!n) return;
-  const W = 68, H = 32, GAP = 4;
-  const x1 = VW - 14, y0 = ipadMode() ? VH - 200 : VH - 46;   // iPad 模式往上挪一格，别被触控按钮压住
+  const W = n >= 6 ? 72 : (n >= 4 ? 80 : 88), H = 44, GAP = 4;   // 学得多就自动变窄，别顶到左边的层级条
+  const x1 = VW - 14, y0 = ipadMode() ? VH - 208 : VH - 54;   // iPad 模式往上挪一格，别被触控按钮压住
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(150,190,225,.6)'; ctx.font = '10px "Microsoft YaHei"';
-  ctx.fillText(T('Boss 技 · 打赢关底习得', 'BOSS SKILLS'), x1, y0 - 6);
+  ctx.fillText(T('Boss 技 · 点一下开 10 秒', 'BOSS SKILLS · TAP TO ARM 10s'), x1, y0 - 6);
   for (let i = 0; i < n; i++) {
     const d = BOSS_BY_ID[player.bs[i]];
     if (!d) continue;
     const bx = x1 - (i + 1) * (W + GAP) + GAP, by = y0;
+    const on = bsState.active === d.id && bsState.t > 0;
+    const cd = bsCdLeft(d.id);
     const hot = bsToastT > 0 && bsToastId === d.id;
-    ctx.fillStyle = hot ? 'rgba(56,84,118,.92)' : 'rgba(10,16,26,.66)';
+    // 底
+    ctx.fillStyle = on ? 'rgba(' + d.rgb + ',.20)' : (cd > 0 ? 'rgba(8,11,18,.80)' : 'rgba(10,16,26,.66)');
     ctx.fillRect(bx, by, W, H);
-    ctx.strokeStyle = 'rgba(' + d.rgb + ',' + (hot ? '.95' : '.5') + ')';
-    ctx.lineWidth = hot ? 2 : 1;
+    ctx.strokeStyle = 'rgba(' + d.rgb + ',' + (on ? '.95' : (cd > 0 ? '.20' : (hot ? '.95' : '.5'))) + ')';
+    ctx.lineWidth = on || hot ? 2 : 1;
     ctx.strokeRect(bx + .5, by + .5, W - 1, H - 1);
-    if (hot) {
-      ctx.fillStyle = 'rgba(' + d.rgb + ',.16)';
-      ctx.fillRect(bx + 1, by + 1, W - 2, H - 2);
-    }
     ctx.textAlign = 'center';
-    ctx.fillStyle = d.hex; ctx.font = '700 12px "Microsoft YaHei"';
-    ctx.fillText(T(d.name, d.en), bx + W / 2, by + 15);
-    ctx.fillStyle = 'rgba(186,212,238,.66)'; ctx.font = '9px "Microsoft YaHei"';
-    ctx.fillText(T(d.owner, d.ownerEn), bx + W / 2, by + 26);
+    const fit = (txt, maxW, w0, sz) => {
+      let s = sz;
+      ctx.font = (w0 || '') + s + 'px "Microsoft YaHei"';
+      while (s > 7 && ctx.measureText(txt).width > maxW) { s -= 1; ctx.font = (w0 || '') + s + 'px "Microsoft YaHei"'; }
+      return s;
+    };
+    const nm = T(d.name, d.en), ow = T(d.owner, d.ownerEn);
+    ctx.fillStyle = cd > 0 ? 'rgba(' + d.rgb + ',.42)' : d.hex;
+    fit(nm, W - 8, '700 ', 12);
+    ctx.fillText(nm, bx + W / 2, by + 16);
+    ctx.fillStyle = 'rgba(186,212,238,.62)';
+    if (!on && cd <= 0) {
+      fit(ow, W - 8, '', 9);
+      ctx.fillText(ow, bx + W / 2, by + 28);
+    }
+    // 开着：底部一条剩余时间条 + 中间读秒；冷却中：中间盖倒计时
+    if (on) {
+      const p2 = clamp(bsState.t / BS_DUR, 0, 1);
+      ctx.fillStyle = 'rgba(' + d.rgb + ',.85)';
+      ctx.fillRect(bx + 2, by + H - 5, (W - 4) * p2, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
+      ctx.fillText(T('生效中', 'ACTIVE'), bx + W / 2, by + 26);
+      ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.font = '11px "Microsoft YaHei"';
+      ctx.fillText(bsState.t.toFixed(1) + 's', bx + W / 2, by + 37);
+    } else if (cd > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
+      ctx.fillText(T('冷却', 'COOLDOWN'), bx + W / 2, by + 26);
+      ctx.fillStyle = 'rgba(255,255,255,.60)'; ctx.font = '700 13px "Microsoft YaHei"';
+      ctx.fillText(Math.ceil(cd) + 's', bx + W / 2, by + 38);
+    } else {
+      ctx.fillStyle = 'rgba(' + d.rgb + ',.55)'; ctx.font = '9px "Microsoft YaHei"';
+      ctx.fillText(T('点开', 'TAP'), bx + W / 2, by + 40);
+    }
     ctx.textAlign = 'right';
+    bsButtons.push({ x: bx, y: by, w: W, h: H, id: d.id });
   }
   ctx.textAlign = 'left';
 }
+// 点按钮：拦截在游戏出手之前，点按钮不会顺便打一刀
+addEventListener('pointerdown', function (ev) {
+  if (!bsButtons.length) return;
+  const r = cvs.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const x = (ev.clientX - r.left) * (VW / r.width);
+  const y = (ev.clientY - r.top) * (VH / r.height);
+  for (const b of bsButtons) {
+    if (x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 2) {
+      bsActivate(b.id);
+      ev.stopPropagation(); ev.preventDefault();
+      return;
+    }
+  }
+}, true);
 
 // 屏幕最顶的大血条：当前活着的那只 Boss（mini 小 Boss / 巨像都算）
 // 内容 = 名字 + 第 N 阶段 + 阶段阈值刻度（70% / 35%）+ 血量数字；暗红→亮红渐变，低血更亮
