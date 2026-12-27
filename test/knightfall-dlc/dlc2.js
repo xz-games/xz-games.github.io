@@ -1981,6 +1981,504 @@
     return baseMeleeAtk.apply(this, arguments);
   };
 
+  // ═══════════════════ 五·九 精英近战：堵路 / 截击 / 处刑 ═══════════════════
+  // 用户要的是"少而强"，不是人海也不是再加一堆辅助怪：
+  // 个头比小怪大一号、比 Boss 小一号，一眼能看出是精英；三只各有一套压迫方式
+  //   ① 截道者 vanguard ：看你往哪跑，直接冲到你前头站住当墙，一锤把你砸回去
+  //   ② 影逐者 stalker  ：你一转身逃，它瞬移到你逃跑路线前面，短起手后突刺
+  //   ③ 处刑者 headsman ：慢，但一斧子范围极大，命中把你砸翻，两侧裂地要跳
+  ENEMY_DEF.vanguard = {
+    hp: 350, speed: 92, reach: 104, dmg: 20, tele: .58, w: 72, h: 134,
+    color: '#2c313c', glow: '#ffce8a', name: '截道者', elite: true,
+  };
+  ENEMY_DEF.stalker = {
+    hp: 265, speed: 130, reach: 84, dmg: 17, tele: .40, w: 54, h: 110,
+    color: '#241d33', glow: '#c795ff', name: '影逐者', elite: true,
+  };
+  ENEMY_DEF.headsman = {
+    hp: 410, speed: 56, reach: 116, dmg: 26, tele: .90, w: 76, h: 138,
+    color: '#332420', glow: '#ff9068', name: '处刑者', elite: true,
+  };
+
+  const eliteLive = e => !!e && !e.dead && e.hp > 0;
+  const runDir = () => (player.vx > 18 ? 1 : player.vx < -18 ? -1 : 0);
+
+  // 挡路：站进它身体就会被挤出去 —— 它就是一面会走的墙
+  function bodyBlock(e) {
+    if (!eliteLive(e) || e.stun > 0) return;
+    const half = e.w * .56 + 14;
+    const dx = player.x - e.x;
+    if (Math.abs(dx) >= half) return;
+    if (player.y < e.y - e.h * .92 || player.y > e.y + 30) return;
+    player.x = clamp(e.x + (dx >= 0 ? half : -half), 26, ARENA.w - 26);
+  }
+
+  // 精英不会傻站在别的台子上够不着你：你换了层，它就踩着台边下来（带落地尘）
+  function eliteFollow(e, dt, delay) {
+    const pp = platAt(player.x);
+    if (!pp || !e.pid || pp === e.pid) { e.followT = 0; return false; }
+    if (Math.abs(player.x - e.x) > 520) { e.followT = 0; return false; }
+    e.followT = (e.followT || 0) + dt;
+    if (e.followT < (delay || 0)) return false;
+    e.followT = 0;
+    ringFx(e.x, e.y - 8, 54, '190,175,150', .28, 4);
+    e.x = clamp(e.x, pp.x + 24, pp.x + pp.w - 24);
+    e.pid = pp; e.y = pp.y; e.homeY = pp.y; e.vy = 0; e.vgHop = null;
+    ringFx(e.x, e.y - 8, 78, '220,200,170', .32, 5);
+    kick(e.x, e.y - 4, 16, { c: '#c5b49a', sp0: 100, sp1: 380, flat: true });
+    return true;
+  }
+
+  // ── ① 截道者：算你 0.3 秒后的位置 → 冲过去站住 → 一锤 ──
+  function vanguardTick(e, dt) {
+    if (!eliteLive(e)) return;
+    if (e.stun > 0) { e.vgPh = ''; e.state = 'idle'; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    const dist = Math.abs(player.x - e.x);
+    if (e.vgPh === 'wind') {
+      e.state = 'tele'; e.atkT = 9; e.vgT -= dt;
+      if (e.vgT <= 0) {
+        e.vgPh = 'dash'; e.vgT = .34; e.state = 'charge';
+        ringFx(e.x, e.y - 8, 64, '255,196,120', .3, 5);
+        kick(e.x, e.y - 4, 20, { c: '#ffc47a', dir: e.face > 0 ? 0 : Math.PI, sp0: 180, sp1: 520, flat: true, grav: 40 });
+        impact(1.6);
+      }
+      return;
+    }
+    if (e.vgPh === 'dash') {
+      e.vgT -= dt;
+      const d = e.vgTx - e.x;
+      const lo = e.pid ? e.pid.x + 16 : 32, hi = e.pid ? e.pid.x + e.pid.w - 16 : ARENA.w - 32;
+      e.x = clamp(e.x + clamp(d, -1500 * dt, 1500 * dt), Math.min(lo, hi), Math.max(lo, hi));
+      if (Math.random() < .75) parts.push({ x: e.x - e.face * 12, y: e.y - rand(2, 16), vx: -e.face * rand(60, 170), vy: -rand(20, 90), t: 0, life: rand(.2, .45), r: rand(1.2, 3), c: '#b9a488', grav: 180, drag: .9 });
+      if (Math.abs(d) < 26 || e.vgT <= 0) vanguardSlam(e);
+      return;
+    }
+    if (e.vgPh === 'rest') {
+      e.state = 'strike'; e.atkT = 9; e.vgT -= dt;
+      if (e.vgT <= 0) { e.vgPh = ''; e.state = 'idle'; e.atkT = 0; e.cd = rand(3.2, 4.4); }
+      return;
+    }
+    if (!e.vgPh) eliteFollow(e, dt, .2);
+    if (e.vgCd === undefined) e.vgCd = rand(1.2, 2.0);
+    e.vgCd -= dt;
+    if (e.vgCd > 0) return;
+    if (dist > 580) { e.vgCd = .5; return; }
+    const rd = runDir();
+    const away = rd && Math.sign(rd) === Math.sign(e.x - player.x);
+    // 你换平台跑了？它就踩着台子跳下去追（带落地尘，不是凭空传送）
+    const pp = platAt(player.x);
+    e.vgHop = (pp && e.pid && pp !== e.pid) ? pp : null;
+    if (dist > 120) {
+      const dir = rd || (player.x > e.x ? 1 : -1);
+      const lo = e.pid ? e.pid.x + 20 : 44, hi = e.pid ? e.pid.x + e.pid.w - 20 : ARENA.w - 44;
+      e.vgTx = clamp(clamp(player.x + dir * (away ? 150 : 96), 44, ARENA.w - 44), Math.min(lo, hi), Math.max(lo, hi));
+      e.vgPh = 'wind'; e.vgT = away ? .32 : .44; e.vgTot = e.vgT; e.state = 'tele'; e.atkT = 9;
+      ringFx(e.x, e.y - e.h * .5, 54, '255,200,130', .3, 4);
+      floatText(e.x, e.y - e.h - 14, TR('截 路', 'CUT OFF'), '#ffce8a', 14);
+    } else {
+      e.vgTx = e.x; e.vgPh = 'wind'; e.vgT = .46; e.vgTot = .46; e.state = 'tele'; e.atkT = 9;
+    }
+  }
+
+  function vanguardSlam(e) {
+    // 跳到玩家那层落的：先落地
+    if (e.vgHop) {
+      ringFx(e.x, e.y - 6, 64, '200,180,150', .3, 5);      e.pid = e.vgHop; e.y = e.vgHop.y; e.homeY = e.vgHop.y; e.vgHop = null;
+      ringFx(e.x, e.y - 6, 88, '255,200,150', .32, 6);
+      kick(e.x, e.y - 4, 20, { c: '#c9b48e', sp0: 120, sp1: 460, flat: true });
+      shake = Math.max(shake, 3.5);
+    }
+    const dx = player.x - e.x, dy = player.y - e.y;
+    arcFx(e.x, e.y - e.h * .42, e.face > 0 ? 0 : Math.PI, 170, 2.3, { c: '255,180,110', w: 22, life: .26 });
+    arcFx(e.x, e.y - e.h * .42, e.face > 0 ? 0 : Math.PI, 150, 2.1, { c: '255,255,255', w: 8, life: .16 });
+    ringFx(e.x, e.y - 10, 120, '255,190,120', .34, 7);
+    kick(e.x, e.y - 8, 26, { c: '#ffbf7a', sp0: 180, sp1: 640, flat: true, grav: 260 });
+    shake = Math.max(shake, 7); impact(3.2);
+    if (Math.abs(dx) < 168 && Math.abs(dy) < 108) {
+      hurtPlayer(e.dmg, e.x);
+      hitBurst(player.x, player.y - 44, e.face > 0 ? 0 : Math.PI, 2.4, '255,190,120');
+      player.x = clamp(player.x + Math.sign(dx || 1) * 44, 26, ARENA.w - 26);
+      floatText(player.x, player.y - 96, TR('被 砸 回', 'KNOCKED BACK'), '#ffce8a', 14);
+    } else {
+      floatText(player.x, player.y - 90, TR('躲 开', 'DODGED'), '#ffd9a8', 13);
+    }
+    e.vgPh = 'rest'; e.vgT = .62; e.state = 'strike'; e.atkT = 9;
+    e.vgCd = rand(3.4, 4.6);
+  }
+
+  // ── ② 影逐者：你一逃，它先到你逃跑路线前面，再突刺 ──
+  function stalkerTick(e, dt) {
+    if (!eliteLive(e)) return;
+    if (e.stun > 0) { e.stPh = ''; e.state = 'idle'; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    const dist = Math.abs(player.x - e.x);
+    if (e.stPh === 'wind') {
+      e.state = 'tele'; e.atkT = 9; e.stT -= dt;
+      if (e.stT <= 0) { e.stPh = 'lunge'; e.stT = .30; e.stHit = false; e.stDx = Math.sign(player.x - e.x) || 1; e.state = 'charge'; }
+      return;
+    }
+    if (e.stPh === 'lunge') {
+      e.stT -= dt;
+      e.x = clamp(e.x + e.stDx * 1150 * dt, 28, ARENA.w - 28);
+      if (Math.random() < .7) parts.push({ x: e.x, y: e.y - rand(6, 62), vx: -e.stDx * rand(20, 90), vy: rand(-24, 24), t: 0, life: rand(.16, .36), r: rand(1, 2.4), c: '#b98cff', grav: 20, drag: .92 });
+      if (!e.stHit && Math.abs(player.x - e.x) < 62 && Math.abs(player.y - e.y) < 108) {
+        e.stHit = true;
+        hurtPlayer(e.dmg, e.x);
+        hitBurst(player.x, player.y - 46, e.stDx > 0 ? 0 : Math.PI, 2.2, '210,150,255');
+        kick(e.x, e.y - 40, 22, { c: '#c795ff', sp0: 160, sp1: 520 });
+        shake = Math.max(shake, 4); impact(2.2);
+      }
+      if (e.stT <= 0) { e.stPh = 'rest'; e.stT = .40; e.state = 'strike'; e.atkT = 9; }
+      return;
+    }
+    if (e.stPh === 'rest') {
+      e.stT -= dt;
+      if (e.stT <= 0) { e.stPh = ''; e.state = 'idle'; e.atkT = 0; e.cd = rand(3.6, 4.8); }
+      return;
+    }
+    if (!e.stPh) eliteFollow(e, dt, .35);
+    if (e.stCd === undefined) e.stCd = rand(1.0, 1.8);
+    e.stCd -= dt;
+    if (e.stCd > 0) return;
+    if (dist > 700) { e.stCd = .6; return; }
+    const rd = runDir();
+    const fleeing = rd && Math.sign(rd) === Math.sign(e.x - player.x);
+    if (!fleeing && dist < 150) { e.stCd = .5; return; }     // 贴脸就别瞬移，交给普通挥砍
+    let dir = rd || (player.x > e.x ? 1 : -1);
+    let tx = clamp(player.x + dir * 118, 48, ARENA.w - 48);
+    if (Math.abs(tx - player.x) < 84) { dir = -dir; tx = clamp(player.x + dir * 118, 48, ARENA.w - 48); }
+    const p = platAt(tx) || e.pid || L().plats[0];
+    ringFx(e.x, e.y - e.h * .5, 52, '190,140,255', .3, 4);
+    e.x = tx; e.y = p.y; e.pid = p; e.homeY = p.y; e.vx = 0; e.vy = 0;
+    ringFx(e.x, e.y - e.h * .5, 64, '200,150,255', .34, 6);
+    kick(e.x, e.y - e.h * .4, 16, { c: '#c795ff', sp0: 60, sp1: 280, grav: -40 });
+    floatText(e.x, e.y - e.h - 14, TR('截 影', 'STALKED'), '#c795ff', 14);
+    e.stPh = 'wind'; e.stT = .34; e.state = 'tele'; e.atkT = 9;
+    e.stCd = rand(4.6, 6.2);
+  }
+
+  // ── ③ 处刑者：慢、起手长，但一斧子连地面一起劈开 ──
+  function headsmanTick(e, dt) {
+    if (!eliteLive(e)) return;
+    if (e.stun > 0) { e.hmPh = ''; e.state = 'idle'; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    const dist = Math.abs(player.x - e.x);
+    if (e.hmPh === 'raise') {
+      e.state = 'tele'; e.atkT = 9; e.hmT -= dt;
+      if (e.hmT <= 0) headsmanSlam(e);
+      return;
+    }
+    if (e.hmPh === 'rest') {
+      e.state = 'strike'; e.atkT = 9; e.hmT -= dt;
+      if (e.hmT <= 0) { e.hmPh = ''; e.state = 'idle'; e.atkT = 0; e.cd = rand(2.6, 3.4); }
+      return;
+    }
+    if (!e.hmPh) eliteFollow(e, dt, .9);
+    if (e.hmCd === undefined) e.hmCd = rand(1.6, 2.4);
+    e.hmCd -= dt;
+    if (e.hmCd > 0) return;
+    if (dist > 235) { e.hmCd = .4; return; }
+    e.hmPh = 'raise'; e.hmT = .88; e.state = 'tele'; e.atkT = 9;
+    ringFx(e.x, e.y - 8, 90, '255,140,100', .32, 5);
+    floatText(e.x, e.y - e.h - 16, TR('处 刑', 'EXECUTE'), '#ff9a76', 15);
+  }
+
+  function headsmanSlam(e) {
+    const dx = Math.abs(player.x - e.x), dy = Math.abs(player.y - e.y);
+    arcFx(e.x, e.y - e.h * .5, Math.PI / 2, 190, 1.5, { c: '255,140,100', w: 26, life: .3 });
+    ringFx(e.x, e.y - 8, 210, '255,150,110', .4, 9);
+    ringFx(e.x, e.y - 8, 120, '255,245,230', .22, 4);
+    scorches.push({ x: e.x, y: e.y, t: 0, life: 1.8, r: 150 });
+    kick(e.x, e.y - 6, 32, { c: '#ff9a6a', sp0: 220, sp1: 760, grav: -40, flat: true });
+    shake = Math.max(shake, 10); impact(4.2); chroma = Math.max(chroma, .8);
+    if (dx < 178 && dy < 112) {
+      hurtPlayer(e.dmg, e.x);
+      hitBurst(player.x, player.y - 46, Math.PI / 2, 3, '255,150,110');
+      player.rootT = Math.max(player.rootT || 0, .30);       // 砸翻：半秒站不起来
+      player.slowT = Math.max(player.slowT || 0, .5);
+      floatText(player.x, player.y - 104, TR('被 砸 倒', 'CRUSHED DOWN'), '#ffb08a', 15);
+    }
+    // 两侧门形裂地：站原地会挨一下，跳过去就没事
+    for (const o of [-168, 168]) {
+      const hx = clamp(e.x + o, 44, ARENA.w - 44);
+      const p2 = platAt(hx) || e.pid || L().plats[0];
+      spawnHazard(hx, p2.y, { kind: 'fire', c: '255,150,100', dmg: Math.round(e.dmg * .5), w: 40, tele: .16, life: .95 });
+    }
+    e.hmPh = 'rest'; e.hmT = 1.15; e.state = 'strike'; e.atkT = 9;
+    e.hmCd = rand(3.4, 4.4);
+  }
+
+  // ── 美术：精英统一带"头顶角标 + 血条名条"，一眼看得出不是杂兵 ──
+  // 精英脚下的光环：一眼分清"这是一只精英"，不是杂兵
+  function eliteAura(X, Y, rgb) {
+    const k = .5 + .5 * Math.sin(performance.now() * .004);
+    ctx.save();
+    ctx.strokeStyle = `rgba(${rgb},${.20 + .18 * k})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(X, Y - 2, 48, 13, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(X, Y - 2, 32 + 6 * k, 9 + 2 * k, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function eliteTag(e, X, topY, rgb, glowCol) {
+    const t = performance.now();
+    const bob = Math.round(Math.sin(t * .004) * 2);
+    const y = topY - 20 + bob;
+    if (e.hp < e.maxhp) {
+      const w = 54, k = Math.max(0, e.hp / e.maxhp);
+      ctx.fillStyle = 'rgba(5,7,10,.85)'; ctx.fillRect(X - w / 2 - 1, y - 1, w + 2, 6);
+      ctx.fillStyle = '#0d1116'; ctx.fillRect(X - w / 2, y, w, 4);
+      ctx.fillStyle = `rgb(${rgb})`; ctx.fillRect(X - w / 2, y, Math.round(w * k), 4);
+    }
+    ctx.fillStyle = glowCol;
+    ctx.beginPath();
+    ctx.moveTo(X - 12, y + 9); ctx.lineTo(X - 6, y + 2); ctx.lineTo(X, y + 9);
+    ctx.moveTo(X + 1, y + 9); ctx.lineTo(X + 7, y + 2); ctx.lineTo(X + 13, y + 9);
+    ctx.fill();
+  }
+
+  function drawVanguard(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const SX = Math.round(sx), SY = Math.round(sy), flash = e.flash > 0;
+    const t = performance.now();
+    const K = 1.5;                        // 精英：整体放大，比小怪高一头、比 Boss 矮一头
+    eliteAura(SX, SY, '255,206,138');
+    ctx.save();
+    ctx.translate(SX, SY); ctx.scale(K, K);
+    const X = 0, Y = 0;
+    const { P, B } = pxBox(X, Y, flash);
+    shad(X, Y, 24);
+    // 腿：粗短，铁靴压地
+    B(-13, -24, 10, 24, '#242830'); B(3, -24, 10, 24, '#242830');
+    P(-13, -7, 10, 7, '#14171c'); P(3, -7, 10, 7, '#14171c');
+    // 甲裙
+    B(-14, -42, 28, 20, '#2c313c');
+    P(-14, -42, 28, 3, '#404754');
+    for (let i = -2; i <= 2; i++) P(i * 5 - 1, -24, 2, 4, '#1d2028');
+    // 胸甲
+    B(-13, -62, 26, 22, '#333a46');
+    P(-13, -62, 26, 3, '#4b5464');
+    P(-2, -60, 3, 18, '#232830');
+    // 肩甲：比胸还宽一圈
+    B(-21, -66, 11, 10, '#3c4453'); B(10, -66, 11, 10, '#3c4453');
+    P(-21, -66, 11, 2, '#5a6578'); P(10, -66, 11, 2, '#5a6578');
+    // 头盔 + 琥珀光缝
+    B(-9, -80, 18, 15, '#3a4250');
+    P(-9, -80, 18, 3, '#59647a');
+    ctx.fillStyle = 'rgba(6,8,12,.96)'; ctx.fillRect(X - 7, Y - 75, 14, 5);
+    const eye = .55 + .45 * Math.sin(t * .007);
+    ctx.fillStyle = `rgba(255,196,120,${eye})`;
+    ctx.fillRect(X - 6, Y - 74, 4, 2); ctx.fillRect(X + 2, Y - 74, 4, 2);
+    P(-3, -87, 6, 8, '#8a4a34');                       // 盔顶鬃
+    // 塔盾（立在自己身前，盾面有竖筋和铆钉）
+    const bx = X + f * 14;
+    ctx.fillStyle = '#07080c'; ctx.fillRect(bx - 10, Y - 68, 20, 64);
+    ctx.fillStyle = flash ? '#ffffff' : '#4a5260'; ctx.fillRect(bx - 8, Y - 66, 16, 60);
+    ctx.fillStyle = flash ? '#ffffff' : '#5f6a7a'; ctx.fillRect(bx - 8, Y - 66, 16, 4);
+    ctx.fillStyle = '#2b313b'; ctx.fillRect(bx - 1, Y - 62, 2, 52);
+    ctx.fillStyle = '#8f6a3a'; ctx.fillRect(bx - 6, Y - 42, 12, 3);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = '#6d7787'; ctx.fillRect(bx - 7, Y - 60 + i * 13, 2, 2); ctx.fillRect(bx + 5, Y - 60 + i * 13, 2, 2); }
+    // 锤：起手抬高，冲刺时拖在身后（带凸齿的锤头，不是一块灰砖）
+    const lift = e.vgPh === 'wind' ? 1 : 0;
+    const hx = X - f * 16, hy = Y - 60 - lift * 14;
+    ctx.strokeStyle = '#14171c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - f * 4, hy - 26); ctx.stroke();
+    const mx = hx - f * 4, my = hy - 41;
+    ctx.fillStyle = flash ? '#ffffff' : '#7b8494';
+    ctx.fillRect(mx - 8, my + 6, 16, 10);
+    ctx.fillStyle = flash ? '#ffffff' : '#9aa4b4';
+    for (let i = 0; i < 3; i++) ctx.fillRect(mx - 10 + i * 7, my + 2, 4, 7);
+    ctx.fillStyle = '#39404b'; ctx.fillRect(mx - 8, my + 15, 16, 3);
+    // 起手：把"它要冲到哪"画在地上（红带 + 竖线）——画在世界坐标里，和判定范围对得上
+    ctx.restore();
+    if (e.vgPh === 'wind') {
+      const tx = e.vgTx - camera.x, k = clamp(1 - e.vgT / (e.vgTot || .42), 0, 1);
+      ctx.fillStyle = `rgba(255,120,90,${.05 + .10 * k})`;
+      ctx.fillRect(tx - 34, SY - e.h, 68, e.h);
+      ctx.fillStyle = `rgba(255,160,120,${.35 + .3 * k})`;
+      ctx.fillRect(tx - 34, SY - e.h, 2, e.h);
+      ctx.fillRect(tx + 32, SY - e.h, 2, e.h);
+      ctx.fillRect(tx - 20, SY - 5, 40, 5);
+    }
+    eliteTag(e, SX, SY - e.h, '255,206,138', '#ffce8a');
+  }
+
+  function drawStalker(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const SX = Math.round(sx), SY = Math.round(sy), flash = e.flash > 0;
+    const t = performance.now();
+    const K = 1.34;
+    eliteAura(SX, SY, '199,149,255');
+    ctx.save();
+    ctx.translate(SX, SY); ctx.scale(K, K);
+    const X = 0, Y = 0;
+    const { P, B } = pxBox(X, Y, flash);
+    shad(X, Y, 15);
+    // 突刺残影
+    if (e.stPh === 'lunge') {
+      for (let i = 1; i <= 3; i++) {
+        const gx = X - e.stDx * i * 20;
+        ctx.fillStyle = `rgba(180,130,255,${.16 / i})`;
+        ctx.fillRect(gx - 11, Y - 78, 22, 78);
+      }
+    }
+    // 细长腿
+    B(-8, -22, 6, 22, '#1b1526'); B(3, -22, 6, 22, '#1b1526');
+    P(-8, -6, 6, 6, '#0f0b16'); P(3, -6, 6, 6, '#0f0b16');
+    // 长袍下摆撕成四条
+    B(-10, -46, 20, 26, '#241d33');
+    for (let i = 0; i < 4; i++) P(-9 + i * 5, -22 + (i % 2) * 4, 3, 8 - (i % 2) * 4, '#191326');
+    // 躯干
+    B(-9, -64, 18, 20, '#2c2440');
+    P(-9, -64, 18, 2, '#40345c');
+    ctx.fillStyle = `rgba(190,150,255,${.5 + .5 * Math.sin(t * .008)})`;
+    ctx.fillRect(X - 1, Y - 60, 2, 14);
+    // 兜帽 + 两点紫光
+    B(-9, -82, 18, 20, '#2a2238');
+    ctx.fillStyle = 'rgba(4,3,8,.96)'; ctx.fillRect(X - 7, Y - 78, 14, 11);
+    const eye = .5 + .5 * Math.sin(t * .009);
+    ctx.fillStyle = `rgba(206,160,255,${.6 + .4 * eye})`;
+    ctx.fillRect(X - 5, Y - 74, 3, 2); ctx.fillRect(X + 2, Y - 74, 3, 2);
+    // 双刃：刃尖朝前，起手时往后拉
+    const back = e.stPh === 'wind' ? 1 : 0;
+    ctx.strokeStyle = '#cbb6ea'; ctx.lineWidth = 2;
+    for (const s of [0, 1]) {
+      const ox = X + f * (10 + s * 4 - back * 6), oy = Y - 52 + s * 9;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + f * 22, oy - 6); ctx.stroke();
+    }
+    // 起手：脚下一圈紫环（短，但看得见）
+    ctx.restore();
+    if (e.stPh === 'wind') {
+      const k = .4 + .6 * Math.abs(Math.sin(t * .012));
+      ctx.strokeStyle = `rgba(190,140,255,${.55 * k})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(SX, SY - 4, 46 + 8 * k, 14 + 3 * k, 0, 0, TAU); ctx.stroke();
+    }
+    eliteTag(e, SX, SY - e.h, '199,149,255', '#c795ff');
+  }
+
+  function drawHeadsman(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const SX = Math.round(sx), SY = Math.round(sy), flash = e.flash > 0;
+    const t = performance.now();
+    const K = 1.42;
+    eliteAura(SX, SY, '255,144,104');
+    ctx.save();
+    ctx.translate(SX, SY); ctx.scale(K, K);
+    const X = 0, Y = 0;
+    const { P, B } = pxBox(X, Y, flash);
+    shad(X, Y, 28);
+    // 粗腿 + 铁靴
+    B(-15, -26, 11, 26, '#2a1f1a'); B(4, -26, 11, 26, '#2a1f1a');
+    P(-15, -8, 11, 8, '#14100e'); P(4, -8, 11, 8, '#14100e');
+    // 皮围裙（下摆参差）
+    B(-11, -54, 22, 30, '#3a2a22');
+    P(-11, -54, 22, 3, '#54402f');
+    for (let i = 0; i < 4; i++) P(-11 + i * 6, -26 + (i % 2) * 3, 5, 4, '#241a15');
+    // 躯干
+    B(-16, -76, 32, 24, '#33241f');
+    P(-16, -76, 32, 4, '#4a352b');
+    P(-2, -74, 4, 20, '#241a16');
+    // 肩甲 + 垂下来的链子
+    B(-25, -82, 12, 12, '#3d2c25'); B(13, -82, 12, 12, '#3d2c25');
+    P(-25, -82, 12, 3, '#5b4335'); P(13, -82, 12, 3, '#5b4335');
+    ctx.strokeStyle = 'rgba(150,120,90,.75)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(X - 19, Y - 68 + i * 7, 3, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X + 19, Y - 68 + i * 7, 3, 0, TAU); ctx.stroke();
+    }
+    // 兜帽 + 红光
+    B(-11, -98, 22, 22, '#2b1f1b');
+    P(-11, -98, 22, 3, '#402e26');
+    ctx.fillStyle = 'rgba(4,3,3,.96)'; ctx.fillRect(X - 9, Y - 94, 18, 13);
+    const ey = .5 + .5 * Math.sin(t * .006);
+    ctx.fillStyle = `rgba(255,120,90,${.55 + .45 * ey})`;
+    ctx.fillRect(X - 7, Y - 90, 4, 2); ctx.fillRect(X + 3, Y - 90, 4, 2);
+    // 巨斧：起手抬过头，落斧后压到地面
+    const lift = e.hmPh === 'raise' ? 1 : 0;
+    const drop = e.hmPh === 'rest' ? 1 : 0;
+    const ax0 = X + f * 16, ay0 = Y - 84 - lift * 18 + drop * 34;
+    ctx.strokeStyle = '#1a1310'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(ax0, ay0); ctx.lineTo(ax0 + f * 12, ay0 - 34 - lift * 4); ctx.stroke();
+    // 斧刃：刃背厚、刃口亮，不是一块白板
+    const bx0 = ax0 + f * 12, by0 = ay0 - 38 - lift * 4;
+    ctx.fillStyle = flash ? '#ffffff' : '#3a3d44';
+    ctx.beginPath();
+    ctx.moveTo(bx0, by0);
+    ctx.lineTo(bx0 + f * 26, by0 - 11);
+    ctx.lineTo(bx0 + f * 31, by0 + 17);
+    ctx.lineTo(bx0 + f * 4, by0 + 25);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = flash ? '#ffffff' : '#c9d3df';
+    ctx.beginPath();
+    ctx.moveTo(bx0 + f * 26, by0 - 11);
+    ctx.lineTo(bx0 + f * 31, by0 + 17);
+    ctx.lineTo(bx0 + f * 20, by0 + 12);
+    ctx.lineTo(bx0 + f * 18, by0 - 6);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5b636e';
+    ctx.fillRect(bx0 - 1, by0 - 6, 5, 12);
+    ctx.restore();
+    // 起手：整片地面先亮红，告诉你这一斧子有多宽（世界坐标，跟判定一致）
+    if (e.hmPh === 'raise') {
+      const k = clamp(1 - e.hmT / .88, 0, 1);
+      ctx.fillStyle = `rgba(255,110,80,${.07 + .15 * k})`;
+      ctx.fillRect(SX - 178, SY - e.h, 356, e.h);
+      ctx.strokeStyle = `rgba(255,140,110,${.30 + .45 * k})`; ctx.lineWidth = 3;
+      ctx.strokeRect(SX - 178, SY - e.h, 356, e.h);
+      ctx.fillStyle = `rgba(255,150,110,${.5 + .4 * k})`;
+      ctx.fillRect(SX - 178, SY - 6, 356, 6);
+    }
+    eliteTag(e, SX, SY - e.h, '255,144,104', '#ff9068');
+  }
+
+  // 新精英接进渲染
+  const _de3 = drawEnemy;
+  drawEnemy = function (e) {
+    if (e.k === 'vanguard') return drawVanguard(e);
+    if (e.k === 'stalker') return drawStalker(e);
+    if (e.k === 'headsman') return drawHeadsman(e);
+    return _de3(e);
+  };
+  if (typeof drawStragglers === 'function') {
+    const _str3 = drawStragglers;
+    drawStragglers = function () {
+      const lifted = [];
+      for (const e of enemies) {
+        if (e.k === 'vanguard' || e.k === 'stalker' || e.k === 'headsman') { lifted.push([e, e.h]); e.h += 24; }
+      }
+      try { _str3(); } finally { for (const p of lifted) p[0].h = p[1]; }
+    };
+  }
+
+  // 精英行为挂在主循环上（base 的走动/普通挥砍照旧，特殊招在它之后盖上去）
+  const _u3 = update;
+  update = function (dt) {
+    _u3.apply(this, arguments);
+    if (!T.on) return;
+    if (run.phase !== 'wave' && run.phase !== 'intro') return;
+    for (const e of enemies) {
+      if (e.k === 'vanguard') { vanguardTick(e, dt); bodyBlock(e); }
+      else if (e.k === 'stalker') stalkerTick(e, dt);
+      else if (e.k === 'headsman') { headsmanTick(e, dt); bodyBlock(e); }
+    }
+  };
+
+  // 精英入塔：一层一只，放在队首（"一队最多 4 只"的裁剪不会把它裁掉）
+  (function () {
+    const add = (fi, wi, list) => {
+      const lv = LVS[fi];
+      if (!lv || !lv.waves || !lv.waves[wi]) return;
+      lv.waves[wi].unshift.apply(lv.waves[wi], list);
+    };
+    add(8, 0, [{ k: 'vanguard', n: 1 }]);
+    add(8, 1, [{ k: 'stalker', n: 1 }]);
+    add(9, 0, [{ k: 'headsman', n: 1 }]);
+    add(9, 1, [{ k: 'vanguard', n: 1 }]);
+    add(10, 0, [{ k: 'vanguard', n: 1 }, { k: 'stalker', n: 1 }]);
+    add(10, 1, [{ k: 'headsman', n: 1 }]);
+  })();
+
   // 调试
   D.sin = () => sinStart();
   D.cine = (dir, dur) => cineStart(dir || 1, dur || 30);
