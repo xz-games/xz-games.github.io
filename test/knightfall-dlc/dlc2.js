@@ -1866,6 +1866,7 @@
       const k = 1 + Math.min(.55, .05 * Math.max(0, (T.floor || 1) - 1));
       e.maxhp = Math.round(e.maxhp * k); e.hp = e.maxhp;
       if (typeof e.dmg === 'number') e.dmg *= 1.12;
+      if (e.elite) toast('精英 · ' + e.name, '#ffd08a');
     }
     return e;
   };
