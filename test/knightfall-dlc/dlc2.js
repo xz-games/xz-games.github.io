@@ -2608,6 +2608,8 @@
         t: 0, life: rand(.22, .5), r: rand(1, 2.6), c: i % 3 ? '#bfeaff' : '#ffffff', grav: -20, drag: .93 });
     }
     const dx = (player.x - e.x) * f, dy = Math.abs(player.y - e.y);
+    // 吐完的地面结了一层冰：站上去会滑（这就是"冰面滑地"的来处）
+    addSlick(f > 0 ? e.x + 6 : e.x - 166, 160, e.y, 4.4);
     if (dx > -14 && dx < reach && dy < half + 20) {
       hurtPlayer(Math.round(e.dmg * .45), e.x);
       addChill(1);
@@ -2802,6 +2804,228 @@
     add(8, 1, [{ k: 'frostward', n: 1 }]);
     add(11, 0, [{ k: 'frostward', n: 1 }]);
   })();
+
+  // ═══════════════════ 五·十一 冰面 / 冰锥 / 冰柱囚笼 ═══════════════════
+  // ① 冰面滑地：站上去会滑，松手还会往前搓一段（不冻人，纯失位）
+  // ② 冰锥投掷：慢速追踪，能被攻击打碎，碎地留一小片减速冰渣
+  // ③ 冰柱囚笼：霜牙半血时召冰柱把一小片地围起来，逼你贴身
+  const SLICK = { list: [], vx: 0 };
+  const CONES = [];
+  const SLOWZ = [];
+  let CAGE = null;
+  D.slick = SLICK; D.cones = CONES; D.cage = () => CAGE;
+  D.slickAdd = (x, w, y) => addSlick(x, w, y === undefined ? player.y : y, 5);
+  D.coneAt = () => { const e = enemies.find(n => n.k === 'frostward'); if (e) throwCone(e); };
+
+  // ── ① 冰面 ──
+  function addSlick(x, w, y, life) {
+    SLICK.list.push({ x: clamp(x, 30, ARENA.w - 30), y: y, w: clamp(w, 60, 300), t: 0, life: life || 4.2 });
+    if (SLICK.list.length > 4) SLICK.list.shift();
+  }
+  const onSlick = () => SLICK.list.some(s => Math.abs(player.y - s.y) < 26 && player.x > s.x && player.x < s.x + s.w);
+
+  // ── ② 冰锥 ──
+  function throwCone(e) {
+    const ax = player.x - e.x, ay = (player.y - 40) - (e.y - e.h * .55);
+    const ang = Math.atan2(ay, ax);
+    CONES.push({ x: e.x + e.face * 20, y: e.y - e.h * .55, vx: Math.cos(ang) * 210, vy: Math.sin(ang) * 210,
+      t: 0, life: 3.4, dmg: Math.round(e.dmg * .6) });
+    ringFx(e.x + e.face * 20, e.y - e.h * .55, 42, '190,235,255', .22, 3);
+    kick(e.x + e.face * 20, e.y - e.h * .55, 10, { c: '#cfeeff', dir: ang, sp0: 120, sp1: 380, grav: 30, l0: .1, l1: .3 });
+    if (CONES.length > 6) CONES.shift();
+  }
+  function coneShatter(c, byBlade) {
+    ringFx(c.x, c.y, 58, '200,240,255', .26, 4);
+    kick(c.x, c.y, 14, { c: '#dff4ff', sp0: 140, sp1: 480, grav: 90, l0: .1, l1: .4 });
+    SLOWZ.push({ x: c.x, y: c.y + 26, w: 116, t: 0, life: 1.5 });
+    if (SLOWZ.length > 4) SLOWZ.shift();
+    if (byBlade) floatText(c.x, c.y - 16, TR('打 碎', 'SHATTERED'), '#cfeeff', 12);
+  }
+
+  // ── ③ 冰柱囚笼 ──
+  function riseCage(e) {
+    const pp = platAt(player.x) || e.pid || L().plats[0];
+    const half = 132;
+    const x0 = clamp(player.x - half, pp.x + 24, pp.x + pp.w - 24);
+    const x1 = clamp(player.x + half, pp.x + 24, pp.x + pp.w - 24);
+    if (x1 - x0 < 150) return false;
+    CAGE = { x0: x0, x1: x1, y: pp.y, t: 0, life: 6.4, warn: .55 };
+    fsWarn('150,220,255', TR('冰柱合围', 'ICE CAGE'), .9);
+    floatText(e.x, e.y - e.h - 20, TR('冰 柱 囚 笼', 'ICE CAGE'), '#bfeaff', 17);
+    impact(2.4); shake = Math.max(shake, 4);
+    return true;
+  }
+
+  // ── 主循环：滑地 / 冰锥 / 囚笼 ──
+  const _u5 = update;
+  update = function (dt) {
+    _u5.apply(this, arguments);
+    if (!T.on) return;
+    const live = run.phase === 'wave' || run.phase === 'intro';
+
+    // 冰面
+    for (const s of SLICK.list) s.t += dt;
+    SLICK.list = SLICK.list.filter(s => s.t < s.life);
+    if (FRZ.t <= 0 && live) {
+      if (onSlick()) {
+        // 同向加速跟得上，松手/掉头才打滑（不然刚从冰上起步就先卡半秒，手感像卡了）
+        const tgt = player.vx || 0;
+        let k;
+        if (tgt === 0) k = 4.2;
+        else if (SLICK.vx * tgt < 0) k = 1.2;
+        else k = Math.abs(tgt) > Math.abs(SLICK.vx) ? 9 : 4;
+        SLICK.vx += (tgt - SLICK.vx) * Math.min(1, dt * k);
+        player.x = clamp(player.x + (SLICK.vx - tgt) * dt, 40, ARENA.w - 40);
+      } else {
+        SLICK.vx += (0 - SLICK.vx) * Math.min(1, dt * 9);
+      }
+    }
+
+    // 冰锥
+    for (const c of CONES) {
+      c.t += dt;
+      const want = Math.atan2((player.y - 40) - c.y, player.x - c.x);
+      const cur = Math.atan2(c.vy, c.vx);
+      const sp = Math.hypot(c.vx, c.vy) || 1;
+      let d = want - cur;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      const a = cur + clamp(d, -.5, .5) * .9 * dt;
+      c.vx = Math.cos(a) * sp; c.vy = Math.sin(a) * sp;
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      // 玩家自己的弹能把它打碎
+      for (const b of blades) {
+        if (c.dead || b.side !== 'p' || b.t >= b.life) continue;
+        if (Math.hypot(b.x - c.x, b.y - c.y) < 34) { c.dead = true; coneShatter(c, true); break; }
+      }
+      if (c.dead) continue;
+      if (Math.abs(c.x - player.x) < 24 && Math.abs(c.y - (player.y - 40)) < 44) {
+        c.dead = true;
+        hurtPlayer(c.dmg, c.x);
+        addChill(1);
+        hitBurst(player.x, player.y - 42, 0, 1.8, '190,235,255');
+        coneShatter(c, false);
+      }
+      if (c.t > c.life || c.x < -40 || c.x > ARENA.w + 40) c.dead = true;
+    }
+    for (let i = CONES.length - 1; i >= 0; i--) if (CONES[i].dead) CONES.splice(i, 1);
+
+    // 冷渣减速区（复用主循环的 slowT，别再自己算一套）
+    for (const z of SLOWZ) z.t += dt;
+    for (let i = SLOWZ.length - 1; i >= 0; i--) if (SLOWZ[i].t > SLOWZ[i].life) SLOWZ.splice(i, 1);
+    if (live) for (const z of SLOWZ) {
+      if (Math.abs(player.y - z.y) < 30 && Math.abs(player.x - z.x) < z.w * .5) player.slowT = Math.max(player.slowT, .18);
+    }
+
+    // 冰柱囚笼：霜牙半血触发一次，关住你和它
+    for (const e of enemies) {
+      if (e.dead || e.k !== 'frostfang' || e.caged) continue;
+      if (e.hp > e.maxhp * .5) continue;
+      if (riseCage(e)) e.caged = true;
+    }
+    if (CAGE) {
+      CAGE.t += dt;
+      if (CAGE.t > CAGE.life) CAGE = null;
+      else if (CAGE.t > CAGE.warn) {
+        player.x = clamp(player.x, CAGE.x0 + 12, CAGE.x1 - 12);
+        for (const e of enemies) {
+          if (e.dead || !e.boss) continue;
+          if (Math.abs(e.y - CAGE.y) > 90) continue;
+          e.x = clamp(e.x, CAGE.x0 + 30, CAGE.x1 - 30);
+        }
+      }
+    }
+
+    // 霜守：离得远就扔冰锥（寒雾够不到），近了才是寒雾
+    for (const e of enemies) {
+      if (e.dead || e.k !== 'frostward') continue;
+      if (e.coWind > 0) {                 // 举锥子的读招，给玩家时间侧移
+        e.coWind -= dt; e.state = 'tele'; e.atkT = 9;
+        if (e.coWind <= 0) { throwCone(e); e.state = 'idle'; e.atkT = 0; }
+        continue;
+      }
+      if (e.coCd === undefined) e.coCd = rand(2.4, 3.2);
+      e.coCd -= dt;
+      if (e.coCd > 0) continue;
+      const d = Math.abs(player.x - e.x);
+      if (d < 300 || e.state !== 'idle' || e.stun > 0) { e.coCd = .4; continue; }
+      e.coCd = rand(3.4, 4.6);
+      e.coWind = .5;
+      ringFx(e.x + e.face * 16, e.y - e.h * .55, 40, '190,235,255', .26, 3);
+    }
+  };
+
+  // 画：冰面 / 冰锥 / 冷渣 / 冰柱（都在世界层，跟墙地面同坐标）
+  const _fx5 = drawFx;
+  drawFx = function () {
+    _fx5.apply(this, arguments);
+    const CX = camera.x, CY = camera.y;
+    for (const s of SLICK.list) {
+      const k = 1 - s.t / s.life;
+      const sx = s.x - CX, sy = s.y - CY;
+      ctx.globalAlpha = .30 + .35 * k;
+      ctx.fillStyle = 'rgba(150,215,245,.75)';
+      ctx.fillRect(sx, sy - 4, s.w, 6);
+      ctx.globalAlpha = .55 + .4 * k;
+      ctx.fillStyle = 'rgba(235,252,255,.75)';
+      for (let i = 0; i < 5; i++) ctx.fillRect(sx + 8 + i * (s.w - 16) / 4, sy - 3, 10, 1);
+      ctx.globalAlpha = 1;
+    }
+    for (const z of SLOWZ) {
+      const k = 1 - z.t / z.life;
+      const sx = z.x - CX, sy = z.y - CY;
+      ctx.globalAlpha = .22 + .3 * k;
+      ctx.fillStyle = 'rgba(170,225,250,.8)';
+      ctx.fillRect(sx - z.w * .5, sy - 3, z.w, 5);
+      ctx.globalAlpha = 1;
+    }
+    // 举锥子的预警：一条细虚线指向你（看得见才躲得开）
+    for (const e of enemies) {
+      if (e.dead || e.k !== 'frostward' || !(e.coWind > 0)) continue;
+      const ax = e.x + e.face * 16 - CX, ay = e.y - e.h * .55 - CY;
+      const bx = player.x - CX, by = player.y - 40 - CY;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(190,235,255,' + (.35 + .35 * Math.abs(Math.sin(performance.now() * .012))) + ')';
+      ctx.lineWidth = 1.4; ctx.setLineDash([6, 7]);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.restore();
+    }
+    for (const c of CONES) {
+      const sx = c.x - CX, sy = c.y - CY;
+      const a = Math.atan2(c.vy, c.vx);
+      ctx.save();
+      ctx.translate(sx, sy); ctx.rotate(a);
+      ctx.fillStyle = 'rgba(120,200,235,.35)';
+      ctx.beginPath(); ctx.moveTo(-20, -6); ctx.lineTo(2, -8); ctx.lineTo(2, 8); ctx.lineTo(-20, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e8fbff';
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7fc9e8';
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    if (CAGE) {
+      const k = CAGE.t < CAGE.warn ? CAGE.t / CAGE.warn : (CAGE.t > CAGE.life - .6 ? Math.max(0, (CAGE.life - CAGE.t) / .6) : 1);
+      const top = CAGE.y - CY, hh = 96;
+      for (const cx of [CAGE.x0, CAGE.x1]) {
+        const sx = cx - CX;
+        ctx.globalAlpha = .85 * k;
+        ctx.fillStyle = 'rgba(120,195,235,.85)';
+        ctx.fillRect(sx - 7, top - hh * k, 14, hh * k);
+        ctx.fillStyle = 'rgba(225,248,255,.9)';
+        ctx.fillRect(sx - 7, top - hh * k, 4, hh * k);
+        ctx.fillStyle = 'rgba(60,130,175,.9)';
+        ctx.fillRect(sx + 3, top - hh * k, 4, hh * k);
+        // 顶端冰尖
+        ctx.fillStyle = 'rgba(235,252,255,.95)';
+        ctx.beginPath();
+        ctx.moveTo(sx - 8, top - hh * k);
+        ctx.lineTo(sx, top - hh * k - 16 * k);
+        ctx.lineTo(sx + 8, top - hh * k);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
 
   // 调试
   D.sin = () => sinStart();
