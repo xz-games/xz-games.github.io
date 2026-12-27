@@ -2871,7 +2871,7 @@
         // 同向加速跟得上，松手/掉头才打滑（不然刚从冰上起步就先卡半秒，手感像卡了）
         const tgt = player.vx || 0;
         let k;
-        if (tgt === 0) k = 4.2;
+        if (tgt === 0) k = 3.0;
         else if (SLICK.vx * tgt < 0) k = 1.2;
         else k = Math.abs(tgt) > Math.abs(SLICK.vx) ? 9 : 4;
         SLICK.vx += (tgt - SLICK.vx) * Math.min(1, dt * k);
