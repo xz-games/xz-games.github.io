@@ -2480,6 +2480,320 @@
     add(10, 1, [{ k: 'headsman', n: 1 }]);
   })();
 
+  // ═══════════════════ 五·十 冰层：寒气 / 冻结 / 破冰 ═══════════════════
+  // 用户要的"公平的冻结"：冻住不是等死 —— 按得越快冰壳碎得越快；
+  // 破冰还会把贴脸的怪震开，给你反打窗口；冻结期间伤害减半。
+  const FRZ = { t: 0, max: 0, mash: 0, cd: 0, imm: 0, ix: 0, iy: 0, src: '' };
+  const CHILL = { n: 0, t: 0 };                    // 寒气 0~3 段，满 3 段冻住
+  D.frz = FRZ; D.chill = CHILL;
+  D.freeze = s => mxFreeze(s || 1.8, 'test');
+  D.addChill = n => addChill(n || 1);
+
+  const frostBossLive = () => enemies.some(e => !e.dead && e.hp > 0 && e.k === 'frostfang');
+
+  function mxFreeze(sec, src) {
+    if (FRZ.t > 0 || FRZ.cd > 0 || FRZ.imm > 0) return false;
+    if (typeof cheat !== 'undefined' && cheat.god) return false;
+    if (run.phase !== 'wave' && run.phase !== 'intro') return false;
+    FRZ.t = sec; FRZ.max = sec; FRZ.mash = 0; FRZ.src = src || '';
+    FRZ.cd = src === 'boss' ? 12 : 7;
+    FRZ.ix = player.x; FRZ.iy = player.y;
+    CHILL.n = 0; CHILL.t = 0;
+    ringFx(player.x, player.y - 46, 96, '170,225,255', .3, 6);
+    impact(2.2); shake = Math.max(shake, 3.4);
+    floatText(player.x, player.y - 108, TR('冻住了 · 连点解冻', 'FROZEN · MASH TO BREAK'), '#cfeeff', 15);
+    return true;
+  }
+
+  function frzBreakByMash() {
+    const px = player.x, py = player.y;
+    FRZ.t = 0; FRZ.mash = 0; FRZ.imm = 3.2;
+    player.invT = Math.max(player.invT, .6);
+    ringFx(px, py - 44, 158, '195,238,255', .34, 9);
+    ringFx(px, py - 44, 96, '255,255,255', .22, 4);
+    kick(px, py - 40, 26, { c: '#d8f2ff', sp0: 190, sp1: 660, grav: 150 });
+    // 碎冰把围上来的怪震开（只推不伤，给你反打窗口）
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const d = e.x - px;
+      if (Math.abs(d) < 170 && Math.abs(e.y - py) < 126) {
+        e.vx += Math.sign(d || 1) * 240;
+        e.stun = Math.max(e.stun || 0, e.boss ? .12 : .28);
+        ringFx(e.x, e.y - e.h * .5, 40, '190,235,255', .26, 3);
+      }
+    }
+    floatText(px, py - 106, TR('破 冰', 'SHATTERED'), '#e2f6ff', 17);
+    impact(2.6); shake = Math.max(shake, 4.6);
+  }
+
+  // 寒气：每段单独计时，3.2 秒不续上就慢慢散掉
+  function addChill(n) {
+    if (FRZ.t > 0 || FRZ.imm > 0) return;
+    CHILL.n = Math.min(3, CHILL.n + (n || 1)); CHILL.t = 3.2;
+    if (CHILL.n >= 3) { mxFreeze(1.8, 'chill'); }
+    else floatText(player.x, player.y - 100, CHILL.n >= 2 ? TR('寒 气 ②/③', 'CHILL 2/3') : TR('寒 气 ①/③', 'CHILL 1/3'), '#bfeaff', 12);
+  }
+
+  // 连点解冻：键盘按一次 13%，触屏点一下 13%，满 100% 立刻破冰
+  const MASH_KEY = /^(KeyA|KeyD|KeyW|KeyS|ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Space|KeyJ|KeyK|KeyL|KeyQ|KeyE|KeyF|ShiftLeft|ShiftRight)$/;
+  addEventListener('keydown', ev => {
+    if (FRZ.t <= 0 || ev.repeat) return;
+    if (!MASH_KEY.test(ev.code || '')) return;
+    FRZ.mash = Math.min(1, FRZ.mash + .13);
+  }, true);
+  addEventListener('pointerdown', () => {
+    if (FRZ.t > 0) FRZ.mash = Math.min(1, FRZ.mash + .13);
+  }, true);
+
+  function frzTick(dt) {
+    if (FRZ.cd > 0) FRZ.cd -= dt;
+    if (FRZ.imm > 0) FRZ.imm -= dt;
+    if (CHILL.t > 0) { CHILL.t -= dt; if (CHILL.t <= 0) CHILL.n = 0; }
+    if (run.phase !== 'wave' && run.phase !== 'intro') { FRZ.t = 0; FRZ.mash = 0; return; }
+    if (FRZ.t <= 0) return;
+    FRZ.t -= dt;
+    if (FRZ.mash >= 1 || FRZ.t <= 0) frzBreakByMash();
+  }
+
+  // 任何伤害进来都先过这里：冻结时伤害减半；冰 Boss 在场时，挨打就冻（时间更长）
+  const _hurtP0 = hurtPlayer;
+  hurtPlayer = function (d, srcX) {
+    const hp0 = player.hp;
+    const half = FRZ.t > 0 ? .5 : 1;
+    _hurtP0.call(this, d * half, srcX);
+    if (player.hp < hp0 && frostBossLive()) mxFreeze(2.4, 'boss');
+  };
+
+  // ── 霜守：冰层精英，不打远程，靠一口气把你冻住 ──
+  ENEMY_DEF.frostward = {
+    hp: 340, speed: 76, reach: 98, dmg: 18, tele: .72, w: 68, h: 128,
+    color: '#1b3648', glow: '#bfeaff', name: '霜守', elite: true,
+  };
+
+  function frostwardTick(e, dt) {
+    if (!eliteLive(e)) return;
+    if (e.stun > 0) { e.fwPh = ''; e.state = 'idle'; return; }
+    e.face = player.x < e.x ? -1 : 1;
+    const dist = Math.abs(player.x - e.x);
+    if (e.fwPh === 'breath') {
+      e.state = 'tele'; e.atkT = 9; e.fwT -= dt;
+      if (e.fwT <= 0) frostBreath(e);
+      return;
+    }
+    if (e.fwPh === 'rest') {
+      e.state = 'strike'; e.atkT = 9; e.fwT -= dt;
+      if (e.fwT <= 0) { e.fwPh = ''; e.state = 'idle'; e.atkT = 0; e.cd = rand(1.8, 2.6); }
+      return;
+    }
+    if (!e.fwPh) eliteFollow(e, dt, .55);
+    if (e.state !== 'idle') return;          // 普通挥砍/受击交给 base，别抢它的招
+    if (e.fwCd === undefined) e.fwCd = rand(1.6, 2.4);
+    e.fwCd -= dt;
+    if (e.fwCd > 0) return;
+    if (dist > 260 || dist < 40) { e.fwCd = .5; return; }
+    e.fwPh = 'breath'; e.fwT = .74; e.state = 'tele'; e.atkT = 9;
+    e.fwCd = rand(4.4, 5.6);
+    ringFx(e.x, e.y - 8, 72, '150,220,255', .3, 4);
+    floatText(e.x, e.y - e.h - 14, TR('寒 雾', 'FROST BREATH'), '#bfeaff', 14);
+  }
+
+  function frostBreath(e) {
+    const f = e.face, reach = 300, half = 96;
+    arcFx(e.x + f * 26, e.y - e.h * .45, f > 0 ? 0 : Math.PI, reach, .42, { c: '190,235,255', w: 54, life: .34 });
+    arcFx(e.x + f * 26, e.y - e.h * .45, f > 0 ? 0 : Math.PI, reach * .82, .38, { c: '255,255,255', w: 16, life: .2 });
+    ringFx(e.x, e.y - 6, 110, '180,230,255', .3, 5);
+    kick(e.x + f * 30, e.y - 30, 24, { c: '#cfeeff', dir: f > 0 ? 0 : Math.PI, sp0: 180, sp1: 620, grav: 40 });
+    for (let i = 0; i < 12; i++) {
+      parts.push({ x: e.x + f * rand(20, 260), y: e.y - rand(10, 96), vx: f * rand(20, 70), vy: -rand(6, 30),
+        t: 0, life: rand(.22, .5), r: rand(1, 2.6), c: i % 3 ? '#bfeaff' : '#ffffff', grav: -20, drag: .93 });
+    }
+    const dx = (player.x - e.x) * f, dy = Math.abs(player.y - e.y);
+    if (dx > -14 && dx < reach && dy < half + 20) {
+      hurtPlayer(Math.round(e.dmg * .45), e.x);
+      addChill(1);
+      hitBurst(player.x, player.y - 44, f > 0 ? 0 : Math.PI, 2, '190,235,255');
+      kick(player.x, player.y - 40, 16, { c: '#cfeeff', sp0: 120, sp1: 420, grav: 60 });
+    } else {
+      floatText(player.x, player.y - 92, TR('躲 开', 'DODGED'), '#bfeaff', 13);
+    }
+    e.fwPh = 'rest'; e.fwT = .95; e.state = 'strike'; e.atkT = 9;
+  }
+
+  function drawFrostward(e) {
+    const { sx, sy, f } = enemyPose(e);
+    const SX = Math.round(sx), SY = Math.round(sy), flash = e.flash > 0;
+    const t = performance.now();
+    const K = 1.42;
+    eliteAura(SX, SY, '150,215,255');
+    ctx.save();
+    ctx.translate(SX, SY); ctx.scale(K, K);
+    const X = 0, Y = 0;
+    const { P, B } = pxBox(X, Y, flash);
+    const tri = (pts, c) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.closePath(); ctx.fill();
+    };
+    shad(X, Y, 20);
+    const ice = flash ? '#ffffff' : '#2b5f80';
+    const iceL = flash ? '#ffffff' : '#5f9fc4';
+    const iceD = flash ? '#ffffff' : '#16394f';
+    // 腿：粗短，冰甲片压在外面
+    B(-12, -26, 9, 26, '#14283a'); B(3, -26, 9, 26, '#14283a');
+    P(-12, -8, 9, 8, '#1d3c52'); P(3, -8, 9, 8, '#1d3c52');
+    P(-12, -22, 9, 3, iceD); P(3, -22, 9, 3, iceD);
+    // 冰甲下摆：一溜冰棱
+    B(-16, -50, 32, 26, '#1c3f57');
+    for (let i = 0; i < 5; i++) tri([-16 + i * 7, -24, -9 + i * 7, -24, -12.5 + i * 7, -14], ice);
+    // 胸甲 + 冰面裂纹
+    B(-16, -70, 32, 24, ice);
+    P(-16, -70, 32, 3, iceL);
+    ctx.strokeStyle = 'rgba(230,250,255,.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-9, -66); ctx.lineTo(-4, -58); ctx.lineTo(-8, -52); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7, -68); ctx.lineTo(3, -60); ctx.lineTo(9, -54); ctx.stroke();
+    // 肩甲：冰刺朝上，比胸宽一圈
+    B(-25, -76, 12, 12, iceL); B(13, -76, 12, 12, iceL);
+    tri([-25, -76, -19, -76, -22, -88], '#e8faff');
+    tri([13, -76, 19, -76, 16, -88], '#e8faff');
+    // 头盔 + 两条冰蓝光缝
+    B(-11, -92, 22, 18, iceD);
+    P(-11, -92, 22, 3, iceL);
+    ctx.fillStyle = 'rgba(3,8,14,.96)'; ctx.fillRect(X - 9, Y - 86, 18, 7);
+    const eye = .55 + .45 * Math.sin(t * .008);
+    ctx.fillStyle = `rgba(191,234,255,${eye})`;
+    ctx.fillRect(X - 7, Y - 84, 5, 2); ctx.fillRect(X + 3, Y - 84, 5, 2);
+    // 手臂 + 拳（前手举锤，后手垂着）
+    const lift = e.fwPh === 'breath' ? 3 : 0;
+    B(-27, -62, 9, 26, '#173a52');
+    const fx0 = f > 0 ? 18 : -27;
+    B(fx0, -62 - lift, 9, 26, '#173a52');
+    P(f < 0 ? -28 : 17, -40 - lift, 11, 9, iceL);
+    // 冰锤：锤柄从拳头里伸出去，起手时抬得更高
+    const hx = X + f * 22, hy = Y - 40 - lift * 4;
+    ctx.strokeStyle = '#0e2433'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + f * 3, hy - 30); ctx.stroke();
+    const bx = hx + f * 3;
+    ctx.fillStyle = iceL; ctx.fillRect(bx - 8, hy - 48, 16, 18);
+    ctx.fillStyle = '#eafaff';
+    for (let i = 0; i < 3; i++) ctx.fillRect(bx - 9 + i * 7, hy - 53, 4, 7);
+    ctx.fillStyle = iceD; ctx.fillRect(bx - 8, hy - 32, 16, 3);
+    // 嘴边的白气
+    ctx.fillStyle = `rgba(200,240,255,${.2 + .25 * Math.abs(Math.sin(t * .006))})`;
+    ctx.fillRect(X + f * 12, Y - 78, f * 7, 3);
+    ctx.restore();
+    // 蓄气：地上画出这口气的扇形（和判定一致，能看准了往两侧闪）
+    if (e.fwPh === 'breath') {
+      const k = clamp(1 - e.fwT / .74, 0, 1);
+      const cx = SX + f * 26, cy = SY - e.h * .45, R = 300;
+      const a0 = f > 0 ? -.42 : Math.PI - .42;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a0 + .84); ctx.closePath();
+      ctx.fillStyle = `rgba(150,225,255,${.05 + .12 * k})`; ctx.fill();
+      ctx.strokeStyle = `rgba(195,240,255,${.28 + .45 * k})`; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = `rgba(220,245,255,${.4 + .4 * k})`;
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    }
+    eliteTag(e, SX, SY - e.h, '191,234,255', '#bfeaff');
+  }
+
+  // 霜守接进渲染 + 接进主循环
+  const _de4 = drawEnemy;
+  drawEnemy = function (e) {
+    if (e.k === 'frostward') return drawFrostward(e);
+    return _de4(e);
+  };
+
+  // 冻结的画面：冰壳 + 解冻进度 + 头顶寒气（画在世界层，跟人贴在一起）
+  const _fx4 = drawFx;
+  drawFx = function () {
+    _fx4.apply(this, arguments);
+    const px = Math.round(player.x - camera.x), py = Math.round(player.y - camera.y);
+    if (CHILL.n > 0 && FRZ.t <= 0) {
+      for (let i = 0; i < CHILL.n; i++) {
+        const a = .45 + .25 * Math.sin(performance.now() * .006 + i);
+        ctx.fillStyle = `rgba(191,234,255,${a})`;
+        ctx.fillRect(px - 9 + i * 7, py - 108, 3, 5);
+        ctx.fillRect(px - 10 + i * 7, py - 104, 5, 2);
+      }
+    }
+    if (FRZ.t <= 0) return;
+    const w = 22, h = 84, x = px - w, y = py - h;
+    ctx.globalAlpha = .82;
+    const g = ctx.createLinearGradient(x, y, x + w * 2, y + h);
+    g.addColorStop(0, 'rgba(200,240,255,.58)');
+    g.addColorStop(.5, 'rgba(140,205,240,.42)');
+    g.addColorStop(1, 'rgba(215,245,255,.62)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w * 2, h);
+    ctx.globalAlpha = 1;
+    // 冰棱边缘
+    ctx.strokeStyle = 'rgba(235,252,255,.85)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const yy = y + (h / 6) * i, xx = x + (i % 2 ? 3 : 0);
+      if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const yy = y + (h / 6) * i, xx = x + w * 2 - (i % 2 ? 3 : 0);
+      if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+    }
+    ctx.stroke();
+    // 解冻进度条（按得越快长得越快）
+    const bw = 46, bx = px - bw / 2, by = py - h - 16;
+    ctx.fillStyle = 'rgba(6,14,20,.72)'; ctx.fillRect(bx - 2, by - 2, bw + 4, 8);
+    ctx.fillStyle = 'rgba(191,234,255,.95)'; ctx.fillRect(bx, by, bw * clamp(FRZ.mash, 0, 1), 4);
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.fillRect(bx, by, 1, 4); ctx.fillRect(bx + bw - 1, by, 1, 4);
+  };
+
+  // 精英 tick 里补上霜守；冻结期间让杂兵上来围殴
+  const _u4 = update;
+  update = function (dt) {
+    if (FRZ.t > 0) {
+      // 冻住 = 真的动不了：清掉这一帧的输入，位置和速度也钉住（世界不暂停，敌人照样动）
+      keys.clear(); pressed.clear();
+      if (typeof vkeys !== 'undefined') { vkeys.clear(); vpressed.clear(); }
+      mouse.down = false; mouse.clicked = false; mouse.next = false; mouse.dash = false;
+    }
+    _u4.apply(this, arguments);
+    if (!T.on) return;
+    frzTick(dt);
+    if (FRZ.t > 0) {
+      player.vx = 0; player.vy = 0;
+      player.x = FRZ.ix; player.y = FRZ.iy;
+      // 敌人不傻等：贴身怪往前挤、出手更勤，让你真的想快点敲碎冰
+      for (const e of enemies) {
+        if (e.dead || e.boss) continue;
+        if (Math.abs(e.y - player.y) > 64) continue;
+        const d = player.x - e.x;
+        if (Math.abs(d) > 34) {
+          const lo = e.pid ? e.pid.x + 14 : 24, hi = e.pid ? e.pid.x + e.pid.w - 14 : ARENA.w - 24;
+          e.x = clamp(e.x + Math.sign(d) * e.speed * 1.3 * dt, lo, hi);
+          e.face = Math.sign(d) || e.face;
+        }
+        if (e.state === 'idle') e.cd = Math.min(e.cd, .1);
+      }
+      const fb = enemies.find(e => !e.dead && e.hp > 0 && e.k === 'frostfang');
+      if (fb && fb.blinkT !== undefined) fb.blinkT = Math.min(fb.blinkT, .3);
+    }
+    if (run.phase !== 'wave' && run.phase !== 'intro') return;
+    for (const e of enemies) {
+      if (e.k === 'frostward') { frostwardTick(e, dt); bodyBlock(e); }
+    }
+  };
+
+  // 霜守入塔：霜蚀回廊（第 9 层）第二波，冰层里专治站原地射
+  (function () {
+    const add = (fi, wi, list) => {
+      const lv = LVS[fi];
+      if (!lv || !lv.waves || !lv.waves[wi]) return;
+      lv.waves[wi].unshift.apply(lv.waves[wi], list);
+    };
+    add(8, 1, [{ k: 'frostward', n: 1 }]);
+    add(11, 0, [{ k: 'frostward', n: 1 }]);
+  })();
+
   // 调试
   D.sin = () => sinStart();
   D.cine = (dir, dur) => cineStart(dir || 1, dur || 30);
