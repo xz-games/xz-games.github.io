@@ -2595,7 +2595,7 @@
     if (e.fwCd > 0) return;
     if (dist > 260 || dist < 40) { e.fwCd = .5; return; }
     e.fwPh = 'breath'; e.fwT = .74; e.state = 'tele'; e.atkT = 9;
-    e.fwCd = rand(4.4, 5.6);
+    e.fwCd = rand(6.0, 7.2);
     ringFx(e.x, e.y - 8, 72, '150,220,255', .3, 4);
     floatText(e.x, e.y - e.h - 14, TR('寒 雾', 'FROST BREATH'), '#bfeaff', 14);
   }
@@ -2952,7 +2952,7 @@
       if (e.coCd > 0) continue;
       const d = Math.abs(player.x - e.x);
       if (d < 300 || e.state !== 'idle' || e.stun > 0) { e.coCd = .4; continue; }
-      e.coCd = rand(3.4, 4.6);
+      e.coCd = rand(5.0, 6.4);
       e.coWind = .5;
       ringFx(e.x + e.face * 16, e.y - e.h * .55, 40, '190,235,255', .26, 3);
     }
@@ -3061,10 +3061,25 @@
   D.hitStat = HITSTAT;   // 调试用：看最近的平均单击伤害
 
   // 塔里挨打留一点点缓冲（怪血厚了、围上来更久，别一被包就秒）
+  // 另外加一道"防连击"闸：0.45 秒内第二次挨打只算一半 —— 就算哪天冒出绕过无敌帧的高频伤害，
+  // 也绝不可能变成"每一帧都掉血"的真伤。
+  const HURTGAP = .45;
+  let lastHurtAt = -9;
   const _hurt9 = hurtPlayer;
   hurtPlayer = function (d, srcX) {
-    return _hurt9.call(this, T.on ? d * .85 : d, srcX);
+    const hp0 = player.hp;
+    const now = performance.now() / 1000;
+    let dd = T.on ? d * .85 : d;
+    if (now - lastHurtAt < HURTGAP) dd *= .5;
+    _hurt9.call(this, dd, srcX);
+    if (player.hp < hp0 - .01) lastHurtAt = now;
   };
+
+  // 怪的攻击间隔加长（之前 1.9~2.9 秒一轮，太快了）
+  ENEMY_DEF.frostbinder.shot.cd0 = 3.4;
+  ENEMY_DEF.frostbinder.shot.cd1 = 4.6;
+  ENEMY_DEF.pendulum.shot.cd0 = 2.6; ENEMY_DEF.pendulum.shot.cd1 = 3.8;
+  ENEMY_DEF.mirror.shot.cd0 = 2.2; ENEMY_DEF.mirror.shot.cd1 = 3.2;
 
   // ⑦ 更浓的冰：极光 / 远处冰峰 / 顶端垂冰 / 平台冰晶闪点
   const _frostBack8 = frostBack;
