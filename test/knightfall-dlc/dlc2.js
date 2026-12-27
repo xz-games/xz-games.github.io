@@ -3038,14 +3038,24 @@
   const _dmg9 = damageEnemy;
   damageEnemy = function (e, dmg, kx, crit, headOk, final) {
     if (e && !e.dead && typeof dmg === 'number' && dmg > 0 && dmg < 1e6) {
-      const v = Math.min(dmg, e.maxhp || dmg);
-      HITSTAT.avg = HITSTAT.avg > 0 ? HITSTAT.avg * .86 + v * .14 : v;
+      // v0.15：以前这里取 min(dmg, e.maxhp)，打小怪时采样永远被对方的血量截断，
+      // 于是后面所有小怪的血量也被压低 —— 这就是"两下打死一只"的根因。现在取真实单击伤害。
+      // 采样要跟 damageEnemy 内部一样的结算口径（角色系数 / Boss 技倍数），否则会少算两三成。
+      let v = dmg;
+      if (!final) {
+        try {
+          if (typeof CH === 'function') v *= CH().dmg;
+          if (typeof bsDmgK === 'function') v *= bsDmgK();
+        } catch (_) { }
+      }
+      HITSTAT.avg = HITSTAT.avg > 0 ? HITSTAT.avg * .90 + v * .10 : v;
     }
     return _dmg9.apply(this, arguments);
   };
 
-  const HITS = { normal: 7, elite: 13, boss: 22 };
+  const HITS = { normal: 10, elite: 17, boss: 28 };
   const MOB_HP = { normal: 1.25, elite: 1.2, boss: 1.05 };   // 底线：至少比原来耐打这么多
+  const HITS_SEED = 16;                                       // 还没打过任何东西时的默认单击伤害
 
   const _spawn9 = spawnAt;
   spawnAt = function (kind, x, y, pid, tune) {
@@ -3053,8 +3063,10 @@
     if (!e || !e.maxhp) return e;
     const tier = (e.boss || kind === 'boss' || kind === 'boss2') ? 'boss' : (e.elite ? 'elite' : 'normal');
     const floorHp = e.maxhp * MOB_HP[tier];
-    const wantHp = HITSTAT.avg > 0 ? HITSTAT.avg * HITS[tier] : 0;
-    const hp = Math.round(Math.max(floorHp, Math.min(wantHp, floorHp * 10)));
+    const per = HITSTAT.avg > 0 ? HITSTAT.avg : HITS_SEED;
+    const wantHp = per * HITS[tier];
+    // v0.15：去掉原来的 floorHp*14 上限 —— 高伤流派会被上限压回"三下打死"，上限一去掉才真的按"几下"算
+    const hp = Math.round(Math.max(floorHp, wantHp));
     e.maxhp = Math.max(1, hp); e.hp = e.maxhp;
     return e;
   };
