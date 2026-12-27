@@ -3378,11 +3378,131 @@
         ctx.fillRect(xx + 1, yy + 5, 1, 3);
       }
     }
+    // 体积感：左亮右暗的侧光 + 顶部顶光，身体不再是一块平涂
+    const vg = ctx.createLinearGradient(sx - w * .5, 0, sx + w * .5, 0);
+    vg.addColorStop(0, `rgba(${LI},.15)`);
+    vg.addColorStop(.30, `rgba(${LI},.04)`);
+    vg.addColorStop(.70, 'rgba(0,0,0,.12)');
+    vg.addColorStop(1, 'rgba(0,0,0,.32)');
+    ctx.fillStyle = vg; ctx.fillRect(sx - w, sy - h, w * 2, h);
+    const tg = ctx.createLinearGradient(0, sy - h, 0, sy - h * .58);
+    tg.addColorStop(0, `rgba(${LI},.17)`); tg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = tg; ctx.fillRect(sx - w, sy - h, w * 2, h * .45);
+    // 左右轮廓内侧各压一道暗边，形体更实
+    const eg = ctx.createLinearGradient(sx - w * .5, 0, sx + w * .5, 0);
+    eg.addColorStop(0, 'rgba(0,0,0,.22)'); eg.addColorStop(.14, 'rgba(0,0,0,0)');
+    eg.addColorStop(.86, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(0,0,0,.26)');
+    ctx.fillStyle = eg; ctx.fillRect(sx - w * .5, sy - h, w, h);
+
+    // 配件①：腰带 + 金属带扣
+    const beltY = Math.round(sy - h * .30);
+    const beltH = Math.max(4, Math.round(h * .034));
+    ctx.fillStyle = ice ? 'rgba(22,42,62,.88)' : 'rgba(28,12,18,.88)';
+    ctx.fillRect(Math.round(sx - w * .35), beltY, Math.round(w * .70), beltH);
+    ctx.fillStyle = `rgba(${LI},.16)`;
+    ctx.fillRect(Math.round(sx - w * .35), beltY, Math.round(w * .70), 1);
+    const bk = Math.max(6, Math.round(w * .075));
+    ctx.fillStyle = ice ? 'rgba(150,206,236,.75)' : 'rgba(206,162,80,.78)';
+    ctx.fillRect(Math.round(sx - bk * .5), beltY - 1, bk, beltH + 2);
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(sx - 1, beltY + 1, 2, beltH - 1);
+    // 腰带下垂的三条挂链
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    for (const dx of [-.26, -.20, .22]) {
+      const lx = Math.round(sx + w * dx);
+      for (let i = 0; i < 4; i++) ctx.fillRect(lx + (i % 2), beltY + beltH + i * 4, 2, 3);
+    }
+    // 配件②：斜挎胸带，压住胸口到右腰
+    const sx1 = sx - w * .28, sy1 = sy - h * .775, sx2 = sx + w * .24, sy2 = sy - h * .33;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = ice ? 'rgba(28,56,80,.85)' : 'rgba(36,14,20,.85)';
+    ctx.lineWidth = Math.max(3, Math.round(w * .05));
+    ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+    ctx.strokeStyle = `rgba(${LI},.20)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(sx1, sy1 - 1); ctx.lineTo(sx2, sy2 - 1); ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const u = (i + .5) / 5;
+      ctx.fillStyle = `rgba(${LI},.42)`;
+      ctx.fillRect(Math.round(sx1 + (sx2 - sx1) * u), Math.round(sy1 + (sy2 - sy1) * u), 2, 2);
+    }
+    ctx.restore();
+    // 配件③：立起来的护颈 + 胸口护板外圈金属环
+    ctx.fillStyle = ice ? 'rgba(64,116,156,.62)' : 'rgba(74,22,36,.72)';
+    ctx.fillRect(Math.round(sx - w * .25), Math.round(sy - h * .825), Math.round(w * .50), Math.max(3, Math.round(h * .028)));
+    ctx.fillStyle = `rgba(${LI},.14)`;
+    ctx.fillRect(Math.round(sx - w * .25), Math.round(sy - h * .825), Math.round(w * .50), 1);
+    ctx.strokeStyle = ice ? 'rgba(196,238,255,.42)' : 'rgba(228,178,104,.40)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, cy - h * .098); ctx.lineTo(sx + w * .138, cy);
+    ctx.lineTo(sx, cy + h * .098); ctx.lineTo(sx - w * .138, cy);
+    ctx.closePath(); ctx.stroke();
+
     // 下半身压暗，重心更沉
     const bgd = ctx.createLinearGradient(0, sy - h * .3, 0, sy);
     bgd.addColorStop(0, 'rgba(0,0,0,0)'); bgd.addColorStop(1, 'rgba(0,0,0,.36)');
     ctx.fillStyle = bgd; ctx.fillRect(sx - w, sy - h * .3, w * 2, h * .3);
     ctx.restore();
+    // 轮廓内缘光：让身体从背景里立起来，不再像贴纸
+    const rimPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(sx - w * .5, sy);
+      ctx.lineTo(sx - w * .38, sy - h * .78);
+      ctx.quadraticCurveTo(sx, sy - h - 6, sx + w * .38, sy - h * .78);
+      ctx.lineTo(sx + w * .5, sy);
+      ctx.closePath();
+    };
+    rimPath();
+    ctx.strokeStyle = ice ? 'rgba(196,238,255,.32)' : 'rgba(255,206,184,.20)';
+    ctx.lineWidth = 2; ctx.stroke();
+    rimPath();
+    ctx.strokeStyle = ice ? 'rgba(120,190,230,.18)' : 'rgba(0,0,0,.35)';
+    ctx.lineWidth = 1; ctx.stroke();
+    // 冰甲：斜向棱面，玻璃冰壳才有层次
+    if (ice) {
+      ctx.strokeStyle = 'rgba(224,248,255,.16)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const y0 = sy - h * (.30 + i * .14);
+        ctx.beginPath();
+        ctx.moveTo(sx - w * .34, y0);
+        ctx.lineTo(sx + w * .10, y0 - h * .10);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(150,215,245,.20)';
+      ctx.beginPath();
+      ctx.moveTo(sx - w * .30, sy - h * .18); ctx.lineTo(sx - w * .30, sy - h * .66);
+      ctx.stroke();
+    }
+    // 配件④：肩甲外沿竖起来的尖刺（贴在肩头，画在轮廓外才真的凸出去）
+    const spY = sy - h * .705;
+    for (const s of [-1, 1]) {
+      const bx = sx + s * w * .375;
+      for (let i = 0; i < 2; i++) {
+        const bw2 = Math.max(3, Math.round(w * .024));
+        ctx.beginPath();
+        ctx.moveTo(bx + s * i * 4, spY + h * .020 - i * 3);
+        ctx.lineTo(bx + s * (bw2 + i * 3), spY - h * .040 - i * 2);
+        ctx.lineTo(bx + s * (bw2 * 1.9 + i * 2), spY + h * .030 - i * 2);
+        ctx.closePath();
+        ctx.fillStyle = ice ? 'rgba(214,242,255,.85)' : 'rgba(188,150,96,.85)';
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,.35)';
+        ctx.fillRect(Math.round(bx + s * (bw2 * 1.3)), Math.round(spY - h * .012 - i * 2), 2, Math.max(3, Math.round(h * .03)));
+      }
+      // 冰系：肩甲下沿挂冰凌
+      if (ice) {
+        for (let i = 0; i < 3; i++) {
+          const ix = sx + s * (w * .24 + i * w * .05);
+          const iy = spY + h * .075;
+          const ih = h * (.05 + (i % 2) * .03);
+          ctx.fillStyle = 'rgba(214,242,255,.70)';
+          ctx.beginPath();
+          ctx.moveTo(ix - 2, iy); ctx.lineTo(ix + 2, iy); ctx.lineTo(ix, iy + ih);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }
     // 眉骨 + 下颌板（盖在眼睛上下，脸才不是一块平铁）
     ctx.fillStyle = 'rgba(0,0,0,.45)';
     ctx.fillRect(Math.round(sx - w * .24), Math.round(sy - h * .9), Math.round(w * .48), 2);
