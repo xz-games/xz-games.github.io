@@ -3159,11 +3159,11 @@ const BODY_G = (function () {
 
 /* 攀岩短裤：罩住胯和腿根，压在外套下摆外面（外套塞进裤子，露出一圈裤腰） */
 const SHORTS_G = loftGeo([
-  { y: -0.205, rx: 0.112, rz: 0.082, cz: 0.014, n: 2.4 },
-  { y: -0.120, rx: 0.146, rz: 0.102, cz: 0.014, n: 2.5 },
-  { y: -0.020, rx: 0.157, rz: 0.105, cz: 0.010, n: 2.4 },
-  { y: 0.075, rx: 0.155, rz: 0.102, cz: 0.005, n: 2.3 },
-  { y: 0.160, rx: 0.150, rz: 0.098, cz: 0.002, n: 2.3 }
+  { y: -0.200, rx: 0.092, rz: 0.074, cz: 0.014, n: 2.4 },
+  { y: -0.120, rx: 0.126, rz: 0.094, cz: 0.014, n: 2.5 },
+  { y: -0.020, rx: 0.138, rz: 0.098, cz: 0.010, n: 2.4 },
+  { y: 0.075, rx: 0.140, rz: 0.096, cz: 0.005, n: 2.3 },
+  { y: 0.160, rx: 0.136, rz: 0.092, cz: 0.002, n: 2.3 }
 ], 22, 3, true, false);
 
 /* ---- 四肢：肩→肘、肘→腕、髋→膝、膝→踝。y 归一化 0..1，半径按真实米数 ---- */
@@ -3216,7 +3216,7 @@ const PANT_UP_G = loftGeo([
   { y: 0.72, rx: 0.070, rz: 0.074, n: 2.0 },
   { y: 0.94, rx: 0.059, rz: 0.062, n: 2.0 },
   { y: 1, rx: 0.057, rz: 0.059, n: 2.0 }
-], 18, 3, false, false);
+], 18, 3, true, true);
 const PANT_LO_G = loftGeo([
   { y: 0, rx: 0.057, rz: 0.059, n: 2.0 },
   { y: 0.12, rx: 0.059, rz: 0.064, n: 2.0 },
@@ -3224,7 +3224,7 @@ const PANT_LO_G = loftGeo([
   { y: 0.62, rx: 0.043, rz: 0.047, n: 2.0 },
   { y: 0.86, rx: 0.033, rz: 0.036, n: 2.0 },
   { y: 1, rx: 0.030, rz: 0.032, n: 2.0 }
-], 18, 3, false, false);
+], 18, 3, true, true);
 
 /* ---- 攀岩鞋：脚跟→足弓→前掌→下勾的鞋头，鞋底另做一层橡胶 ---- */
 const SHOE_G = (function () {
@@ -3706,6 +3706,24 @@ function syncClimber(G) {
     if (!L || !rig) continue;
     const hand = L.kind === 'hand';
     const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
+
+    /* 桥：四肢是独立的管子，管口和躯干之间一定会漏出一块墙 —— 这是之前
+       “胳膊跟身体没连着”“胯下一个大空”的真正原因。每根肢体都从躯干上
+       长出一段肌肉把它接上，接缝埋在体块里。 */
+    {
+      const sgnA = (A.x > b.x ? 1 : -1);
+      if (hand) {
+        const anchor = hip.clone().addScaledVector(up, tlen * 0.93)
+          .addScaledVector(side, sgnA * 0.034 * BS).addScaledVector(TO_WALL, 0.008);
+        seg(anchor, A, 0.052 * BS, MAT.jacket, torch);
+        ball(A, 0.054 * BS, MAT.jacket, 1.02, 1.08, 0.98);
+      } else {
+        const anchor = hip.clone().addScaledVector(up, 0.010 * BS)
+          .addScaledVector(side, sgnA * 0.048 * BS).addScaledVector(TO_WALL, -0.004);
+        seg(anchor, A, 0.088 * BS, MAT.pants, torch);
+        ball(A, 0.079 * BS, MAT.pants, 1.0, 1.04, 0.98);
+      }
+    }
     const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
     /* 室内岩点是立体的树脂件：手要落在它顶面之前，不能插进树脂里；
        室外抓的是凹槽，按壁面算即可 */
@@ -3791,7 +3809,7 @@ function syncClimber(G) {
         const loop = slot(torusGeo, MAT.harness);
         loop.position.copy(A).addScaledVector(legAx, 0.062 * BS);
         loop.quaternion.setFromUnitVectors(FROM_WALL, legAx);
-        loop.scale.set(0.098 * BS, 0.098 * BS, 0.019 * BS);
+        loop.scale.set(0.088 * BS, 0.088 * BS, 0.014 * BS);
       }
       /* 鞋的“上方”：世界 up 投到垂直于 toeDir 的平面上（不能用踝→趾的方向，那两者几乎共线） */
       const footUp = up.clone().addScaledVector(toeDir, -up.dot(toeDir)).normalize();
@@ -3842,7 +3860,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v69';
+  d.textContent = '3D v70';
   document.body.appendChild(d);
   return d;
 })();
