@@ -2286,18 +2286,24 @@ const TEX = {
     vignette(g, S, .22);
   }),
   helmet: texCanvas(256, (g, S) => {
-    g.fillStyle = '#f2eee0'; g.fillRect(0, 0, S, S);
-    grain(g, S, 1200, .05);
-    g.fillStyle = 'rgba(28,30,34,.5)';
-    for (let k = 0; k < 6; k++) {
-      g.beginPath();
-      g.ellipse(k / 6 * S + S * .06, S * .32, S * .026, S * .07, 0, 0, 6.3);
-      g.fill();
+    /* 一整块浅灰蓝的壳，只在正面开两排细长通气孔。
+       以前那排又圆又黑的孔，缩到手机上就变成一颗高尔夫球 */
+    g.fillStyle = '#d9e0e5'; g.fillRect(0, 0, S, S);
+    grain(g, S, 900, .035);
+    g.fillStyle = 'rgba(86,100,112,.55)';
+    for (let k = 0; k < 5; k++) {
+      const x = S * (.10 + k * .055);
+      g.fillRect(x, S * .26, S * .022, S * .20);
     }
-    g.fillStyle = 'rgba(20,22,26,.28)';
-    g.fillRect(0, S * .47, S, S * .025);
-    g.fillStyle = 'rgba(255,255,255,.22)';
-    g.fillRect(0, S * .06, S, S * .03);
+    g.fillStyle = 'rgba(120,134,146,.35)';
+    for (let k = 0; k < 4; k++) {
+      g.fillRect(S * (.13 + k * .06), S * .50, S * .016, S * .12);
+    }
+    /* 底部一圈暗边 = 盔沿的影子 */
+    g.fillStyle = 'rgba(60,72,82,.30)';
+    g.fillRect(0, S * .86, S, S * .14);
+    g.fillStyle = 'rgba(255,255,255,.30)';
+    g.fillRect(0, S * .04, S, S * .02);
   }),
   skin: texCanvas(128, (g, S) => {
     g.fillStyle = '#eec49b'; g.fillRect(0, 0, S, S);
@@ -2901,7 +2907,7 @@ const MAT = {
   shorts: bumpIt(stdMatV(0x3a4550, .90, TEX.pants), 0.010),
   shoe: stdMatV(0x59626d, .74),
   rubber: stdMat(0x2b3036, .92),
-  hair: stdMat(0x2e2320, .90),
+  hair: stdMat(0x3a2b22, .88),
   eye: stdMat(0x17100c, .34),
   lip: stdMat(0xa9705f, .62),
   skinTube: bumpIt(stdMat(0xd7a276, .80), 0.0045),
@@ -3586,7 +3592,9 @@ function syncClimber(G) {
   }
 
   const headC = sh.clone().addScaledVector(up, 0.183 * BS).addScaledVector(TO_WALL, 0.002);
-  const faceDir = FROM_WALL.clone().applyAxisAngle(up, 0.46).normalize();
+  /* 人在爬墙，脸本来就该朝着墙。以前把五官冲着镜头，等于把脸画在后脑勺上；
+     现在脸朝墙、只转 0.30 rad（抬头看下一个点的角度），从后面看得到侧脸和耳朵。 */
+  const faceDir = TO_WALL.clone().applyAxisAngle(up, 0.30).normalize();
   const sideH = new THREE.Vector3().crossVectors(up, faceDir).normalize();
   const qHead = basisQuat(up, faceDir);
   /* 真实头：宽 16.5 / 高 23.5 / 深 18.5cm，由肩胯距推出来。
@@ -3597,25 +3605,25 @@ function syncClimber(G) {
   hd.quaternion.copy(qHead);
   hd.scale.set(hrx, hry, hrz);
   hd.position.copy(headC);
-  /* 短发：一团贴在颅后，正面绝不越到脸上 */
+  /* 短发：后半个颅骨的壳（半球朝后），发际线落在耳前，不会盖到脸 */
   {
-    const hair = slot(HEAD_G, MAT.hair);
-    hair.quaternion.copy(qHead);
-    hair.scale.set(hrx * 1.03, hry * 0.92, hrz * 0.86);
-    hair.position.copy(headC).addScaledVector(up, hry * 0.10).addScaledVector(faceDir, -hrz * 0.26);
+    const hair = slot(helmGeo, MAT.hair);
+    hair.position.copy(headC).addScaledVector(up, hry * 0.02).addScaledVector(faceDir, -hrz * 0.02);
+    hair.quaternion.copy(basisQuat(faceDir.clone().negate(), up));
+    hair.scale.set(hrx * 1.030, hrz * 1.00, hry * 0.97);
   }
 
   /* 头盔：包住颅顶，边缘压在眉弓上方（尺寸必须按头的实际半径给，不能按 BS） */
   const helm = slot(helmGeo, MAT.helmet);
-  helm.position.copy(headC).addScaledVector(up, -0.030 * hry);
+  helm.position.copy(headC).addScaledVector(up, -0.010 * hry);
   helm.quaternion.copy(qHead);
-  helm.scale.set(hrx * 1.22, hry * 1.30, hrz * 1.22);
+  helm.scale.set(hrx * 1.17, hry * 1.21, hrz * 1.19);
   helm.castShadow = false; helm.userData.noShadow = true;
   /* 盔沿：贴着盔口一圈稍暗的边，落在眉线以上 */
   const brim = slot(torusGeo, MAT.helmetDark);
-  brim.position.copy(headC).addScaledVector(up, hry * 0.22);
+  brim.position.copy(headC).addScaledVector(up, hry * 0.20);
   brim.quaternion.copy(qHead);
-  brim.scale.set(hrx * 1.16, hrz * 1.16, hry * 0.050);
+  brim.scale.set(hrx * 1.19, hrz * 1.21, hry * 0.050);
   brim.castShadow = false; brim.userData.noShadow = true;
   /* 头盔上的通风槽 */
   for (const sgn of [-1, 1]) {
@@ -3707,6 +3715,11 @@ function syncClimber(G) {
     const hand = L.kind === 'hand';
     const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
 
+    /* 腿是从骨盆下面长出来的，不是挂在腰两侧 —— rig 给的“腿根”偏外，
+       先把腿根往骨盆中轴收 45%，人就不是乐高机器人了 */
+    const pelvisP = hip.clone().addScaledVector(up, -0.012 * BS);
+    if (!hand) A.lerp(pelvisP, 0.45);
+
     /* 桥：四肢是独立的管子，管口和躯干之间一定会漏出一块墙 —— 这是之前
        “胳膊跟身体没连着”“胯下一个大空”的真正原因。每根肢体都从躯干上
        长出一段肌肉把它接上，接缝埋在体块里。 */
@@ -3718,10 +3731,9 @@ function syncClimber(G) {
         seg(anchor, A, 0.052 * BS, MAT.jacket, torch);
         ball(A, 0.054 * BS, MAT.jacket, 1.02, 1.08, 0.98);
       } else {
-        const anchor = hip.clone().addScaledVector(up, 0.010 * BS)
-          .addScaledVector(side, sgnA * 0.048 * BS).addScaledVector(TO_WALL, -0.004);
-        seg(anchor, A, 0.088 * BS, MAT.pants, torch);
-        ball(A, 0.079 * BS, MAT.pants, 1.0, 1.04, 0.98);
+        const anchor = pelvisP.clone().addScaledVector(side, sgnA * 0.030 * BS);
+        seg(anchor, A, 0.078 * BS, MAT.pants, torch);
+        ball(A, 0.070 * BS, MAT.pants, 1.0, 1.04, 0.98);
       }
     }
     const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
@@ -3860,7 +3872,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v70';
+  d.textContent = '3D v71';
   document.body.appendChild(d);
   return d;
 })();
