@@ -82,6 +82,22 @@
     #panel{left:8px;right:8px;top:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);
       width:auto;max-height:52vh;padding:12px 12px 14px;border-radius:14px}
   }
+  /* 手机横过来：面板贴右边通高、行距收紧，少滚几屏 */
+  @media (orientation:landscape) and (max-height:640px){
+    #panel{top:calc(env(safe-area-inset-top) + 50px);right:8px;width:min(48vw,340px);
+      max-height:calc(100vh - 58px);padding:10px 11px 12px;border-radius:13px}
+    #panel.mini{padding:7px 11px}
+    #p-title{font-size:11px;margin-bottom:7px}
+    #p-read{font-size:10px;line-height:1.6;margin:-2px 0 7px}
+    .erowline{gap:6px;margin-bottom:5px}
+    .erowline label{font-size:10px;min-width:22px}
+    #panel input[type=number],#panel select{padding:4px 6px;font-size:11px;border-radius:6px}
+    .ebtn{padding:5px 11px;font-size:10.5px}
+    #p-planehint{font-size:9.5px;margin:-1px 0 6px}
+    #p-hr{margin:8px 0}
+    #p-info{margin-top:6px;font-size:10px}
+    #p-editonly h4{margin:6px 0 5px}
+  }
   .erowline{display:flex;align-items:center;gap:7px;margin-bottom:7px}
   .erowline label{font-size:11px;color:#7f97b0;letter-spacing:.06em;min-width:26px}
   #panel input[type=number]{width:100%;min-width:0;padding:6px 7px;border-radius:7px;
