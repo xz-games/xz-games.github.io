@@ -862,8 +862,8 @@ const SKILLS = [
 const BOSS_SKILLS = [
   { id: 'warden',   boss: 'warden',    name: '铁誓', en: 'IRON OATH',  owner: '铁誓守门人', ownerEn: 'IRON WARDEN',
     rgb: '168,216,255', hex: '#a8d8ff',
-    desc: '伤害 ×2 · 攻击距离 ×2 · 双倍范围内所有怪一起吃伤害',
-    descEn: 'x2 damage · x2 reach · everything inside 2x radius takes it too' },
+    desc: '伤害 ×2 · 攻击距离 ×2 · 只打中目标本身（不溅射）',
+    descEn: 'x2 damage · x2 reach · hits only the target (no splash)' },
   { id: 'oath',     boss: 'oath',      name: '叛誓', en: 'OATHBREAK',  owner: '叛誓骑士',   ownerEn: 'OATHBREAKER',
     rgb: '255,157,176', hex: '#ff9db0',
     desc: '放灵矢时额外 2 发全屏锁敌弹 · 每发 15',
@@ -8027,36 +8027,13 @@ function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSk
     // e 落点怪；dmg 已是结算后的数（含角色系数与 dmgK）；r 弹半径 / 刀身 reach；kx 击退方向力
     onHit: function (e, dmg, kx, r, tag, b) {
       if (!e || e.dead) return;
-      var R = Math.max(M1_MIN_R, 2 * (r || 18));
+      // v0.17：取消扩散 —— 打中哪只就只算哪只，旁边的怪不再连带掉血。
+      // 只留一圈贴身的命中闪光（半径跟着弹丸走，不再是"双倍范围扩散环"）。
+      var R = Math.min(64, Math.max(34, (r || 18) * .9));
       var cx = e.x, cy = M1_topY(e);
-
-      // —— 克制的视觉反馈：冷蓝扩散环 + 内层浅光环 + 少量碎光 ——
-      ringFx(cx, cy, R, '168,216,255', .45, 6);
-      ringFx(cx, cy, R * .55, '255,246,220', .26, 3);
-      kick(cx, cy, 10, { c: '#a8d8ff', sp0: 120, sp1: 420, grav: 60, flat: true });
-
-      // —— AoE 溅射：双倍半径内其它活着的怪，按同一份已结算 dmg 吃伤害 ——
-      var now = performance.now() / 1000;
-      var list = M1_alive();
-      for (var i = 0; i < list.length; i++) {
-        var o = list[i];
-        if (o === e) continue;
-        var dx = o.x - cx, dy = M1_topY(o) - cy;
-        if (Math.hypot(dx, dy) > R) continue;
-
-        // 扩散伤害走 final=true：dmg 已结算，不再乘系数，也不会回头再触发 onHit（无连锁/双重倍数）
-        // 巨像「只吃打头」由 damageEnemy 自己判（headOk 传 false）。
-        // 近战（tag==='melee'）连带到 Boss 时同样吃 0.72：跟一刀砍在 Boss 身上的折扣对齐。
-        var odmg = (tag === 'melee' && o.boss) ? Math.max(1, Math.round(dmg * 0.72)) : dmg;
-        damageEnemy(o, odmg, kx || 0, false, false, true);
-
-        // 被连带的怪头顶偶尔浮一个「连带」小字，同怪冷却避免刷屏
-        var last = M1_labelAt.get(o) || 0;
-        if (now - last > M1_LABEL_CD) {
-          M1_labelAt.set(o, now);
-          floatText(o.x, M1_topY(o) - (o.h || 40) * .5 - 12, T('连带', 'CHAIN'), '#bfe3ff', 13);
-        }
-      }
+      ringFx(cx, cy, R, '168,216,255', .32, 4);
+      ringFx(cx, cy, R * .55, '255,246,220', .20, 2);
+      kick(cx, cy, 8, { c: '#a8d8ff', sp0: 100, sp1: 320, grav: 60, flat: true });
     },
 
     // 每帧：清理已死亡怪的标签冷却记录
