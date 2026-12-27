@@ -3699,8 +3699,8 @@ function syncClimber(G) {
     const p = V(rigs[i], 'a');
     const sgn = (p.x > b.x ? 1 : -1);
     if (i < 2) {
-      const d = ball(p.clone().addScaledVector(side, sgn * 0.008 * BS).addScaledVector(up, -0.014 * BS).addScaledVector(TO_WALL, 0.010 * BS),
-        0.053 * BS, MAT.jacket, 1.06, 1.10, 0.94);
+      const d = ball(p.clone().addScaledVector(side, -sgn * 0.018 * BS).addScaledVector(up, -0.012 * BS).addScaledVector(TO_WALL, 0.010 * BS),
+        0.060 * BS, MAT.jacket, 1.08, 1.12, 0.98);
       d.castShadow = true;
       occl(p.clone().addScaledVector(FROM_WALL, 0.086), 0.22);
     } else {
@@ -3723,13 +3723,20 @@ function syncClimber(G) {
     /* 桥：四肢是独立的管子，管口和躯干之间一定会漏出一块墙 —— 这是之前
        “胳膊跟身体没连着”“胯下一个大空”的真正原因。每根肢体都从躯干上
        长出一段肌肉把它接上，接缝埋在体块里。 */
+    /* 肩窝：手臂必须从肩上长出来。之前为了堵住"胳膊和身体没连上"的缝，
+       从胸口横向拉了一截袖子形状的桥接到肩膀，侧面看就是"三节胳膊"。
+       现在上臂的根部直接钉在肩窝（A 往躯干里收 5.8cm），那颗横桥只留
+       一颗埋在三角肌里的球，不外露。 */
+    const shoulderRoot = hand
+      ? A.clone()
+        .addScaledVector(side, -(A.x > b.x ? 1 : -1) * 0.058 * BS)
+        .addScaledVector(up, 0.010 * BS)
+      : null;
     {
       const sgnA = (A.x > b.x ? 1 : -1);
       if (hand) {
-        const anchor = hip.clone().addScaledVector(up, tlen * 0.93)
-          .addScaledVector(side, sgnA * 0.034 * BS).addScaledVector(TO_WALL, 0.008);
-        seg(anchor, A, 0.052 * BS, MAT.jacket, torch);
-        ball(A, 0.054 * BS, MAT.jacket, 1.02, 1.08, 0.98);
+        ball(shoulderRoot.clone().addScaledVector(side, -sgnA * 0.004 * BS),
+          0.050 * BS, MAT.jacket, 1.02, 1.06, 0.98);
       } else {
         const anchor = pelvisP.clone().addScaledVector(side, sgnA * 0.030 * BS);
         seg(anchor, A, 0.078 * BS, MAT.pants, torch);
@@ -3752,13 +3759,13 @@ function syncClimber(G) {
       const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
       /* 上臂：先画皮肤，再套一层短袖（袖口在上臂 62% 处）。
          两端各探出肘点一点，让两段在肘球里重叠，接缝才不会露成一道折痕 */
-      const armDir = new THREE.Vector3().subVectors(elbow, A).normalize();
-      bonePart(UPPER_ARM_G, A, elbow.clone().addScaledVector(armDir, 0.012 * BS), MAT.skinP, BS * 1.14);
-      const sleeveEnd = A.clone().addScaledVector(new THREE.Vector3().subVectors(elbow, A), 0.64);
-      bonePart(SLEEVE_G, A, sleeveEnd, MAT.jacket, BS * 1.14);
+      const armDir = new THREE.Vector3().subVectors(elbow, shoulderRoot).normalize();
+      bonePart(UPPER_ARM_G, shoulderRoot, elbow.clone().addScaledVector(armDir, 0.012 * BS), MAT.skinP, BS * 1.14);
+      const sleeveEnd = shoulderRoot.clone().addScaledVector(new THREE.Vector3().subVectors(elbow, shoulderRoot), 0.64);
+      bonePart(SLEEVE_G, shoulderRoot, sleeveEnd, MAT.jacket, BS * 1.14);
       /* 袖口压一圈深色布边 */
       {
-        const ax = new THREE.Vector3().subVectors(elbow, A).normalize();
+        const ax = new THREE.Vector3().subVectors(elbow, shoulderRoot).normalize();
         const cuff = slot(torusGeo, MAT.jacketDark);
         cuff.position.copy(sleeveEnd);
         cuff.quaternion.setFromUnitVectors(FROM_WALL, ax);
@@ -3872,7 +3879,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v71';
+  d.textContent = '3D v72';
   document.body.appendChild(d);
   return d;
 })();
