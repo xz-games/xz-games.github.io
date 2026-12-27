@@ -2724,6 +2724,15 @@
     g.addColorStop(1, 'rgba(215,245,255,.62)');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w * 2, h);
+    // 冰面切面：几道斜的高光，让冰壳看起来是"块冰"而不是一层蓝膜
+    ctx.globalAlpha = .5;
+    ctx.fillStyle = 'rgba(240,253,255,.5)';
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * .30); ctx.lineTo(x + w * .62, y); ctx.lineTo(x + w * .62, y + h * .26);
+    ctx.lineTo(x, y + h * .56); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + w * 1.42, y + h * .48); ctx.lineTo(x + w * 2, y + h * .30);
+    ctx.lineTo(x + w * 2, y + h * .62); ctx.lineTo(x + w * 1.42, y + h * .78); ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
     // 冰棱边缘
     ctx.strokeStyle = 'rgba(235,252,255,.85)'; ctx.lineWidth = 2;
