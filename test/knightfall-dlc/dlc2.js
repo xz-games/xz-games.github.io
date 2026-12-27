@@ -1255,6 +1255,9 @@
   const frostAmt = () => {
     if (!T.on) return 0;
     const f = T.floor;
+    // v0.8：冰层的塔段（霜蚀回廊 9 / 残响核心 12 一带）也整片换成冰，之前只有前 5 层有雪
+    if (f >= 8 && f <= 10) return .92;
+    if (f === 11 || f === 12) return .72;
     return f <= 2 ? 1 : f === 3 ? .78 : f === 4 ? .52 : f === 5 ? .3 : 0;
   };
 
@@ -3025,6 +3028,160 @@
       }
       ctx.globalAlpha = 1;
     }
+  };
+
+  // ═══════════════════ 六、v0.8：削伤害 / 加 CD / 简化基础怪 / 更浓的冰 ═══════════════════
+  // 用户反馈：还是一下就被打死；最基础的小怪花样太多；连发太凶；冰的元素还不够浓。
+  const ICEZONE = () => T.on && (frostAmt() > 0 || T.floor >= 8);
+
+  // ① 最基础的小怪（腐躯）只留一招慢突刺：抓拽 / 滑铲 / 骨刺 全砍掉，先举刀再捅
+  const _pick8 = pickSpecial;
+  pickSpecial = function (e, dist, rr) {
+    if (e && e.k === 'husk') return (dist > 70 && dist < 300) ? 'lunge' : null;
+    return _pick8.apply(this, arguments);
+  };
+
+  // ② 挨打降档：塔内统一 ×0.78，冰层再紧一档 ×0.72（真伤/连段也一起进这个系数）
+  const _hurt8 = hurtPlayer;
+  hurtPlayer = function (d, srcX) {
+    const k = ICEZONE() ? .72 : (T.on ? .78 : 1);
+    return _hurt8.call(this, d * k, srcX);
+  };
+
+  // ③ 冰层的怪生成时就削攻击力；地面招（荆棘/蔓沼/冰刺）再轻一档
+  const _spawn8 = spawnAt;
+  spawnAt = function () {
+    const e = _spawn8.apply(this, arguments);
+    if (e && ICEZONE() && e.dmg) e.dmg = Math.max(2, Math.round(e.dmg * .85));
+    return e;
+  };
+  const _haz8 = spawnHazard;
+  spawnHazard = function (x, y, o) {
+    if (o && ICEZONE() && o.dmg) o.dmg = Math.max(2, Math.round(o.dmg * .7));
+    return _haz8.apply(this, arguments);
+  };
+
+  // ④ 冻得更短：寒气 1.8s→1.35s，霜牙在场 2.4s→1.2s（冻住照样能连点破）
+  const _mxF8 = mxFreeze;
+  mxFreeze = function (sec, src) {
+    const s = src === 'boss' ? Math.min(sec, 1.2) : Math.min(sec, 1.35);
+    return _mxF8.call(this, s, src);
+  };
+
+  // ⑤ 连发加 CD：冰缚行者两连射拉长到 3.2~4.4 秒，另两只远程怪同步放缓、弹伤下调
+  ENEMY_DEF.frostbinder.shot.cd0 = 3.2;
+  ENEMY_DEF.frostbinder.shot.cd1 = 4.4;
+  ENEMY_DEF.frostbinder.shot.dmg = 9;
+  ENEMY_DEF.pendulum.shot.cd0 = 2.5; ENEMY_DEF.pendulum.shot.cd1 = 3.6; ENEMY_DEF.pendulum.shot.dmg = 9;
+  ENEMY_DEF.mirror.shot.cd0 = 2.1; ENEMY_DEF.mirror.shot.cd1 = 3.0; ENEMY_DEF.mirror.shot.dmg = 7;
+  if (ENEMY_DEF.frostward) ENEMY_DEF.frostward.dmg = 14;
+  if (ENEMY_DEF.rootbinder) ENEMY_DEF.rootbinder.dmg = 10;
+  if (ENEMY_DEF.frostfang) ENEMY_DEF.frostfang.dmg = 18;
+
+  // ⑥ 冰锥：飞得慢一点、打得更轻（可打碎的老规矩不变）
+  const _throw8 = throwCone;
+  throwCone = function (e) {
+    _throw8.apply(this, arguments);
+    const c = CONES[CONES.length - 1];
+    if (c) {
+      const sp = Math.hypot(c.vx, c.vy) || 1, nk = 175 / sp;
+      c.vx *= nk; c.vy *= nk;
+      c.dmg = Math.max(3, Math.round(c.dmg * .72));
+    }
+  };
+
+  // ⑦ 更浓的冰：极光 / 远处冰峰 / 顶端垂冰 / 平台冰晶闪点
+  const _frostBack8 = frostBack;
+  frostBack = function () {
+    const amt = frostAmt(); if (!amt) return;
+    const t = performance.now();
+    ctx.save();
+    // 极光带：三条缓慢起伏的光
+    const cols = ['130,215,255', '150,240,220', '100,170,240'];
+    const als = [.05, .042, .055], sps = [.00017, .00026, .00011];
+    for (let bi = 0; bi < 3; bi++) {
+      ctx.globalAlpha = amt * als[bi];
+      ctx.fillStyle = 'rgb(' + cols[bi] + ')';
+      const baseY = 20 + bi * 26;
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= VW; x += 14) {
+        ctx.lineTo(x, baseY + Math.sin(x * .0055 + t * sps[bi] + bi * 2) * 15
+          + Math.sin(x * .017 - t * sps[bi] * 1.6) * 6);
+      }
+      ctx.lineTo(VW, -6); ctx.lineTo(0, -6); ctx.closePath(); ctx.fill();
+    }
+    // 远处冰峰剪影（视差 .3）
+    ctx.globalAlpha = amt * .45;
+    ctx.fillStyle = 'rgba(24,54,84,.55)';
+    const span = VW + 300;
+    for (let i = 0; i < 5; i++) {
+      const bx = ((i * 240 - camera.x * .3) % span + span) % span - 150;
+      const pw = 150 + (i % 3) * 40, ph = 118 + (i % 2) * 48;
+      ctx.beginPath();
+      ctx.moveTo(bx - pw / 2, FLOOR);
+      ctx.lineTo(bx - pw * .12, FLOOR - ph);
+      ctx.lineTo(bx + pw * .18, FLOOR - ph * .72);
+      ctx.lineTo(bx + pw / 2, FLOOR);
+      ctx.closePath(); ctx.fill();
+    }
+    _frostBack8.call(this, arguments);
+    // 顶端垂冰
+    ctx.globalAlpha = amt * .5;
+    const span2 = VW + 140;
+    for (let i = 0; i < 13; i++) {
+      const bx = ((i * 131 - camera.x * .1) % span2 + span2) % span2 - 70;
+      const hh = 26 + ((i * 47) % 52);
+      ctx.fillStyle = 'rgba(196,236,255,.42)';
+      ctx.beginPath();
+      ctx.moveTo(bx - 5, -4); ctx.lineTo(bx + 5, -4); ctx.lineTo(bx, hh);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(240,252,255,.7)';
+      ctx.fillRect(Math.round(bx) - 1, 0, 2, Math.round(hh * .5));
+    }
+    // 平台上的冰晶闪点
+    const plats = (typeof L === 'function' && L().plats) || [];
+    for (let pi = 0; pi < plats.length; pi++) {
+      const pl = plats[pi];
+      for (let i = 0; i < pl.w; i += 74) {
+        const wx = pl.x + i + 18, sx = Math.round(wx - camera.x);
+        if (sx < -6 || sx > VW + 6) continue;
+        const k = Math.sin(t / 380 + (wx | 0) + pi * 2.1);
+        if (k < .55) continue;
+        ctx.fillStyle = 'rgba(236,252,255,' + (.6 * (k - .55) / .45).toFixed(2) + ')';
+        ctx.fillRect(sx, Math.round(pl.y - 7), 3, 1);
+        ctx.fillRect(sx + 1, Math.round(pl.y - 9), 1, 1);
+      }
+    }
+    ctx.restore();
+  };
+
+  // 冰屑：前面再飘一层细冰碴，风一吹会横着走
+  const _frostSnow8 = frostSnow;
+  const CRYS = [];
+  for (let i = 0; i < 16; i++) {
+    CRYS.push({ x: Math.random() * VW, y: Math.random() * VH, r: 9 + Math.random() * 14,
+      ph: Math.random() * 6.28, vy: 12 + Math.random() * 22 });
+  }
+  let crysLast = performance.now();
+  frostSnow = function () {
+    const amt = frostAmt(); if (!amt) { _frostSnow8(); return; }
+    _frostSnow8();
+    const now = performance.now();
+    const dt = Math.min(.05, (now - crysLast) / 1000); crysLast = now;
+    ctx.save(); ctx.globalAlpha = amt * .55;
+    for (const c of CRYS) {
+      c.y += c.vy * dt;
+      c.x += (Math.sin(now / 1100 + c.ph) * 10 + 16) * dt;
+      if (c.y > VH + 12) { c.y = -12; c.x = Math.random() * VW; }
+      if (c.x > VW + 12) c.x = -12;
+      const sx = Math.round(c.x - camera.x * .06), sy = Math.round(c.y);
+      ctx.fillStyle = 'rgba(214,246,255,.7)';
+      ctx.fillRect(sx, sy, 2, Math.max(2, Math.round(c.r * .5)));
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.restore();
   };
 
   // 调试
