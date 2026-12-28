@@ -26,7 +26,7 @@ const TXT = {
     subIdle: 'It reads your hand every frame: how many fingers are out, how far the fingertips sit from the palm. The moment you commit, it throws what beats you.',
     btnStart: 'Start a round', btnCam: 'Turn camera on', btnStop: 'Turn camera off',
     note: 'The video is processed on your device only and never uploaded; hand tracking runs in your browser (MediaPipe).',
-    badge: '● CAMERA ON',
+    badge: '● CAMERA ON', badgeOff: '● CAMERA OFF',
     rock: 'Rock', paper: 'Paper', scissors: 'Scissors',
     camOn: 'Camera on', camOff: 'Camera off', camClosed: 'Camera off',
     loading: 'Loading model…', idle: 'Idle', see: 'Hand detected', noHand: 'No hand',
@@ -59,7 +59,7 @@ const TXT = {
     subIdle: '它每帧都在读你的手：四指张没张开、指尖离掌心多远。你一出手，它就出克制你的那一手。',
     btnStart: '开始一局', btnCam: '打开摄像头', btnStop: '关闭摄像头',
     note: '画面只在你自己的设备上算，不上传；手部识别在浏览器里跑（MediaPipe）。',
-    badge: '● 摄像头使用中',
+    badge: '● 摄像头使用中', badgeOff: '● 摄像头未开',
     rock: '石头', paper: '布', scissors: '剪刀',
     camOn: '摄像头已开', camOff: '摄像头未开', camClosed: '摄像头已关闭',
     loading: '加载识别模型…', idle: '待机', see: '看见手了', noHand: '没看到手',
@@ -100,6 +100,12 @@ function syncStart() {
   UI.btnStart.disabled = !(camReady && landmarker);
   UI.btnStart.textContent = t('btnStart');
 }
+/* 角标跟着摄像头的真实状态走：没开就别写着 CAMERA ON */
+function syncBadge() {
+  const el = $('#cambadge');
+  if (!el) return;
+  el.textContent = camReady ? t('badge') : (TXT[LANG] && TXT[LANG].badgeOff ? t('badgeOff') : t('badge'));
+}
 
 function applyLang() {
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
@@ -111,7 +117,7 @@ function applyLang() {
   $('#hint').textContent = t('hint');
   $('#lblYou').textContent = t('you');
   $('#lblIt').textContent = t('it');
-  $('#cambadge').textContent = t('badge');
+  syncBadge();
   $('#note').textContent = t('note');
   UI.btnCam.textContent = t('btnCam');
   UI.btnStop.textContent = t('btnStop');
@@ -195,10 +201,21 @@ let stream = null, landmarker = null, hands = [], lastDetect = 0, camReady = fal
 let handSeenAt = 0;
 
 async function startCam() {
+  let e0 = null;
+  /* 先按 1280×720 要；有些浏览器/设备不接受这组约束（报 NotSupportedError），退到最宽松的 video:true 再试一次 */
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
     });
+  } catch (e1) {
+    e0 = e1;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      e0 = null;
+    } catch (e2) { e0 = e2; }
+  }
+  try {
+    if (!stream) throw e0 || new Error('no stream');
     video.srcObject = stream;
     await video.play();
     camReady = true;
@@ -207,6 +224,8 @@ async function startCam() {
     UI.btnCam.style.display = 'none';
     UI.btnStop.style.display = '';
     UI.camwrap.classList.remove('off');
+    UI.err.style.display = 'none';
+    syncBadge();
     syncStart();
   } catch (e) {
     showErr(t('errCam', { e: (e && e.message ? e.message : e) }));
@@ -225,6 +244,8 @@ function stopCam() {
   UI.btnCam.style.display = '';
   UI.btnStop.style.display = 'none';
   UI.camwrap.classList.add('off');
+  syncBadge();
+  syncStart();
 }
 
 async function startModel() {
