@@ -94,9 +94,23 @@
     cv.width = Math.round(W * DPR);
     cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    if (G.world) G.zoom = zoomBase();
+    if (G.world) G.zoom = zoomBase() * VIEW.z;
   }
   function zoomBase() { return clamp(Math.min(H * 0.127,W / 5.0), 38, 134); }
+
+  /* 玩家自己调的视野倍数（1 = 默认）：滚轮 / 上下键 / 双指缩放 */
+  var VIEW = { z: 1 };
+  function viewZoom(z, silent) {
+    VIEW.z = clamp(z, 0.45, 2.6);
+    if (G.world) G.zoom = zoomBase() * VIEW.z;
+    window.__ZOOM_PCT = Math.round(VIEW.z * 100);
+    if (silent) return;
+    var now = performance.now();
+    if (!viewZoom.last || now - viewZoom.last > 200) {
+      viewZoom.last = now;
+      if (ui && ui.toast) ui.toast((LANG === 'zh' ? '视野 ' : 'Zoom ') + Math.round(VIEW.z * 100) + '%', '');
+    }
+  }
 
   /* ---------------- 投影 ---------------- */
   var CAM_D = 6.2;
@@ -624,7 +638,7 @@
       G.timeLeft = G.timeLimit;
       G.envOfMap = def.env;
     }
-    G.zoom = zoomBase();
+    G.zoom = zoomBase() * VIEW.z;
     G.body.z = 0;
     G.stamina = 100; G.chalk = 3;
     G.elapsed = 0; G.maxY = 0; G.falls = 0; G.result = null; G.xpRun = 0;
@@ -3082,6 +3096,54 @@
     cv.addEventListener('pointerup', onUp, { passive: false });
     cv.addEventListener('pointercancel', function (e) { onUp(e); }, { passive: false });
 
+    /* ---------------- 视野缩放：双指捏合 / 滚轮 / 上下键 ----------------
+       双指进来时先把当前这根手指的抓点/环绕动作收掉，否则缩放和拖拽会互相抢 */
+    var touches = {}, pinch = { on: false, d0: 0, z0: 1 };
+    function touchCount() { var n = 0; for (var k in touches) n++; return n; }
+    function pinchDist() {
+      var ids = Object.keys(touches); if (ids.length < 2) return 0;
+      var a = touches[ids[0]], b = touches[ids[1]];
+      return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    }
+    function endPointerForPinch() {
+      if (ptr.mode === 'limb' && ptr.limb >= 0) {
+        var L = G.limbs[ptr.limb];
+        if (L) { L.drag = false; L.free = null; if (ptr.origin) L.hold = ptr.origin; }
+        G.dragging = -1; G.hoverHold = null;
+      }
+      if (ptr.lookTimer) { clearTimeout(ptr.lookTimer); ptr.lookTimer = 0; }
+      if (window.__R3D) window.__R3D.look = false;
+      ptr.id = null; ptr.mode = null; ptr.limb = -1; ptr.moved = false; ptr.origin = null;
+    }
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'touch') return;
+      touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (touchCount() === 2) {
+        pinch.on = true; pinch.d0 = pinchDist(); pinch.z0 = VIEW.z;
+        endPointerForPinch();
+        if (navigator.vibrate) { try { navigator.vibrate(8); } catch (err) { } }
+      }
+    }, { passive: true });
+    cv.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'touch' || !touches[e.pointerId]) return;
+      touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch.on) {
+        var d = pinchDist();
+        if (pinch.d0 > 6 && d > 0) viewZoom(pinch.z0 * (d / pinch.d0), true);
+      }
+    }, { passive: true });
+    function dropTouch(e) {
+      if (!touches[e.pointerId]) return;
+      delete touches[e.pointerId];
+      if (touchCount() < 2) pinch.on = false;
+    }
+    cv.addEventListener('pointerup', dropTouch, { passive: true });
+    cv.addEventListener('pointercancel', dropTouch, { passive: true });
+    cv.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      viewZoom(VIEW.z * (e.deltaY > 0 ? 0.92 : 1.0869), false);
+    }, { passive: false });
+
     document.getElementById('btnPause').onclick = function () {
       if (G.state !== 'play') return;
       G.state = 'pause';
@@ -3143,6 +3205,12 @@
       else if (e.code === 'Escape') {
         if (G.state === 'play') document.getElementById('btnPause').click();
         else if (G.state === 'pause') document.getElementById('btnResume').click();
+      } else if (e.code === 'ArrowUp' || e.code === 'Equal' || e.code === 'NumpadAdd') {
+        e.preventDefault(); viewZoom(VIEW.z * 1.12, false);
+      } else if (e.code === 'ArrowDown' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
+        e.preventDefault(); viewZoom(VIEW.z / 1.12, false);
+      } else if (e.code === 'Digit0' || e.code === 'Numpad0') {
+        e.preventDefault(); viewZoom(1, false);
       } else if (e.code === 'KeyR' && G.state === 'play') {
         startRun(G.mode, G.mapId);
       }
