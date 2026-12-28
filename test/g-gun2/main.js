@@ -14,7 +14,8 @@ const UI = {
   sScore: $('#sScore'), sTime: $('#sTime'), bar: $('#bar > i'), dev: $('#dev'),
   btnPlay: $('#btnPlay'), btnCal: $('#btnCal'), btnStop: $('#btnStop'), btnLang: $('#langBtn'),
   tagline: $('#tagline'), lblScore: $('#lblScore'), lblTime: $('#lblTime'),
-  note: $('#note'), err: $('#err')
+  note: $('#note'), err: $('#err'),
+  camBox: $('#camBox'), preview: $('#preview'), camTag: $('#camTag')
 };
 
 /* ---------------- 语言 ---------------- */
@@ -26,7 +27,8 @@ const TXT = {
     hint: 'Rotate your hand — the dot sweeps the screen. Snap it up to fire.',
     lblScore: 'HITS', lblTime: 'SEC',
     btnCal: 'Calibrate', btnPlay: 'Start round', btnStop: 'Camera off',
-    note: 'Nothing is recorded or uploaded; hand tracking runs in your browser. This page never shows your camera image.',
+    note: 'Nothing is recorded or uploaded; hand tracking runs in your browser. The little window bottom-right is just for you to see your hand.',
+    camTag: 'CAM',
     idleBig: 'HAND GUN II',
     idleSub: 'Hold your hand roughly in place and just rotate it: the red dot is driven by the angle your finger points, not by where your hand sits in the frame.',
     playSub: 'Rotate to aim · snap the barrel up to fire',
@@ -51,7 +53,8 @@ const TXT = {
     hint: '转手腕——准星就扫过全屏。手往上快速一抬＝开枪。',
     lblScore: '命中', lblTime: '秒',
     btnCal: '校准', btnPlay: '开始一轮', btnStop: '关闭摄像头',
-    note: '不录、不上传；手部识别在你自己的浏览器里跑。这个页面不显示你的摄像头画面。',
+    note: '不录、不上传；手部识别在你自己的浏览器里跑。右下角小窗只是给你自己对一下手的位置。',
+    camTag: '摄像头',
     idleBig: '指尖手枪 II',
     idleSub: '手大致停在原处，只转手腕：红点由你手指指向的角度决定，不由手在画面里的位置决定。',
     playSub: '转手腕瞄准 · 把枪口往上一抬开枪',
@@ -156,6 +159,12 @@ async function startCam() {
     });
     video.srcObject = stream;
     await video.play();
+    /* 右下角小窗：同一个流再挂一份，给你自己看嘴角动作 */
+    if (UI.preview) {
+      UI.preview.srcObject = stream;
+      UI.preview.play().catch(() => { });
+      UI.camBox.classList.add('on');
+    }
     camReady = true;
     UI.btnStop.style.display = '';
   } catch (e) {
@@ -164,7 +173,8 @@ async function startCam() {
 }
 function stopCam() {
   try { if (stream) stream.getTracks().forEach(x => x.stop()); } catch (e) { }
-  stream = null; video.srcObject = null; camReady = false; hands = []; pitchHist.length = 0;
+  stream = null; video.srcObject = null; camReady = false; hands = []; pitchHist.length = 0; angBuf.length = 0;
+  if (UI.preview) { UI.preview.srcObject = null; UI.camBox.classList.remove('on'); }
   UI.btnStop.style.display = 'none';
 }
 async function startModel() {
@@ -237,6 +247,7 @@ try { S.best = parseInt(localStorage.getItem('xg.gun2.best') || '0', 10) || 0; }
 
 /* 角度历史：用来判断“枪口往上一抬” */
 const pitchHist = [];
+const angBuf = [];   /* 最近几帧的原始角度，用中值滤波剔毛刺 */
 function pushPitch(now, p) {
   pitchHist.push({ t: now, p });
   while (pitchHist.length && now - pitchHist[0].t > 400) pitchHist.shift();
@@ -329,15 +340,43 @@ function loop(now) {
 function readHand(now) {
   const lm = window.__G2 && window.__G2.fakeHand ? window.__G2.fakeHand() : hands[0];
   const p = pointing(lm);
-  if (!p) { S.gun = false; pitchHist.length = 0; return; }
+  if (!p) { S.gun = false; pitchHist.length = 0; angBuf.length = 0; return; }
   if (p.degen) { S.gun = !!p.gun; return; }   /* 手指正对镜头时角度不可靠：保持上一次准星，不刷新开火判定 */
-  /* 角度平滑（不掺位置，所以手平移不影响准星） */
-  const a = .35;
-  S.yawS += (p.yaw - S.yawS) * a;
-  S.pitchS += (p.pitch - S.pitchS) * a;
+
+  /* 抗抖三件套：
+     ① 中值滤波——手明明没动，MediaPipe 也会给出几度的孤立跳点，中值直接把这些毛刺剔掉；
+     ② 自适应平滑——几乎不动时用很小的系数（跟得慢、不抖），真在挥动时系数变大（不拖泥带水）；
+     ③ 死区——角度变化小于 0.18° 就完全不动，静止时准星像钉住一样。 */
+  angBuf.push({ y: p.yaw, p: p.pitch });
+  if (angBuf.length > 7) angBuf.shift();
+  const med = (k) => {
+    const v = angBuf.map(o => o[k]).sort((x, z) => x - z);
+    return v[v.length >> 1];
+  };
+  const my = med('y'), mp = med('p');
+
+  /* ④ 手没动时用极小的跟随系数（目标取这段的均值，等于再做一次平均），
+     手真在动时系数立刻变大，跟得上。两条路共用一个变量，不会来回跳。 */
+  const win = angBuf.slice(-9);
+  const avg = (k) => win.reduce((a, o) => a + o[k], 0) / win.length;
+  let quiet = false;
+  if (win.length >= 6) {
+    const ys = win.map(o => o.y), ps = win.map(o => o.p);
+    quiet = (Math.max(...ys) - Math.min(...ys)) < 3 && (Math.max(...ps) - Math.min(...ps)) < 3;
+  }
+  const tgtY = quiet ? avg('y') : my;
+  const tgtP = quiet ? avg('p') : mp;
+  const dy = tgtY - S.yawS, dp = tgtP - S.pitchS;
+  const sp = Math.hypot(dy, dp);
+  const a = quiet ? Math.min(.22, .06 + sp * .04) : Math.min(.62, .16 + sp * .07);
+  if (!quiet || sp > .05) {
+    S.yawS += dy * a;
+    S.pitchS += dp * a;
+  }
+
   S.gun = !!p.gun;
   S.size = p.size;
-  S.pFire = (S.pFire == null || !isFinite(S.pFire)) ? p.pitch : S.pFire + (p.pitch - S.pFire) * .7;
+  S.pFire = (S.pFire == null || !isFinite(S.pFire)) ? mp : S.pFire + (mp - S.pFire) * .7;
   pushPitch(now, S.pFire);
 
   const m = mapAngle(S.yawS, S.pitchS, S.size);
@@ -373,10 +412,10 @@ function readHand(now) {
             ③ 抬到顶点后停住/回收（时长 ≤ 300ms 且总幅度 ≤ 36°）。
      于是：慢慢转手腕瞄准 —— 不触发；快速连续扫过一段 —— 不触发；猛地一抬随即停 —— 开火。 */
   if (S.mode === 'play' && S.gun) {
-    const p0 = pitchAt(now, 0), pa = pitchAt(now, 120), pb = pitchAt(now, 300);
+    const p0 = pitchAt(now, 0), pa = pitchAt(now, 100), pb = pitchAt(now, 260);
     if (p0 != null && pa != null) {
       if (!S.snap) {
-        if (p0 - pa >= 12 && (pb == null || Math.abs(pa - pb) < 9)) {
+        if (p0 - pa >= 11 && (pb == null || Math.abs(pa - pb) < 8)) {
           S.snap = { start: pa, peak: p0, t0: now, tp: now, aim: aimAt(now, 120) };
         }
       } else {
@@ -583,6 +622,7 @@ function applyLang() {
   UI.lblScore.textContent = t('lblScore');
   UI.lblTime.textContent = t('lblTime');
   UI.note.textContent = t('note');
+  if (UI.camTag) UI.camTag.textContent = t('camTag');
   UI.btnCal.textContent = t('btnCal');
   UI.btnPlay.textContent = t('btnPlay');
   UI.btnStop.textContent = t('btnStop');
