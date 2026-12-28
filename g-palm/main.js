@@ -12,7 +12,113 @@ const UI = {
   err: $('#err'), hint: $('#hint'), camwrap: $('#camwrap')
 };
 
-const GEST = { rock: '石头', paper: '布', scissors: '剪刀', unknown: '—' };
+/* ---------------- 语言 / language ----------------
+   跟首页共用 localStorage 的 'xzLang2'：首页选中文 → 这里也是中文；
+   没选过 / 选的是英文 → 默认英文。 */
+const TXT = {
+  en: {
+    docTitle: 'Palm Duel — a webcam game you cannot win',
+    docDesc: 'Rock paper scissors with your webcam: it reads your hand every frame and throws the exact counter. You cannot win.',
+    hint: 'Raise your hand into the frame and throw — it waits for you to settle',
+    hintOff: 'Camera stopped — nothing is captured now. Tap "Turn camera on" to bring it back',
+    you: 'YOU', it: 'IT',
+    bigIdle: 'PALM DUEL',
+    subIdle: 'It reads your hand every frame: how many fingers are out, how far the fingertips sit from the palm. The moment you commit, it throws what beats you.',
+    btnStart: 'Start a round', btnCam: 'Turn camera on', btnStop: 'Turn camera off',
+    note: 'The video is processed on your device only and never uploaded; hand tracking runs in your browser (MediaPipe).',
+    badge: '● CAMERA ON',
+    rock: 'Rock', paper: 'Paper', scissors: 'Scissors',
+    camOn: 'Camera on', camOff: 'Camera off', camClosed: 'Camera off',
+    loading: 'Loading model…', idle: 'Idle', see: 'Hand detected', noHand: 'No hand',
+    modelFail: 'Model failed to load',
+    loadingSub: 'First load downloads the hand model (~10 MB), a few seconds — keep this tab open…',
+    waitReady: 'Waiting for the camera and the model…',
+    watching: 'Watching…',
+    startSub: 'Raise your hand, give it a little shake, then hold still — the moment you settle counts as your throw',
+    unknown: "Couldn't read", unknownSub: 'Keep your hand in frame with the fingers spread a bit',
+    lose: 'You lose', win: 'You win (it let you)',
+    resultSub: 'It throws {ai} · you threw {you}',
+    tauntRes: 'I saw your {you} and played {ai} — that beats you',
+    reading: 'Reading: {g}', steady: ' (held {s}s)',
+    moving: "Moving… I'm watching", settling: 'Held still — let me look closer…', locked: "Locked — that's your throw",
+    raiseHand: 'Put your hand in the frame',
+    again: 'Again? Tap “Start a round” or press Space',
+    next: 'Again — shake once, then hold still',
+    errCam: "Can't open the camera: {e}<br><br>It needs HTTPS or localhost, and permission to use the camera.",
+    errModel: "The hand model didn't load (CDN blocked?):<br>{e}<br><br>The game still runs — press <b>R / P / S</b> to throw with the keyboard.",
+    langBtn: '中文'
+  },
+  zh: {
+    docTitle: '掌心对决 PALM DUEL —— 用摄像头玩石头剪刀布',
+    docDesc: '用摄像头玩石头剪刀布：它每帧都在读你的手，你一出它就出克制你的那一手。你赢不了。',
+    hint: '把手抬到镜头前，随便出——它自己在等你定住',
+    hintOff: '摄像头关掉了，画面不再采集。想看再点「打开摄像头」',
+    you: '你', it: '我',
+    bigIdle: '掌心对决',
+    subIdle: '它每帧都在读你的手：四指张没张开、指尖离掌心多远。你一出手，它就出克制你的那一手。',
+    btnStart: '开始一局', btnCam: '打开摄像头', btnStop: '关闭摄像头',
+    note: '画面只在你自己的设备上算，不上传；手部识别在浏览器里跑（MediaPipe）。',
+    badge: '● 摄像头使用中',
+    rock: '石头', paper: '布', scissors: '剪刀',
+    camOn: '摄像头已开', camOff: '摄像头未开', camClosed: '摄像头已关闭',
+    loading: '加载识别模型…', idle: '待机', see: '看见手了', noHand: '没看到手',
+    modelFail: '识别模型加载失败',
+    loadingSub: '第一次要下载手部识别模型（约 10MB），大概几秒，别关页面…',
+    waitReady: '等摄像头和识别模型准备好…',
+    watching: '盯着呢…',
+    startSub: '手抬起来，抖两下再定住——你定住那一刻就是“出”',
+    unknown: '没看清', unknownSub: '手要在画面里、五指分开一点',
+    lose: '你输了', win: '你赢了（它让的）',
+    resultSub: '我出{ai}，你出{you}',
+    tauntRes: '我看你出「{you}」，就出「{ai}」——这一手克制你',
+    reading: '我在读：{g}', steady: '（稳住了 {s}s）',
+    moving: '手在动…我盯着呢', settling: '定住了，再看清一点…', locked: '定住了——这就是你要出的',
+    raiseHand: '把手抬到画面里',
+    again: '再来一局？点「开始一局」或按空格',
+    next: '再来——手抖一下再定住',
+    errCam: '打不开摄像头：{e}<br><br>需要 HTTPS 或 localhost，并允许浏览器使用摄像头。',
+    errModel: '手部识别模型没加载起来（可能是网络/CDN 被挡）：<br>{e}<br><br>游戏本身还在，可以用键盘 <b>R / P / S</b> 出拳先试流程。',
+    langBtn: 'EN'
+  }
+};
+let LANG = 'en';
+try { if (localStorage.getItem('xzLang2') === 'zh') LANG = 'zh'; } catch (e) { }
+
+function t(k, v) {
+  let s = (TXT[LANG] && TXT[LANG][k] != null) ? TXT[LANG][k] : (TXT.en[k] != null ? TXT.en[k] : k);
+  if (v) for (const key in v) s = s.split('{' + key + '}').join(v[key]);
+  return s;
+}
+function G(g) { return g === 'unknown' ? '—' : t(g); }
+
+function applyLang() {
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('docTitle');
+  const md = document.querySelector('meta[name="description"]');
+  if (md) md.setAttribute('content', t('docDesc'));
+  $('#hint').textContent = t('hint');
+  $('#lblYou').textContent = t('you');
+  $('#lblIt').textContent = t('it');
+  $('#cambadge').textContent = t('badge');
+  $('#note').textContent = t('note');
+  UI.btnCam.textContent = t('btnCam');
+  UI.btnStop.textContent = t('btnStop');
+  const lb = $('#langBtn');
+  if (lb) lb.textContent = t('langBtn');
+  if (S.state === 'idle') {
+    UI.big.textContent = t('bigIdle');
+    UI.sub.textContent = t('subIdle');
+    UI.btnStart.disabled = !(camReady && landmarker);
+    UI.btnStart.textContent = t('btnStart');
+    UI.stat.textContent = !camReady ? t('camOff') : (!landmarker ? t('loading') : (hands.length ? t('see') : t('noHand')));
+  } else if (S.state === 'result') {
+    UI.btnStart.textContent = t('watching');
+    UI.sub.textContent = t('resultSub', { ai: G(S.aiG), you: G(S.youG) });
+    UI.taunt.textContent = t('tauntRes', { you: G(S.youG), ai: G(S.aiG) });
+    UI.big.textContent = S.verdict === 'win' ? t('win') : (S.verdict === 'lose' ? t('lose') : t('unknown'));
+  }
+}
+
 const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
 const COUNTER = { rock: 'paper', paper: 'scissors', scissors: 'rock' };
 
@@ -85,14 +191,13 @@ async function startCam() {
     video.srcObject = stream;
     await video.play();
     camReady = true;
-    UI.stat.textContent = '摄像头已开';
+    UI.stat.textContent = t('camOn');
     UI.btnCam.disabled = true;
     UI.btnCam.style.display = 'none';
     UI.btnStop.style.display = '';
     UI.camwrap.classList.remove('off');
   } catch (e) {
-    showErr('打不开摄像头：' + (e && e.message ? e.message : e) +
-      '<br><br>需要 HTTPS 或 localhost，并允许浏览器使用摄像头。');
+    showErr(t('errCam', { e: (e && e.message ? e.message : e) }));
   }
 }
 function stopCam() {
@@ -102,8 +207,8 @@ function stopCam() {
   stream = null; video.srcObject = null;
   camReady = false; hands = [];
   if (S.state !== 'idle') toIdle();
-  UI.stat.textContent = '摄像头已关闭';
-  UI.hint.textContent = '摄像头关掉了，画面不再采集。想看再点「打开摄像头」';
+  UI.stat.textContent = t('camClosed');
+  UI.hint.textContent = t('hintOff');
   UI.btnCam.disabled = false;
   UI.btnCam.style.display = '';
   UI.btnStop.style.display = 'none';
@@ -111,8 +216,8 @@ function stopCam() {
 }
 
 async function startModel() {
-  UI.stat.textContent = '加载识别模型…';
-  UI.sub.textContent = '第一次要下载手部识别模型（约 10MB），大概几秒，别关页面…';
+  UI.stat.textContent = t('loading');
+  UI.sub.textContent = t('loadingSub');
   try {
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks(
@@ -124,20 +229,17 @@ async function startModel() {
       },
       runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minTrackingConfidence: .5
     });
-    UI.stat.textContent = camReady ? '待机' : '摄像头未开';
-    if (S.state === 'idle') UI.sub.textContent = IDLE_SUB;
+    UI.stat.textContent = camReady ? t('idle') : t('camOff');
+    if (S.state === 'idle') UI.sub.textContent = t('subIdle');
   } catch (e) {
-    UI.stat.textContent = '识别模型加载失败';
-    showErr('手部识别模型没加载起来（可能是网络/CDN 被挡）：<br>' +
-      String(e && e.message || e).slice(0, 200) +
-      '<br><br>游戏本身还在，可以用键盘 <b>R / P / S</b> 出拳先试流程。');
+    UI.stat.textContent = t('modelFail');
+    showErr(t('errModel', { e: String(e && e.message || e).slice(0, 200) }));
   }
 }
 
 function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'; }
 
 /* ---------------- 状态 ---------------- */
-const IDLE_SUB = '它每帧都在读你的手：四指张没张开、指尖离掌心多远。你一出手，它就出克制你的那一手。';
 const S = {
   state: 'idle',            /* idle | read | result */
   t: 0, you: 0, ai: 0,
@@ -162,37 +264,39 @@ function gestureNow() {
 /* 手的纵向摆幅：short = 最近 160ms（还在动吗），long = 最近 500ms（抖过没有） */
 function motionNow(now) {
   const lm = hands[0];
-  if (!lm) { ybuf.length = 0; return { short: 0, long: 0 }; }
+  if (!lm) { ybuf.length = 0; return { short: 1, long: 0, n: 0 }; }
   const y = (lm[0].y * 0.6 + lm[9].y * 0.4);
   ybuf.push({ t: now, y });
   while (ybuf.length && now - ybuf[0].t > 500) ybuf.shift();
-  let s0 = 1e9, s1 = -1e9, l0 = 1e9, l1 = -1e9;
+  let s0 = 1e9, s1 = -1e9, l0 = 1e9, l1 = -1e9, ns = 0;
   for (const o of ybuf) {
-    if (now - o.t <= 160) { if (o.y < s0) s0 = o.y; if (o.y > s1) s1 = o.y; }
+    if (now - o.t <= 160) { ns++; if (o.y < s0) s0 = o.y; if (o.y > s1) s1 = o.y; }
     if (o.y < l0) l0 = o.y; if (o.y > l1) l1 = o.y;
   }
-  return { short: s1 - s0, long: l1 - l0 };
+  /* 采样太少（卡帧 / 刚开始）不当作“停住”，否则会提前出手 */
+  const short = ns < 3 ? 1 : (s1 - s0);
+  return { short, long: l1 - l0, n: ns };
 }
 
 function toIdle() {
   S.state = 'idle';
   UI.btnStart.disabled = false;
-  UI.btnStart.textContent = '开始一局';
+  UI.btnStart.textContent = t('btnStart');
   UI.bar.style.width = '0%';
 }
 
 function startRound() {
-  if (!camReady || !landmarker) { UI.sub.textContent = '等摄像头和识别模型准备好…'; return; }
+  if (!camReady || !landmarker) { UI.sub.textContent = t('waitReady'); return; }
   S.state = 'read';
   S.you = S.you; S.ai = S.ai;
   S.verdict = ''; S.youG = null; S.aiG = null;
   S.prevG = 'unknown'; S.stable = 0; S.cool = 0.4; S.moved = false; S.stillFor = 0;
   ybuf.length = 0;
   UI.btnStart.disabled = true;
-  UI.btnStart.textContent = '盯着呢…';
+  UI.btnStart.textContent = t('watching');
   UI.big.textContent = '—';
   UI.bar.style.width = '0%';
-  UI.sub.textContent = '手抬起来，抖两下再定住——你定住那一刻就是“出”';
+  UI.sub.textContent = t('startSub');
   UI.taunt.textContent = '';
 }
 
@@ -213,13 +317,13 @@ function fire() {
   else { S.verdict = 'lose'; S.ai++; }
   UI.sYou.textContent = S.you; UI.sAi.textContent = S.ai;
   if (g === 'unknown') {
-    UI.big.textContent = '没看清';
-    UI.sub.textContent = '手要在画面里、五指分开一点';
+    UI.big.textContent = t('unknown');
+    UI.sub.textContent = t('unknownSub');
     UI.taunt.textContent = '';
   } else {
-    UI.big.textContent = S.verdict === 'win' ? '你赢了（它让的）' : '你输了';
-    UI.sub.textContent = '我出 ' + GEST[S.aiG] + '，你出 ' + GEST[g];
-    UI.taunt.textContent = '我看你出「' + GEST[g] + '」，就出「' + GEST[S.aiG] + '」——这一手克制你';
+    UI.big.textContent = S.verdict === 'win' ? t('win') : t('lose');
+    UI.sub.textContent = t('resultSub', { ai: G(S.aiG), you: G(g) });
+    UI.taunt.textContent = t('tauntRes', { you: G(g), ai: G(S.aiG) });
   }
   UI.bar.style.width = '100%';
 }
@@ -312,7 +416,7 @@ function drawHand(lm, vw, vh) {
     ctx.font = '600 17px system-ui,PingFang SC';
     ctx.fillStyle = 'rgba(94,224,196,.95)';
     ctx.textAlign = 'center';
-    ctx.fillText(GEST[cur.g], sx(p), sy(p) - 26);
+    ctx.fillText(G(cur.g), sx(p), sy(p) - 26);
   }
 }
 
@@ -322,10 +426,10 @@ function tick(dt, now) {
 
   if (S.state === 'idle') {
     const seen = hands.length && performance.now() - handSeenAt < 600;
-    if (!camReady) { UI.stat.textContent = '摄像头未开'; return; }
+    if (!camReady) { UI.stat.textContent = t('camOff'); return; }
     if (!landmarker) return;
-    UI.stat.textContent = seen ? '看见手了' : '没看到手';
-    if (S.you || S.ai) UI.hint.textContent = '再来一局？点「开始一局」或按空格';
+    UI.stat.textContent = seen ? t('see') : t('noHand');
+    if (S.you || S.ai) UI.hint.textContent = t('again');
     return;
   }
 
@@ -334,30 +438,31 @@ function tick(dt, now) {
     const mo = motionNow(now);
     if (mo.long > 0.02) S.moved = true;
     S.stillFor = mo.short < 0.012 ? S.stillFor + dt : 0;
-    const still = S.stillFor >= 0.30;   /* 真的停住了（抖一下的瞬间不算） */
+    const still = S.stillFor >= 0.28;   /* 真的停住了（抖一下的瞬间不算） */
+    const settled = still && mo.long < 0.018;  /* 最近半秒整体也不晃了 */
     /* 手形稳定计时 */
     if (g.g !== 'unknown' && g.g === S.prevG) S.stable += dt;
     else { S.stable = 0; S.prevG = g.g; }
     S.lastG = g.g === 'unknown' ? S.lastG : g.g;
 
     if (g.g !== 'unknown') {
-      UI.big.textContent = GEST[g.g];
-      UI.taunt.textContent = '我在读：' + GEST[g.g] +
-        (S.stable > 0.12 ? '（稳住了 ' + S.stable.toFixed(1) + 's）' : '');
+      UI.big.textContent = G(g.g);
+      UI.taunt.textContent = t('reading', { g: G(g.g) }) +
+        (S.stable > 0.12 ? t('steady', { s: S.stable.toFixed(1) }) : '');
     } else {
       UI.big.textContent = '—';
       UI.taunt.textContent = '';
     }
-    if (!still) UI.sub.textContent = '手在动…我盯着呢';
-    else if (S.moved && S.stable < 0.26) UI.sub.textContent = '定住了，再看清一点…';
-    else if (S.stable >= 0.26) UI.sub.textContent = '定住了——这就是你要出的';
+    if (!still) UI.sub.textContent = t('moving');
+    else if (S.moved && S.stable < 0.26) UI.sub.textContent = t('settling');
+    else if (S.stable >= 0.26) UI.sub.textContent = t('locked');
 
     /* 抖过 → 手停住 → 手形定住，这三点凑齐就算你“出”了 */
     const fired = g.g !== 'unknown' && S.cool <= 0 &&
-      ((S.moved && still && S.stable >= 0.26) || S.stable >= 1.6);
+      ((S.moved && settled && S.stable >= 0.26) || S.stable >= 1.8);
     if (fired) { fire(); return; }
     /* 一直没动也没手形，提示一下 */
-    if (!hands.length && performance.now() - handSeenAt > 1500) UI.sub.textContent = '把手抬到画面里';
+    if (!hands.length && performance.now() - handSeenAt > 1500) UI.sub.textContent = t('raiseHand');
     return;
   }
 
@@ -371,7 +476,7 @@ function tick(dt, now) {
       ybuf.length = 0;
       UI.bar.style.width = '0%';
       UI.big.textContent = '—';
-      UI.sub.textContent = '再来——手抖一下再定住';
+      UI.sub.textContent = t('next');
       UI.taunt.textContent = '';
     }
     return;
@@ -386,9 +491,16 @@ window.__CAM.state = () => ({ ...S, hands: hands.length, gesture: lastGesture.g,
 window.__CAM.start = startRound;
 window.__CAM.stopCam = stopCam;
 window.__CAM.ready = () => !!(camReady && landmarker);
+window.__CAM.lang = (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; };
+$('#langBtn').onclick = () => {
+  LANG = LANG === 'zh' ? 'en' : 'zh';
+  try { localStorage.setItem('xzLang2', LANG); } catch (e) { }
+  applyLang();
+};
 
 (async function boot() {
   resize();
+  applyLang();
   await startCam();
   await startModel();
   requestAnimationFrame(loop);
