@@ -115,6 +115,22 @@
             "playMode": "SinglePlayer",
             "inLanguage": ["zh-CN", "en"]
           }
+        },
+        {
+          "@type": "ListItem",
+          "position": 5,
+          "item": {
+            "@type": "VideoGame",
+            "name": "指尖手枪 Hand Gun",
+            "alternateName": ["Hand Gun", "指尖手枪"],
+            "url": "https://xz-games.github.io/test/g-gun/",
+            "image": "https://xz-games.github.io/test/shot-g-gun.jpg",
+            "description": "用摄像头打靶：手比成手枪指向屏幕，指尖位置就是准星；手往上抖一下开枪。",
+            "genre": ["摄像头", "手势识别", "射击"],
+            "gamePlatform": "Web browser",
+            "playMode": "SinglePlayer",
+            "inLanguage": ["zh-CN", "en"]
+          }
         }
       ]
     }
@@ -251,6 +267,43 @@
   }
   .ph .q{ font-family:"Kaiti SC","KaiTi",serif; font-size:44px; color:rgba(43,51,64,.24); letter-spacing:.1em; }
 
+  /* ---------- 留言板 ---------- */
+  .talk{ margin-top:clamp(34px,7vh,64px); }
+  .talk-h{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px;
+    border-bottom:1.4px dashed rgba(43,51,64,.35); padding-bottom:10px; }
+  .talk-h h2{ flex:1 0 100%; font-family:"Kaiti SC","KaiTi","STKaiti",serif; font-size:clamp(21px,3vw,27px);
+    letter-spacing:.04em; color:var(--ink); }
+  .talk-h h2::after{ content:""; display:block; width:46px; height:2.5px; margin-top:7px;
+    background:var(--red); opacity:.5; border-radius:2px; transform:rotate(-.6deg); }
+  .talk-sub{ flex:1 1 320px; font-size:12.8px; line-height:1.7; color:var(--pencil); max-width:56ch; }
+  .talk-count{ margin-left:auto; font-size:12px; color:#94866f; letter-spacing:.04em; white-space:nowrap; }
+  .talk-form{ margin-top:18px; display:grid; gap:10px; max-width:780px; }
+  .talk-form input, .talk-form textarea{
+    font:inherit; font-size:14px; color:var(--ink); width:100%;
+    background:rgba(255,255,255,.42); border:1.5px solid rgba(43,51,64,.55);
+    border-radius:5px 9px 6px 10px; padding:10px 12px; outline:none;
+  }
+  .talk-form input{ max-width:300px; }
+  .talk-form textarea{ resize:vertical; min-height:80px; line-height:1.75; }
+  .talk-form input:focus, .talk-form textarea:focus{ border-color:var(--red); background:rgba(255,255,255,.62); }
+  .talk-b{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  #cSend{ font-family:"Kaiti SC","KaiTi",serif; font-size:15px; letter-spacing:.08em; color:#fff;
+    background:var(--red); border:1.7px solid var(--red); border-radius:5px 9px 6px 10px;
+    padding:10px 20px; cursor:pointer; box-shadow:2px 2px 0 rgba(43,51,64,.16);
+    transition:transform .1s, box-shadow .1s; }
+  #cSend:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 rgba(43,51,64,.16); }
+  #cSend:disabled{ opacity:.55; cursor:default; }
+  .talk-s{ font-size:12.5px; color:#7a6c58; }
+  .talk-list{ margin-top:20px; display:grid; gap:11px; max-width:820px; }
+  .cm{ background:rgba(255,255,255,.34); border:1.4px solid rgba(43,51,64,.30);
+    border-radius:4px 9px 5px 10px; padding:11px 14px 12px; }
+  .cm:nth-child(odd){ transform:rotate(-.18deg); }
+  .cm-h{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:5px; }
+  .cm-n{ font-family:"Kaiti SC","KaiTi",serif; font-size:14px; color:var(--red); letter-spacing:.03em; }
+  .cm-w{ font-size:11.5px; color:#94866f; white-space:nowrap; }
+  .cm-t{ font-size:13.8px; line-height:1.8; color:#4c4436; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .talk-empty{ font-size:13px; color:#8a7c63; }
+
   /* ---------- 页脚 ---------- */
   footer{
     margin-top:clamp(30px,6vh,60px); padding-top:16px;
@@ -355,6 +408,15 @@
       </div>
     </a>
 
+    <a class="card" href="test/g-gun/?v=2">
+      <div class="shot"><span class="stamp" data-i18n="b6">摄像头 · 打靶</span><img src="test/shot-g-gun.jpg" alt="Hand Gun"></div>
+      <div class="txt">
+        <h2 data-i18n="h6">指尖手枪 · HAND GUN</h2>
+        <p data-i18n="p6"></p>
+        <span class="go" data-i18n="goPlay">直接开玩 ▸</span>
+      </div>
+    </a>
+
     <a class="card" href="coming/">
       <div class="shot ph"><span class="stamp" data-i18n="b3">工坊里</span><span class="q">?</span></div>
       <div class="txt">
@@ -365,14 +427,31 @@
     </a>
   </div>
 
+  <section class="talk" id="talk">
+    <div class="talk-h">
+      <h2 data-i18n="cH">说说你的想法</h2>
+      <div class="talk-sub" data-i18n="cSub"></div>
+      <div class="talk-count" id="cCount"></div>
+    </div>
+    <form class="talk-form" id="cForm" autocomplete="off">
+      <input id="cName" type="text" maxlength="24" placeholder="你的名字（可以不填）">
+      <textarea id="cText" maxlength="400" rows="3" placeholder="想说什么都行……"></textarea>
+      <div class="talk-b">
+        <button id="cSend" type="submit">发出去</button>
+        <span class="talk-s" id="cStat"></span>
+      </div>
+    </form>
+    <div class="talk-list" id="cList"></div>
+  </section>
+
   <footer>
     <div data-i18n="f1"></div>
     <div data-i18n="f2"></div>
     <div class="sig" data-i18n="sig"></div>
-    <p class="seoline">XSZ 小游戏 · XZ Games（xz-games.github.io）—— <b>定罪之厅 Knightfall</b>（2D 黑暗奇幻像素骑士）、<b>雾钟群岛 Mistbell</b>（3D 海岛探索）、<b>裂隙线 The Sliver · 一线天</b>（2.5D 攀岩）、<b>掌心对决 Palm Duel</b>（用摄像头玩石头剪刀布）。都能在浏览器里直接玩，不用安装，手机和 iPad 也能开。</p>
+    <p class="seoline">XSZ 小游戏 · XZ Games（xz-games.github.io）—— <b>定罪之厅 Knightfall</b>（2D 黑暗奇幻像素骑士）、<b>雾钟群岛 Mistbell</b>（3D 海岛探索）、<b>裂隙线 The Sliver · 一线天</b>（2.5D 攀岩）、<b>掌心对决 Palm Duel</b>（用摄像头玩石头剪刀布）、<b>指尖手枪 Hand Gun</b>（用摄像头打靶）。都能在浏览器里直接玩，不用安装，手机和 iPad 也能开。</p>
   </footer>
   <noscript>
-    <p class="seoline">这里是 XZ Games / XSZ 小游戏：<a href="game-knightfall.html">定罪之厅 Knightfall</a>、<a href="game-mistbell.html">雾钟群岛 Mistbell</a>、<a href="game-climb.html">裂隙线 The Sliver · 一线天</a>、<a href="game-palm.html">掌心对决 Palm Duel</a>。打开 JavaScript 就能直接玩。</p>
+    <p class="seoline">这里是 XZ Games / XSZ 小游戏：<a href="game-knightfall.html">定罪之厅 Knightfall</a>、<a href="game-mistbell.html">雾钟群岛 Mistbell</a>、<a href="game-climb.html">裂隙线 The Sliver · 一线天</a>、<a href="game-palm.html">掌心对决 Palm Duel</a>、<a href="test/g-gun/">指尖手枪 Hand Gun</a>。打开 JavaScript 就能直接玩。</p>
   </noscript>
 </div>
 
@@ -399,19 +478,22 @@ var TXT = {
     sub: '小游戏 / GAMES',
     by: '钟晓山 × ChatGPT × 豆包',
     who: '钟晓山 做的',
-    lead: '这些是我自己做的小世界：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条<b>2.5D 攀岩裂缝</b>，还有一个用<b>摄像头</b>玩的实验。点一张就进去，全跑在浏览器里，不用装。',
+    lead: '这些是我自己做的小世界：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条<b>2.5D 攀岩裂缝</b>，还有两个用<b>摄像头</b>玩的小东西。点一张就进去，全跑在浏览器里，不用装。',
     aiK: '先说清楚：这游戏是「我 + 两个 AI」一起做的',
     aiT: '<div class="roles"><p><b>我（钟晓山）</b> —— 出想法、提建议、试玩，决定哪里不好玩、要不要推翻重做。</p><p><b>ChatGPT</b> —— 主要负责制作：写代码、搭场景、出美术素材。</p><p><b>豆包 Doubao</b> —— 主要负责打磨：修 bug、调节奏和手感、改界面和文字。</p></div><p class="ainote-x">写在最前面，是因为我不想让人以为这是一个人纯手搓出来的。</p>',
-    h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天', h5: '掌心对决 · PALM DUEL',
-    b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩', b5: '摄像头 · 实验',
+    h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天', h5: '掌心对决 · PALM DUEL', h6: '指尖手枪 · HAND GUN',
+    b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩', b5: '摄像头 · 实验', b6: '摄像头 · 打靶',
     p1: '像素骑士对恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏能玩。',
     p2: '第一人称海岛：森林、断崖、遗迹和野兽。爬、采、做东西，自己找路穿过整片群岛。',
     p4: '手脚拖着往上爬一条裂缝，缝宽决定指力（毫米），粉和体力会用光，三十条手工线路加一面无尽墙。iPad 能玩。',
     p3: '工坊里正在做的东西。现在没名字、没预告、没截图——做好了就出现在这儿。',
     p5: '用摄像头怎么玩一个游戏：手抬到镜头前抖两下再定住，它每帧都在读你的手形，然后出克制你的那一手。它必赢，是给你看方向的一个演示。画面只在你的设备上算。',
+    p6: '还是用摄像头，这回是打靶：手比成手枪，指尖指到屏幕哪儿，红色准星就在哪儿；手往上抖一下就是开枪。三十秒一轮，打会飘的靶。',
     h3: '新项目 · 还没公布',
-    go: '评分 & 试玩 ▸', go3: '还在做 ▸',
+    go: '评分 & 试玩 ▸', go3: '还在做 ▸', goPlay: '直接开玩 ▸',
     newtag: '新的',
+    cH: '说说你的想法',
+    cSub: '不用打分，随便写。中文、English 都行 —— bug、想法、哪一关太难、想让我加什么，都在这儿说。',
     f1: '发现 bug，或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">写在这儿 ▸</a>',
     f2: '原生 JS + Canvas + three.js 做的；美术、代码、文案都有 AI 一起动手，设计、测试和取舍是我。没有广告，不用安装。',
     sig: '— 钟晓山 · XSZ',
@@ -424,19 +506,22 @@ var TXT = {
     sub: 'GAMES',
     by: 'Xiaoshan Zhong × ChatGPT × Doubao',
     who: 'made by Xiaoshan Zhong',
-    lead: 'Three small worlds I built, plus a <b>camera experiment</b> in the corner: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can wander, a <b>2.5D crack-climbing</b> game, and rock-paper-scissors played with your bare hand. Tap a card — it all runs in the browser, nothing to install.',
+    lead: 'Three small worlds I built, plus <b>two camera experiments</b> in the corner: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can wander, a <b>2.5D crack-climbing</b> game, rock-paper-scissors played with your bare hand, and a finger-gun shooting range. Tap a card — it all runs in the browser, nothing to install.',
     aiK: 'Full disclosure: this is me + two AIs',
     aiT: '<div class="roles"><p><b>Me (Xiaoshan Zhong)</b> — the ideas, the suggestions, the playtesting; I decide what is not fun and what gets thrown out and rebuilt.</p><p><b>ChatGPT</b> — mostly the building: code, scenes, art assets.</p><p><b>Doubao</b> — mostly the polishing: bug fixes, pacing and feel, interface and copy.</p></div><p class="ainote-x">Said up front, because I would rather not let anyone think one pair of hands drew every pixel here.</p>',
-    h1: 'Knightfall · Hall of Conviction', h2: 'Mistbell Archipelago', h4: 'The Sliver', h5: 'Palm Duel',
-    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'IN THE SHOP', b4: '2.5D · CLIMB', b5: 'CAMERA · EXPERIMENT',
+    h1: 'Knightfall · Hall of Conviction', h2: 'Mistbell Archipelago', h4: 'The Sliver', h5: 'Palm Duel', h6: 'Hand Gun',
+    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'IN THE SHOP', b4: '2.5D · CLIMB', b5: 'CAMERA · EXPERIMENT', b6: 'CAMERA · RANGE',
     p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad.',
     p2: 'A first-person island: forests, cliffs, ruins, wild animals. Climb, gather, craft, find your way across the archipelago.',
     p4: 'Drag hands and feet up a crack; the width of the seam sets your grip in millimetres, chalk and stamina run out. Thirty hand-built routes plus an endless wall. Works on iPad.',
     p3: 'Something is being built in the workshop. No name, no trailer, no screenshots — it shows up here when it is ready.',
     p5: 'What a camera can be used for: hold your hand up, shake it twice, settle on a shape — it reads your hand every frame and throws the shape that beats you. It always wins; it is a demo of where I am going. Nothing leaves your device.',
+    p6: 'A camera again, this time a shooting range: make a finger gun, and the red reticle sits exactly where your fingertip points; flick your hand up to fire. Thirty seconds, moving targets.',
     h3: 'New project · unannounced',
-    go: 'REVIEWS &amp; PLAY ▸', go3: 'still building ▸',
+    go: 'REVIEWS &amp; PLAY ▸', go3: 'still building ▸', goPlay: 'PLAY NOW ▸',
     newtag: 'NEW',
+    cH: 'Tell me what you think',
+    cSub: 'No stars, no forms. English or 中文, either one — a bug, an idea, a level that is too hard, something you want me to add.',
     f1: 'Found a bug, or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a>',
     f2: 'Vanilla JS, Canvas and three.js — with AI doing a share of the code, art and writing; design, testing and the calls are mine. No ads, no installs.',
     sig: '— Xiaoshan Zhong · XSZ',
@@ -462,6 +547,7 @@ function applyLang() {
   var b = document.getElementById('langBtn');
   if (b) b.textContent = LANG === 'zh' ? 'EN' : '中文';  // 按钮上写的是「点它能切到哪种语言」
   try { localStorage.setItem('xzLang2', LANG); } catch (e) {}
+  try { document.dispatchEvent(new CustomEvent('xz:lang', { detail: { lang: LANG } })); } catch (e) {}
 }
 document.getElementById('langBtn').addEventListener('click', function () {
   LANG = LANG === 'zh' ? 'en' : 'zh';
@@ -527,5 +613,6 @@ applyLang();
   };
 })();
 </script>
+<script src="home-comments.js"></script>
 </body>
 </html>
