@@ -266,14 +266,28 @@ function flickUp(now) {
   if (rawHist.length < 4) return false;
   const n = rawHist.length;
   const last = rawHist[n - 1];
-  /* 找这次抬枪的起点：最近 420ms 里、比当前位置低（y 更大）至少 2.2% 的那个点 */
+  /* 找这次抬枪的起点：最近 230ms 里、比当前位置低（y 更大）至少 2.2% 的那个点。
+     时间窗故意短：慢慢抬手 1 秒才升 2% 这种情况，230ms 内只升了 0.5% → 不算开枪。
+     真要开枪（抖一下）2% 以上基本都在 100ms 内完成。 */
+  const lastY = last.y;
   let from = null;
   for (let i = n - 1; i >= 0; i--) {
     const b = rawHist[i];
-    if (now - b.t > 420) break;
-    if (b.y - last.y >= .022) { from = b; break; }
+    if (now - b.t > 230) break;
+    if (b.y - lastY >= .022) { from = b; break; }
+  }
+  if (!from) {
+    /* 幅度够大（5%）的抬升，给到 420ms 也算 */
+    for (let i = n - 1; i >= 0; i--) {
+      const b = rawHist[i];
+      if (now - b.t > 420) break;
+      if (b.y - lastY >= .05) { from = b; break; }
+    }
   }
   if (!from) return false;
+  /* 速度也要够：抬升速度得快过 11.5% 屏高/秒（慢慢把手抬起来不在这个量级） */
+  const dtf = Math.max(.05, (last.t - from.t) / 1000);
+  if ((last.y - from.y) / dtf > -.115) return false;
   /* 起点得是「刚才手停着的地方」 */
   const ys = [], xs = [];
   for (const b of restHist) {
