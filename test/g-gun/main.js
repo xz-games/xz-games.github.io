@@ -269,13 +269,15 @@ let noFlickUntil = 0;   /* 扣扳机开完枪后，把「食指伸直回位」�
 function resetRaw() { rawHist.length = 0; restHist.length = 0; lastGoodRaw = null; glitchUntil = 0; }
 function medOf2(arr) { const s = arr.slice().sort((a, b) => a - b); return s[s.length >> 1]; }
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
-/* 转手腕 = 手绕手腕转角度。
+/* 转手腕 = 手绕手腕转角度，而且**只能是往上转**。
    两条路：
-     ① 抖一下：230ms 内转过 11°，转速过 85°/秒（抬枪口一下通常是 20~40°、200~300°/秒）；
-     ② 转得多：420ms 内转过 20°，转速过 60°/秒。
+     ① 抖一下：230ms 内转过 8°，转速过 70°/秒；
+     ② 转得多：420ms 内转过 15°，转速过 50°/秒。
+   还要过「往上」这道闸：这条轴朝上的程度 u 必须真的变大（手已经竖直时放宽到「别变差」），
+   所以往左转、往右转、往下压都不算——它们要么 u 不变，要么 u 变小。
    慢慢把手腕转过去（30°/秒 这种，瞄准时随手动）两条都不满足 → 不开枪。 */
-const FLICK_DEG = 11, FLICK_RATE = 85;
-const FLICK_DEG_BIG = 20, FLICK_RATE_BIG = 60;
+const FLICK_DEG = 7.5, FLICK_RATE = 50;
+const FLICK_DEG_BIG = 14, FLICK_RATE_BIG = 40;
 function flickUp(now) {
   if (now < noFlickUntil) return false;
   if (rawHist.length < 4) return false;
@@ -300,9 +302,12 @@ function flickUp(now) {
   /* 转速要够：慢慢把手转过去（瞄准时顺手一动）不该开枪 */
   const dtf = Math.max(.05, (last.t - from.t) / 1000);
   if (Math.abs(hit.d) / dtf < rate) return false;
-  /* 得是往上转：朝上的程度不能变差（往下压手、横甩都不算） */
+  /* 只认往上转：轴「朝上的程度」u = -ay/|a| 必须变大。
+     往左转、往右转 u 几乎不变，往下压 u 变小 → 都不算。
+     手已经快竖直（u>0.93）时往上转不动多少，这时只要求「没变差」。 */
   const uF = -from.ay / from.an, uL = -last.ay / last.an;
-  if (uL - uF < -.06) return false;
+  const need = uF > .93 ? 0 : .02;
+  if (uL - uF < need) return false;
   /* 转之前手得是稳的：角度没在乱跳（排除识别跳点） */
   const pre = [];
   for (const b of rawHist) { const d = from.t - b.t; if (d >= 0 && d <= 320 && b.an > .03) pre.push(b.ang); }
@@ -778,6 +783,7 @@ window.__GUN = {
   shootStart: (x, y) => shootStart(x, y),
   aimAt: (x, y) => { S.aimS = { x, y }; },
   intent: () => ({ flick: flickUp(performance.now()), pull: triggerPull(performance.now()) }),
+  raw: () => rawHist.map(b => ({ t: +b.t.toFixed(0), ang: +(b.ang * 180 / Math.PI).toFixed(1), ay: +b.ay.toFixed(3), an: +b.an.toFixed(3), q: +b.q.toFixed(2) })),
   clearTargets: () => { S.targets = []; },
   setTime: (v) => { S.time = v; },
   lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; }
