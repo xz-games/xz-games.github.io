@@ -20,7 +20,7 @@ const TXT = {
     docTitle: 'Hand Gun — point with your finger, shoot with a flick',
     docDesc: 'A webcam shooting range: make a finger gun, aim it at the screen, flick your hand up to fire.',
     tagline: 'HAND GUN · CAMERA RANGE',
-    hint: 'Make a finger gun, point it at the screen, flick your hand up to fire',
+    hint: 'Make a finger gun and point it at the screen. Fire = flick your hand up, or snap your index finger down like a trigger',
     lblScore: 'HITS', lblTime: 'SEC',
     btnPlay: 'Start round', btnCal: 'Calibrate', btnStop: 'Camera off',
     note: 'The video is processed on your device only and never uploaded; hand tracking runs in your browser (MediaPipe).',
@@ -30,7 +30,7 @@ const TXT = {
     edge: 'Move back — hand at the edge',
     bigIdle: 'HAND GUN',
     subIdle: 'Point with a finger gun. The red dot is exactly where your fingertip points — the app works that out from the camera, not from what phone you own.',
-    playSub: 'Point at a target, then flick your hand up to shoot',
+    playSub: 'Point at a target. Shoot = flick your hand up, or snap your index finger down',
     calibBig: 'CALIBRATE',
     calibSub: 'Make a finger gun and hold the fingertip on the dot until it locks. Three dots: top-left, top-right, bottom-middle.',
     calibHold: 'Hold it still…',
@@ -39,7 +39,7 @@ const TXT = {
     calCleared: 'Calibration cleared — the dot is back on your fingertip',
     startT: 'START',
     againT: 'PLAY AGAIN',
-    startHint: 'aim here · flick your hand up to fire',
+    startHint: 'aim here · flick up or pull your finger to fire',
     overBig: 'Time!',
     overSub: 'Hits {h} · shots {s} · best {b}',
     missAll: 'No hits yet — aim at a target and flick your hand up',
@@ -52,7 +52,7 @@ const TXT = {
     docTitle: '指尖手枪 HAND GUN —— 用手指瞄准，抖一下开枪',
     docDesc: '摄像头打靶：比个手枪手势指向屏幕，手往上抖一下开枪。',
     tagline: '指尖手枪 · 摄像头靶场',
-    hint: '比个手枪手势指向屏幕，手往上抖一下就是开枪',
+    hint: '比个手枪手势指向屏幕。开枪：手往上抖一下，或者食指往下一扣（像扣扳机）',
     lblScore: '命中', lblTime: '秒',
     btnPlay: '开始一轮', btnCal: '校准', btnStop: '关闭摄像头',
     note: '画面只在你自己的设备上算，不上传；手部识别在浏览器里跑（MediaPipe）。',
@@ -62,7 +62,7 @@ const TXT = {
     edge: '往后退一点——手到画面边上了',
     bigIdle: '指尖手枪',
     subIdle: '比个手枪手势瞄准。红点就是你指尖指到的位置——它靠摄像头自己算，不管你是手机还是外接屏。',
-    playSub: '对准目标，手往上抖一下开枪',
+    playSub: '对准目标。开枪：手往上抖一下，或食指往下一扣',
     calibBig: '校准',
     calibSub: '比成手枪，指尖按在红点上别动，等它收下。一共三个点：左上、右上、下方中间。',
     calibHold: '别动，正在收…',
@@ -71,7 +71,7 @@ const TXT = {
     calCleared: '已清除校准 —— 红点又贴回你的指尖了',
     startT: '开始',
     againT: '再来一轮',
-    startHint: '对准这里，手往上抖一下',
+    startHint: '对准这里 · 抖一下或扣一下食指',
     overBig: '时间到',
     overSub: '命中 {h} · 开枪 {s} · 最好 {b}',
     missAll: '一发没中——先对准目标，再把手往上抖',
@@ -227,33 +227,48 @@ function pushHist(now, p) {
   hist.push({ t: now, x: p.x, y: p.y });
   while (hist.length && now - hist[0].t > 420) hist.shift();
 }
-/* 抖一下 = 往上抬一截。两条都认：
-   ① 120ms 内往上冲得够快；② 手抬得慢一点，200ms 内一共往上抬了 5% 屏高、而且方向是往上不是横扫。
-   用平滑后的轨迹算，手停着时的检测噪声不会自己开枪。 */
-function refAt(ms) {
-  if (!hist.length) return null;
-  const last = hist[hist.length - 1];
-  for (let i = hist.length - 1; i >= 0; i--) {
-    if (last.t - hist[i].t >= ms) return hist[i];
+/* ---------------- 开枪判定 ----------------
+   三条路任意一条成立就开火，都是「想开枪」的自然动作：
+   ① 抬手：一帧之内指尖往上一跳（1.8% 屏高以上）—— 最快、跟帧率无关；
+   ② 抬手：250ms 内整体抬了 2.2% 屏高，而且方向是往上不是横扫；
+   ③ 扣扳机：食指快速弯下去（指尖到手腕的距离相对食指根缩短 30%）。
+   判定用没平滑过的原始指尖，不然轻轻一抖会被中值+平滑吃掉。 */
+const rawHist = [];
+function rawRef(now, ms) {
+  if (!rawHist.length) return null;
+  for (let i = rawHist.length - 1; i >= 0; i--) {
+    if (now - rawHist[i].t >= ms) return rawHist[i];
   }
-  return hist[0];
+  return rawHist[0];
+}
+function pushRaw(now, x, y, q) {
+  rawHist.push({ t: now, x, y, q });
+  while (rawHist.length && now - rawHist[0].t > 420) rawHist.shift();
 }
 function flickUp(now) {
-  if (hist.length < 3) return false;
-  const last = hist[hist.length - 1];
-  const a = refAt(120);
-  if (a && a !== last) {
-    const dt = Math.max(.06, (last.t - a.t) / 1000);
-    const vy = (last.y - a.y) / dt;
-    if (vy < -.30 && (last.y - a.y) < -.026) return true;
-  }
-  const b = refAt(200);
+  if (rawHist.length < 2) return false;
+  const last = rawHist[rawHist.length - 1];
+  const prev = rawHist[rawHist.length - 2];
+  const dtp = (last.t - prev.t) / 1000;
+  /* ① 一帧就跳上去 */
+  const sy = last.y - prev.y, sx = last.x - prev.x;
+  if (dtp <= .10 && sy < -.024 && Math.abs(sx) < Math.abs(sy) * 1.7) return true;
+  /* ② 一小段时间内整体往上 */
+  const b = rawRef(now, 250);
   if (b && b !== last) {
     const dy = last.y - b.y, dx = last.x - b.x;
-    if (dy < -.05 && Math.abs(dx) < Math.abs(dy) * 1.4) return true;
+    if (dy < -.022 && Math.abs(dx) < Math.abs(dy) * 1.7) return true;
   }
   return false;
 }
+function triggerPull(now) {
+  if (rawHist.length < 3) return false;
+  const last = rawHist[rawHist.length - 1];
+  let mx = 0;
+  for (const b of rawHist) { if (now - b.t <= 360 && b.q > mx) mx = b.q; }
+  return mx > .9 && last.q > .2 && last.q < mx * .70 && (mx - last.q) > .45;
+}
+function fireIntent(now) { return flickUp(now) || triggerPull(now); }
 
 /* ---- 抗抖：5 帧中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
 const tipBuf = [];
@@ -299,7 +314,7 @@ function updateTargets(dt) {
 /* ---------------- 开火 ---------------- */
 function fire() {
   if (S.mode !== 'play' || S.cool > 0) return false;
-  S.cool = .34; S.flash = .12; S.recoil = 1; S.shots++;
+  S.cool = .24; S.flash = .12; S.recoil = 1; S.shots++; rawHist.length = 0;   /* 开完一枪重置判定轨迹，避免连发 */
   const ax = S.aimS.x, ay = S.aimS.y;
   let hit = null;
   for (const g of S.targets) {
@@ -372,16 +387,23 @@ function readHand(now) {
   const lm = window.__GUN && window.__GUN.fakeHand ? window.__GUN.fakeHand() : hands[0];
   const g = handGun(lm);
   S.gunOk = !!(g.ok);
-  if (!lm) { S.atEdge = false; hist.length = 0; tipBuf.length = 0; return; }
+  if (!lm) { S.atEdge = false; hist.length = 0; tipBuf.length = 0; rawHist.length = 0; return; }
   const edge = g.tip.x < .03 || g.tip.x > .97 || g.tip.y < .03 || g.tip.y > .97;
   S.atEdge = edge;
+
+  /* 原始指尖（不平滑）：开枪判定用，映射到屏幕坐标 */
+  const rawM = mapAim(g.tip.x, g.tip.y);
+  const w0 = lm[0], m5 = lm[5], t8 = lm[8];
+  const dw = Math.max(1e-4, Math.hypot(m5.x - w0.x, m5.y - w0.y));
+  const q = Math.hypot(t8.x - w0.x, t8.y - w0.y) / dw;   /* 食指伸得越直越大；扣下去就变小 */
+  pushRaw(now, rawM.x, rawM.y, q);
 
   const tip = smoothTip(g.tip.x, g.tip.y);      /* 中值后的指尖（摄像头坐标） */
   const m = mapAim(tip.x, tip.y);               /* 映射到屏幕 */
   S.aimMed = m;
   followAim(m);                                 /* 准星只跟着真实移动走 */
   S.aim = { x: S.aimS.x, y: S.aimS.y };
-  pushHist(now, m);                             /* 开枪判定看的是这条平滑轨迹 */
+  pushHist(now, m);                             /* 开始靶判定要看「抬枪之前」的准星 */
 
   if (S.mode === 'calib' && S.calIdx < CAL_MARKS.length) {
     const mark = CAL_MARKS[S.calIdx];
@@ -403,9 +425,10 @@ function readHand(now) {
     return;
   }
 
-  if (S.mode === 'play' && S.gunOk && S.cool <= 0 && flickUp(now)) { fire(); return; }
+  /* 手在画面里就能开火（不再要求摆出完美的「手枪」姿势），这样不会因为姿势差一点就开不出枪 */
+  if (S.mode === 'play' && S.cool <= 0 && fireIntent(now)) { fire(); return; }
   /* 待机 / 一轮结束：对着屏幕上的「开始」靶开一枪就开打 */
-  if ((S.mode === 'idle' || S.mode === 'over') && S.gunOk && S.cool <= 0 && flickUp(now)) shootStart();
+  if ((S.mode === 'idle' || S.mode === 'over') && S.cool <= 0 && fireIntent(now)) shootStart();
 }
 
 /* ---------------- 轮次 ---------------- */
@@ -692,6 +715,7 @@ window.__GUN = {
   startCircle: () => startCircle(),
   shootStart: (x, y) => shootStart(x, y),
   aimAt: (x, y) => { S.aimS = { x, y }; },
+  intent: () => ({ flick: flickUp(performance.now()), pull: triggerPull(performance.now()) }),
   clearTargets: () => { S.targets = []; },
   setTime: (v) => { S.time = v; },
   lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; }
