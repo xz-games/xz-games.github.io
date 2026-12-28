@@ -268,6 +268,24 @@
   .ph .q{ font-family:"Kaiti SC","KaiTi",serif; font-size:44px; color:rgba(43,51,64,.24); letter-spacing:.1em; }
 
   /* ---------- 留言板 ---------- */
+  .road{ margin-top:clamp(26px,5vh,46px); position:relative;
+    border:1.7px solid var(--ink); background:linear-gradient(180deg,#fbf5e7,#f5ecda);
+    padding:clamp(16px,2.4vw,24px) clamp(16px,2.6vw,26px); }
+  .road::before{ content:""; position:absolute; left:-1px; top:-1px; width:58px; height:5px; background:var(--red); }
+  .road-k{ font-size:11.5px; letter-spacing:.14em; color:var(--red); }
+  .road h2{ margin-top:8px; font-family:"Kaiti SC","KaiTi","STKaiti",serif;
+    font-size:clamp(20px,2.7vw,25px); letter-spacing:.03em; color:var(--ink); }
+  .road p{ margin-top:9px; font-size:14px; line-height:1.85; color:var(--ink2); max-width:70ch; }
+  .road p b{ color:var(--ink); font-weight:700; border-bottom:2px solid rgba(179,55,44,.35); }
+  .road-ideas{ margin-top:14px; display:flex; flex-wrap:wrap; gap:8px; }
+  .road-ideas .chip{ font:inherit; font-size:12.5px; line-height:1.2; color:var(--ink); cursor:pointer;
+    background:var(--paper2); border:1.4px solid rgba(43,51,64,.45); border-radius:999px;
+    padding:6px 13px; transition:background .15s,border-color .15s,transform .1s; }
+  .road-ideas .chip:hover{ background:#fffdf6; border-color:var(--red); }
+  .road-ideas .chip:active{ transform:translateY(1px); }
+  .road-go{ display:inline-block; margin-top:14px; font-size:13px; color:var(--red);
+    text-decoration:none; border-bottom:1.5px solid rgba(179,55,44,.4); padding-bottom:2px; }
+  .road-go:hover{ border-bottom-color:var(--red); }
   .talk{ margin-top:clamp(34px,7vh,64px); }
   .talk-h{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px;
     border-bottom:1.4px dashed rgba(43,51,64,.35); padding-bottom:10px; }
@@ -427,6 +445,20 @@
     </a>
   </div>
 
+  <section class="road" id="road">
+    <div class="road-k" data-i18n="rdK"></div>
+    <h2 data-i18n="rdH"></h2>
+    <p data-i18n="rdP"></p>
+    <div class="road-ideas" id="rdIdeas">
+      <button class="chip" type="button" data-idea="rd1" data-i18n="rd1"></button>
+      <button class="chip" type="button" data-idea="rd2" data-i18n="rd2"></button>
+      <button class="chip" type="button" data-idea="rd3" data-i18n="rd3"></button>
+      <button class="chip" type="button" data-idea="rd4" data-i18n="rd4"></button>
+      <button class="chip" type="button" data-idea="rd5" data-i18n="rd5"></button>
+    </div>
+    <a class="road-go" href="#talk" id="rdGo" data-i18n="rdGo"></a>
+  </section>
+
   <section class="talk" id="talk">
     <div class="talk-h">
       <h2 data-i18n="cH">说说你的想法</h2>
@@ -488,12 +520,21 @@ var TXT = {
     p4: '手脚拖着往上爬一条裂缝，缝宽决定指力（毫米），粉和体力会用光，三十条手工线路加一面无尽墙。iPad 能玩。',
     p3: '工坊里正在做的东西。现在没名字、没预告、没截图——做好了就出现在这儿。',
     p5: '用摄像头怎么玩一个游戏：手抬到镜头前抖两下再定住，它每帧都在读你的手形，然后出克制你的那一手。它必赢，是给你看方向的一个演示。画面只在你的设备上算。',
-    p6: '还是用摄像头，这回是打靶：手比成手枪，指尖指到屏幕哪儿，红色准星就在哪儿；手往上抖一下就是开枪。三十秒一轮，打会飘的靶。',
+    p6: '还是用摄像头，这回是打靶：手比成手枪，指尖指到屏幕哪儿，红色准星就在哪儿；手腕不用动，把手指的角度往上转（枪口抬起来）就是开枪。三十秒一轮，打会飘的靶。',
     h3: '新项目 · 还没公布',
     go: '评分 & 试玩 ▸', go3: '还在做 ▸', goPlay: '直接开玩 ▸',
     newtag: '新的',
     cH: '说说你的想法',
     cSub: '不用打分，随便写。中文、English 都行 —— bug、想法、哪一关太难、想让我加什么，都在这儿说。',
+    rdK: '方向 · 接下来做什么',
+    rdH: '摄像头这条线，是我接下来要走的方向',
+    rdP: '《指尖手枪》不是终点，是给这个方向做的一个样本：<b>不用手柄、不用点屏幕，摄像头看着你，你的手就是控制器</b>。接下来做什么，我想听玩过的你来说——想玩什么、哪里别扭、哪个想法更值得做，都行。点下面的想法就能直接写进留言框。',
+    rd1: '手势切水果',
+    rd2: '隔空打乒乓',
+    rd3: '用手接住掉下来的东西',
+    rd4: '用身体躲障碍',
+    rd5: '手势弹琴 / 打鼓',
+    rdGo: '在下面留言，说你想玩什么 ▸',
     f1: '发现 bug，或者觉得哪里不公平？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">写在这儿 ▸</a>',
     f2: '原生 JS + Canvas + three.js 做的；美术、代码、文案都有 AI 一起动手，设计、测试和取舍是我。没有广告，不用安装。',
     sig: '— 钟晓山 · XSZ',
@@ -516,12 +557,21 @@ var TXT = {
     p4: 'Drag hands and feet up a crack; the width of the seam sets your grip in millimetres, chalk and stamina run out. Thirty hand-built routes plus an endless wall. Works on iPad.',
     p3: 'Something is being built in the workshop. No name, no trailer, no screenshots — it shows up here when it is ready.',
     p5: 'What a camera can be used for: hold your hand up, shake it twice, settle on a shape — it reads your hand every frame and throws the shape that beats you. It always wins; it is a demo of where I am going. Nothing leaves your device.',
-    p6: 'A camera again, this time a shooting range: make a finger gun, and the red reticle sits exactly where your fingertip points; flick your hand up to fire. Thirty seconds, moving targets.',
+    p6: 'A camera again, this time a shooting range: make a finger gun and the red reticle sits exactly where your fingertip points. Keep your wrist still and swing the muzzle up to fire. Thirty seconds, moving targets.',
     h3: 'New project · unannounced',
     go: 'REVIEWS &amp; PLAY ▸', go3: 'still building ▸', goPlay: 'PLAY NOW ▸',
     newtag: 'NEW',
     cH: 'Tell me what you think',
     cSub: 'No stars, no forms. English or 中文, either one — a bug, an idea, a level that is too hard, something you want me to add.',
+    rdK: 'DIRECTION · WHAT COMES NEXT',
+    rdH: 'The camera is where I am heading next',
+    rdP: 'Hand Gun is not the destination — it is a sample of the direction: <b>no controller, no tapping the screen. The camera watches you, and your hand is the controller.</b> What should come next is something I want to hear from people who played it — what you want to play, what felt off, which idea is worth the time. Tap an idea below and it drops straight into the comment box.',
+    rd1: 'Fruit ninja with your hand',
+    rd2: 'Air ping-pong',
+    rd3: 'Catch falling things',
+    rd4: 'Dodge with your body',
+    rd5: 'Hand piano / drums',
+    rdGo: 'Leave a note below — tell me what to build ▸',
     f1: 'Found a bug, or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a>',
     f2: 'Vanilla JS, Canvas and three.js — with AI doing a share of the code, art and writing; design, testing and the calls are mine. No ads, no installs.',
     sig: '— Xiaoshan Zhong · XSZ',
@@ -566,6 +616,32 @@ function tone(){
   } catch (e) {}
 }
 applyLang();
+
+// ── 方向区：点一个想法，直接写进下面的留言框 ──
+(function () {
+  var box = document.getElementById('rdIdeas');
+  var ta = document.getElementById('cText');
+  var form = document.getElementById('cForm');
+  if (!box || !ta) return;
+  function fill(idea) {
+    var pre = LANG === 'zh' ? '我想玩：' : 'I want to play: ';
+    ta.value = pre + idea + (LANG === 'zh' ? ' —— ' : ' — ');
+    if (form) { try { form.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { form.scrollIntoView(); } }
+    setTimeout(function () {
+      ta.focus();
+      try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
+    }, 260);
+  }
+  box.addEventListener('click', function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest('.chip') : null;
+    if (!chip) return;
+    fill(chip.textContent.trim());
+  });
+  var go = document.getElementById('rdGo');
+  if (go) go.addEventListener('click', function () {
+    setTimeout(function () { ta.focus(); }, 280);
+  });
+})();
 
 // ── 新游戏提醒（浏览器通知；只能在页面打开时弹） ──
 (function () {
