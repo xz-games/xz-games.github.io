@@ -35,7 +35,8 @@ const TXT = {
     calibSub: 'Make a finger gun and hold the fingertip on the dot until it locks. Three dots: top-left, top-right, bottom-middle.',
     calibHold: 'Hold it still…',
     calibDone: 'Calibrated — now it knows your camera',
-    calibNone: 'Not calibrated yet: the dot works, but it may sit a little off on your screen',
+    calibNone: 'No calibration needed — the dot sits right on your fingertip',
+    calCleared: 'Calibration cleared — the dot is back on your fingertip',
     startT: 'START',
     againT: 'PLAY AGAIN',
     startHint: 'aim here · flick your hand up to fire',
@@ -66,7 +67,8 @@ const TXT = {
     calibSub: '比成手枪，指尖按在红点上别动，等它收下。一共三个点：左上、右上、下方中间。',
     calibHold: '别动，正在收…',
     calibDone: '校准好了——它现在认识你的摄像头了',
-    calibNone: '还没校准：红点能打，但在你的屏幕上可能偏一点',
+    calibNone: '不用校准：红点就贴在你的指尖上',
+    calCleared: '已清除校准 —— 红点又贴回你的指尖了',
     startT: '开始',
     againT: '再来一轮',
     startHint: '对准这里，手往上抖一下',
@@ -167,9 +169,9 @@ async function startModel() {
 }
 function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'; }
 
-/* ---------------- 校准 ---------------- */
+/* ---------------- 校准 / 映射 ---------------- */
 const CAL_MARKS = [{ x: .2, y: .26 }, { x: .8, y: .30 }, { x: .5, y: .78 }];
-const CAL_KEY = 'xg.gun.cal.v1';
+const CAL_KEY = 'xg.gun.cal.v2';   /* v2：默认改成「红点贴在指尖上」，旧版拟合全部作废 */
 
 function loadCal() {
   try { const o = JSON.parse(localStorage.getItem(CAL_KEY) || 'null'); if (o && isFinite(o.ax) && isFinite(o.bx)) return o; } catch (e) { }
@@ -177,9 +179,19 @@ function loadCal() {
 }
 function saveCal(c) { try { localStorage.setItem(CAL_KEY, JSON.stringify(c)); } catch (e) { } }
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+/* 背景画面是「铺满 + 镜像」画的：把摄像头里的点按同一套变换搬到屏幕上，
+   红点就会正好压在你画面里的指尖上（不是另算一套坐标）。 */
+function overlayMap(cx, cy) {
+  const vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+  const scale = Math.max(W / vw, H / vh);
+  const dw = vw * scale, dh = vh * scale;
+  const sx = W - ((W - dw) / 2 + cx * dw);      /* 镜像 */
+  const sy = (H - dh) / 2 + cy * dh;
+  return { x: clamp01(sx / W), y: clamp01(sy / H) };
+}
 function mapAim(cx, cy) {
   const c = S.cal;
-  if (!c) return { x: clamp01(1 - cx), y: clamp01(cy) };  /* 没校准：默认镜像直映 */
+  if (!c) return overlayMap(cx, cy);
   return { x: clamp01(c.ax * cx + c.bx), y: clamp01(c.ay * cy + c.by) };
 }
 function fitCal(pts) {
@@ -215,24 +227,32 @@ function pushHist(now, p) {
   hist.push({ t: now, x: p.x, y: p.y });
   while (hist.length && now - hist[0].t > 420) hist.shift();
 }
-/* 抖一下 = 120ms 内往上冲够一段，而且冲之前那一小段是静的。
+/* 抖一下 = 往上抬一截。两条都认：
+   ① 120ms 内往上冲得够快；② 手抬得慢一点，200ms 内一共往上抬了 5% 屏高、而且方向是往上不是横扫。
    用平滑后的轨迹算，手停着时的检测噪声不会自己开枪。 */
-function flickUp(now) {
-  if (hist.length < 4) return false;
+function refAt(ms) {
+  if (!hist.length) return null;
   const last = hist[hist.length - 1];
-  let ref = null;
-  for (let i = hist.length - 1; i >= 0; i--) { if (last.t - hist[i].t >= 120) { ref = hist[i]; break; } }
-  if (!ref) return false;
-  const dt = Math.max(.06, (last.t - ref.t) / 1000);
-  const vy = (last.y - ref.y) / dt;                       /* 负数 = 往上 */
-  if (!(vy < -.42 && (last.y - ref.y) < -.038)) return false;
-  let lo = 9, hi = -9;
-  for (const h of hist) {
-    if (last.t - h.t >= 240 || last.t - h.t < 120) continue;
-    if (h.y < lo) lo = h.y;
-    if (h.y > hi) hi = h.y;
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (last.t - hist[i].t >= ms) return hist[i];
   }
-  return (hi - lo) < .05;                                 /* 抬手前 120~240ms 基本没在动 */
+  return hist[0];
+}
+function flickUp(now) {
+  if (hist.length < 3) return false;
+  const last = hist[hist.length - 1];
+  const a = refAt(120);
+  if (a && a !== last) {
+    const dt = Math.max(.06, (last.t - a.t) / 1000);
+    const vy = (last.y - a.y) / dt;
+    if (vy < -.30 && (last.y - a.y) < -.026) return true;
+  }
+  const b = refAt(200);
+  if (b && b !== last) {
+    const dy = last.y - b.y, dx = last.x - b.x;
+    if (dy < -.05 && Math.abs(dx) < Math.abs(dy) * 1.4) return true;
+  }
+  return false;
 }
 
 /* ---- 抗抖：5 帧中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
@@ -589,8 +609,24 @@ function startCalib() {
   UI.sub.textContent = t('calibSub');
   UI.btnPlay.disabled = true;
 }
+function clearCal() {
+  S.cal = null;
+  try { localStorage.removeItem(CAL_KEY); } catch (e) { }
+  if (S.mode === 'calib') S.mode = 'idle';
+  toIdleText();
+  UI.sub.textContent = t('calCleared');
+}
+
 UI.btnPlay.onclick = () => { if (S.mode !== 'play') { if (!camReady || !landmarker) { UI.sub.textContent = t('loading'); return; } startPlay(); } };
-UI.btnCal.onclick = () => startCalib();
+/* 短按 = 校准；长按 0.7 秒 = 清除校准（回到「红点贴指尖」） */
+let calHoldT = 0, calWasHold = false;
+UI.btnCal.addEventListener('pointerdown', () => {
+  calHoldT = setTimeout(() => { calHoldT = 0; calWasHold = true; clearCal(); }, 700);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+  UI.btnCal.addEventListener(ev, () => { if (calHoldT) { clearTimeout(calHoldT); calHoldT = 0; } });
+});
+UI.btnCal.onclick = () => { if (calWasHold) { calWasHold = false; return; } startCalib(); };
 UI.btnStop.onclick = () => stopCam();
 $('#langBtn').onclick = () => {
   LANG = LANG === 'zh' ? 'en' : 'zh';
