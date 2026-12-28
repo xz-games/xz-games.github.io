@@ -65,12 +65,12 @@ sun.shadow.radius = 1.4;
 scene.add(sun);
 const hemi = new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72);
 scene.add(hemi);
-const fill = new THREE.DirectionalLight(0xc7d2e0, 0.49);
+const fill = new THREE.DirectionalLight(0xc7d2e0, 0.58);
 /* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
 const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
 scene.add(rim);
 /* 人物专属聚光：跟着镜头偏上左，光斑只罩住攀爬者，人物在任何关卡都有明暗结构 */
-const charKey = new THREE.SpotLight(0xfff3e6, 7.5, 30, 0.34, 0.80, 1.3);
+const charKey = new THREE.SpotLight(0xfff3e6, 26, 30, 0.34, 0.80, 1.3);
 charKey.castShadow = false;
 scene.add(charKey);
 scene.add(charKey.target);
@@ -2370,19 +2370,10 @@ const TEX = {
     /* 一道侧缝 + 下摆反光条（只在躯干上读得对，腿上是袖口的观感） */
     g.strokeStyle = 'rgba(120,48,8,.26)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(S * .5, 0); g.lineTo(S * .5, S); g.stroke();
-    
-    
-    // Woven rear panel and a small reflective peak emblem.
-    g.save(); g.scale(S,S);
-    g.beginPath(); g.moveTo(.365,.64); g.quadraticCurveTo(.5,.552,.635,.64);
-    g.lineTo(.62,.875);g.lineTo(.38,.875);g.closePath();
-    g.fillStyle='rgba(255,166,87,.13)';g.fill();
-    g.strokeStyle='rgba(92,43,26,.30)';g.lineWidth=.003;g.stroke();
-    g.beginPath();g.moveTo(.469,.70);g.lineTo(.49,.746);g.lineTo(.5,.726);
-    g.lineTo(.508,.75);g.lineTo(.53,.70);g.lineTo(.52,.70);g.lineTo(.508,.727);
-    g.lineTo(.50,.706);g.lineTo(.49,.724);g.lineTo(.480,.70);g.closePath();
-    g.fillStyle='#fbe4c3';g.fill();
-    g.restore();
+    g.fillStyle = 'rgba(212,224,230,.26)'; g.fillRect(0, S * .885, S, S * .014);
+    g.fillStyle = 'rgba(70,32,10,.16)'; g.fillRect(0, S * .903, S, 1);
+    g.fillStyle = '#c9541a'; g.fillRect(S * .44, S * .42, S * .12, S * .055);
+    g.fillStyle = 'rgba(255,255,255,.42)'; g.fillRect(S * .455, S * .445, S * .09, 2);
     vignette(g, S, .22);
   }),
   pants: texCanvas(512, (g, S) => {
@@ -2732,7 +2723,6 @@ function holdTint(h) {
   col.offsetHSL(0, -0.23, -0.058);
   return col;
 }
-const holdSurfaces = new WeakMap();
 function buildHoldField(w) {
   const hook = H();
   if (!hook || !hook.holdOutline) return;
@@ -2772,7 +2762,6 @@ function buildHoldField(w) {
       }
       return d;
     })();
-    holdSurfaces.set(h,-dMinHolds+top);
     _hc.set(holdTint(h));
     const base = PP.length / 3;
     const wx = h.x - w.width / 2, wy = h.y - w.height / 2;
@@ -2882,19 +2871,243 @@ function whiteColors(g) {
   if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
   return g;
 }
+/* 离线 SDF 雕刻的人物部件：base64 量化数据 → BufferGeometry */
+const FIG = (function () {
+  const src = window.FIGMESH || {}, out = {};
+  const bytes = (str) => { const bin = atob(str), n = bin.length, u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return u; };
+  for (const k in src) {
+    const d = src[k], n = d.n;
+    const pb = bytes(d.pos), nb = bytes(d.nrm), ub = bytes(d.uv), cb = bytes(d.col), ib = bytes(d.idx);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
+    const pi = new Int16Array(pb.buffer, 0, n * 3), ni = new Int8Array(nb.buffer, 0, n * 3), ui = new Uint16Array(ub.buffer, 0, n * 2);
+    for (let i = 0; i < n * 3; i++) { pos[i] = pi[i] / 1000; nor[i] = ni[i] / 127; col[i] = cb[i] / 255; }
+    for (let i = 0; i < n * 2; i++) uv[i] = ui[i] / 65535;
+    const ix = new Uint16Array(ib.buffer.slice(ib.byteOffset, ib.byteOffset + ib.length));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
+    out[k] = g;
+  }
+  return out;
+})();
+/* 有肉的手臂：等径圆柱是“塑料管”感的根源。
+   沿 +y 0..1 采一排截面，半径按解剖走：三角肌鼓包 → 肱二头肌 → 收细到肘；
+   前臂从肘后略宽 → 前臂肌腹 → 收细到腕。截面略扁（前后比左右窄一点）。
+   控制点用平滑插值，避免在关键点出现折角。keys: [半径, 前后压扁比, 段长权重] */
+function limbTube(keys, radial, rings) {
+  const n = keys.length - 1, w = [0];
+  for (let i = 0; i < n; i++) w.push(w[i] + keys[i][2]);
+  const total = w[n] || 1;
+  const at = t => {
+    let k = 0;
+    while (k < n - 1 && t * total > w[k + 1]) k++;
+    const a = keys[k], b = keys[k + 1];
+    const span = (w[k + 1] - w[k]) || 1;
+    const u = Math.min(1, Math.max(0, (t * total - w[k]) / span));
+    const e = u * u * (3 - 2 * u);
+    return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+  };
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, p = at(t);
+    for (let j = 0; j <= radial; j++) {
+      const a = j / radial * Math.PI * 2;
+      pos.push(Math.sin(a) * p[0], t, Math.cos(a) * p[0] * p[1]);
+      uv.push(j / radial, t);
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return whiteColors(g);
+}
+/* 上臂：肩头三角肌最粗，肱二头肌一个缓鼓，到肘收到最细 */
+const armUG = limbTube([
+  [0.0365, 0.98, 0.05],
+  [0.0455, 0.96, 0.10],
+  [0.0440, 0.94, 0.14],
+  [0.0405, 0.93, 0.16],
+  [0.0375, 0.92, 0.16],
+  [0.0335, 0.92, 0.12],
+  [0.0310, 0.93, 0.06]
+], 18, 26);
+/* 前臂：肘后一点肉，前臂肌腹鼓一下，到腕最细 */
+const armLG = limbTube([
+  [0.0335, 0.90, 0.06],
+  [0.0385, 0.89, 0.13],
+  [0.0378, 0.88, 0.15],
+  [0.0330, 0.86, 0.14],
+  [0.0280, 0.85, 0.12],
+  [0.0228, 0.86, 0.07]
+], 18, 26);
+
+/* 大腿：根粗、髌上收细（暂未启用） */
+const thighG = limbTube([
+  [0.062, 0.96, 0.07],
+  [0.066, 0.96, 0.15],
+  [0.061, 0.95, 0.16],
+  [0.053, 0.95, 0.14],
+  [0.048, 0.96, 0.09]
+], 18, 24);
+/* 小腿：膝下略宽，小腿肚一个鼓包，收细到踝 */
+const shinG = limbTube([
+  [0.045, 0.92, 0.05],
+  [0.049, 0.92, 0.11],
+  [0.045, 0.91, 0.14],
+  [0.034, 0.90, 0.12],
+  [0.026, 0.92, 0.08]
+], 18, 24);
+
+/* 腿：髋部最粗、膝上收、膝下小腿肚再鼓一下、踝最细 */
+const legUpG = limbTube([
+  [0.076, 0.94, 0.10],
+  [0.079, 0.94, 0.18],
+  [0.070, 0.93, 0.20],
+  [0.059, 0.94, 0.18],
+  [0.053, 0.95, 0.12]
+], 20, 26);
+const legLoG = limbTube([
+  [0.055, 0.94, 0.08],
+  [0.060, 0.93, 0.14],
+  [0.054, 0.92, 0.18],
+  [0.042, 0.92, 0.16],
+  [0.034, 0.92, 0.10]
+], 20, 26);
+
+/* 把一根“骨头”从 a 摆到 b：雕刻件是沿 +y 0..1 归一化烘的，y 缩放即骨长 */
+function bonePart(geo, a, b, mat, rScale) {
+  const m = slot(geo, mat);
+  const v = new THREE.Vector3().subVectors(b, a);
+  const len = v.length() || 1e-4;
+  m.position.copy(a);
+  m.scale.set(rScale || 1, len, rScale || 1);
+  m.quaternion.copy(basisQuat(v.multiplyScalar(1 / len), FROM_WALL));
+  return m;
+}
 const MAT = {
   jacket: bumpIt(stdMatV(0xffffff, .90, TEX.jacket), 0.0055),
   jacketDark: bumpIt(stdMatV(0xc9beb2, .90, TEX.jacket), 0.010),
   pants: bumpIt(stdMatV(0xffffff, .92, TEX.pants), 0.009),
-  skinP: bumpIt(stdMat(0xe5aa87, .86, TEX.skin), 0.0045),
-  harness: stdMat(0x27333c, .74),
+  /* 头用的是雕刻件，它自带烘进去的顶点色（头发/阴影），
+     直接用会把脸画成一块褐色，所以这里用不带顶点色的皮肤 */
+  skin: bumpIt(stdMat(0xd2a482, .64, TEX.skin), 0.0038),
+  /* 手是合并几何，没有顶点色 → 必须用非顶点色材质，否则整只手是全黑的 */
+  hand: bumpIt(stdMat(0xd6bda6, .78, TEX.skin), 0.0040),
+  /* 肤色在暖光下会发橙发亮，往土黄压一档；粗糙度别太高，皮肤要有一点点油光 */
+  skinP: bumpIt(stdMat(0xcb9c78, .68, TEX.skin), 0.0038),
+  /* 镁粉手原本接近纯白，正面受光时读成两根白棍子；
+     压到暖灰、粗糙度提到 .88 —— 粉是干涩不反光的 */
+  skinChalk: bumpIt(stdMatV(0xd3c1ad, .80, TEX.skin), 0.0040),
+  helmet: bumpIt(stdMat(0x3f4a54, .46, TEX.helmet), 0.0028),
+  helmetDark: stdMat(0x3b444c, .62),
+  eyeWhite: stdMat(0xf4f1ea, .34),
+  brow: stdMat(0x2b211c, .86),
+  harness: stdMat(0x3a4448, .74),
   strap: stdMat(0x262e33, .78),
-  rubber: stdMat(0x1b1f25, .95),
-  hair: stdMat(0x2e2320, .90),
+  chalk: stdMat(0xe9e6dc, 1),
+  shorts: bumpIt(stdMatV(0x3a4550, .90, TEX.pants), 0.010),
+  shoe: stdMatV(0x59626d, .74),
+  rubber: stdMat(0x2b3036, .92),
+  hair: stdMat(0x3a2b22, .88),
+  eye: stdMat(0x17100c, .34),
+  lip: stdMat(0xa9705f, .62),
+  skinTube: bumpIt(stdMat(0xd7a276, .80), 0.0045),
+  sleeveTube: bumpIt(stdMat(0xbd6531, .93), 0.006),
+  shortsTube: bumpIt(stdMat(0x333d4a, .93), 0.010),
+  shoeUp: stdMat(0x2b3238, .76)
 };
-for (const key in MAT) rimIt(MAT[key],key==="skinP" ? .34 : .52);
+/* 全体人物件统一上边缘光：皮肤弱一点、布面强一点，眼睛不吃 */
+for (const _mk in MAT) {
+  const _k = (_mk === 'eye' || _mk === 'chalk') ? 0 : (_mk.indexOf('skin') === 0 ? .34 : .52);
+  if (_k) rimIt(MAT[_mk], _k);
+}
 const torch = whiteColors(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true));
+const limbG = (function () {
+  /* 沿 y 轴 0..1 的旋转体：下端圆帽 -> 中段最粗 -> 向上收细 -> 上端圆帽。
+     圆柱的硬边和等径是“塑料管”感的根源，这里用连续曲率把肌肉的收放做出来 */
+  const p = [new THREE.Vector2(0.001, 0)];
+  for (let i = 1; i <= 5; i++) {
+    const a = i / 5 * Math.PI / 2;
+    p.push(new THREE.Vector2(Math.sin(a) * 0.945, (1 - Math.cos(a)) * 0.100));
+  }
+  p.push(new THREE.Vector2(1.000, 0.28));
+  p.push(new THREE.Vector2(0.998, 0.52));
+  p.push(new THREE.Vector2(0.975, 0.72));
+  p.push(new THREE.Vector2(0.930, 0.86));
+  for (let i = 1; i <= 5; i++) {
+    const a = i / 5 * Math.PI / 2;
+    p.push(new THREE.Vector2(Math.cos(a) * 0.895, 0.900 + Math.sin(a) * 0.100));
+  }
+  p.push(new THREE.Vector2(0.001, 1.0));
+  const g = new THREE.LatheGeometry(p, 16);
+  g.translate(0, -0.5, 0);
+  return whiteColors(g);
+})();
 const sph = whiteColors(new THREE.SphereGeometry(1, 16, 12));
+const helmGeo = whiteColors(new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.435));
+const torusGeo = whiteColors(new THREE.TorusGeometry(1, 0.22, 8, 20));
+
+/* 躯干：一圈一圈的截面拉出来，有胸、有腰、有胯的体块
+   （不是一块挤出板；镜头在背后时看得到背、侧腰和肩的转折） */
+function trunkGeo() {
+  const rings = [
+    [-0.52, 0.076, 0.070, -0.004],
+    [-0.42, 0.093, 0.085, 0.002],
+    [-0.22, 0.098, 0.094, 0.010],
+    [0.02, 0.110, 0.101, 0.014],
+    [0.20, 0.130, 0.106, 0.010],
+    [0.33, 0.144, 0.101, 0.002],
+    [0.42, 0.140, 0.089, -0.004],
+    [0.485, 0.116, 0.070, -0.010],
+    [0.53, 0.068, 0.046, -0.013]
+  ];
+  const N = 20, pos = [], uv = [], idx = [];
+  for (let i = 0; i < rings.length; i++) {
+    const r = rings[i], y = r[0], hw = r[1], hd = r[2], zo = r[3];
+    for (let j = 0; j < N; j++) {
+      const t = j / N * Math.PI * 2;
+      pos.push(Math.sin(t) * hw, y, Math.cos(t) * hd + zo);
+      uv.push(j / N, i / (rings.length - 1));
+    }
+  }
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < N; j++) {
+    const a = i * N + j, b = i * N + (j + 1) % N, c = (i + 1) * N + j, d = (i + 1) * N + (j + 1) % N;
+    idx.push(a, b, c, b, d, c);
+  }
+  const cap = (y, hw, hd, zo, flip) => {
+    const base = pos.length / 3;
+    pos.push(0, y, zo); uv.push(.5, flip ? 0 : 1);
+    for (let j = 0; j < N; j++) {
+      const t = j / N * Math.PI * 2;
+      pos.push(Math.sin(t) * hw, y, Math.cos(t) * hd + zo);
+      uv.push(j / N, flip ? 0 : 1);
+    }
+    for (let j = 0; j < N; j++) {
+      const a = base, b = base + 1 + j, c = base + 1 + (j + 1) % N;
+      if (flip) idx.push(a, b, c); else idx.push(a, c, b);
+    }
+  };
+  cap(0.53, 0.070, 0.044, -0.013, false);
+  cap(-0.52, 0.080, 0.055, -0.004, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const trunkG = trunkGeo();
+
+/* 合并几个 Box 成一只手：掌心 + 四根扣在点上的指头 + 拇指 */
 function mergeGeos(list) {
   let vc = 0, ic = 0;
   for (const g of list) { vc += g.attributes.position.count; ic += g.index.count; }
@@ -2916,6 +3129,446 @@ function mergeGeos(list) {
   out.setIndex(new THREE.BufferAttribute(idx, 1));
   return out;
 }
+function handGeo() {
+  /* 抓点的手握成拳头：拳头是圆的，从任何角度看都读得出来是一只抓住点的手；
+     之前做成张开的手掌 + 手指，正面只看到一块薄片，反而更像塑料勺。
+     形状全部合成一个网格：掌心 + 四个指节鼓包 + 蜷起的手指 + 压在点上的拇指。 */
+  const parts = [];
+  const M = (g, pos, quat, scale) => {
+    g.applyMatrix4(new THREE.Matrix4().compose(pos, quat || new THREE.Quaternion(), scale || new THREE.Vector3(1, 1, 1)));
+    parts.push(g);
+    return g;
+  };
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const S = (p, r, sr) => M(new THREE.SphereGeometry(1, 12, 8), p, null, sr || V3(r, r, r));
+  const JOINT = (a, b, ra, rb) => {
+    const d = b.clone().sub(a), len = d.length();
+    if (len < 1e-5) return;
+    const g = new THREE.CylinderGeometry(rb, ra, len, 8, 1, false);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    M(g, a.clone().add(b).multiplyScalar(0.5), q);
+    S(a, ra); S(b, rb);
+  };
+  /* 手腕（接前臂） */
+  JOINT(V3(0, -0.036, 0.002), V3(0, -0.008, 0), 0.028, 0.031);
+  /* 掌心 / 手背：一个略扁的团 */
+  S(V3(0, 0.006, 0.000), 1, V3(0.040, 0.040, 0.033));
+  /* 指节一排（朝壁面那一侧拱起来） */
+  for (let i = 0; i < 4; i++) {
+    const x = -0.026 + i * 0.0173;
+    S(V3(x, 0.036, -0.012), 1, V3(0.0115, 0.0125, 0.0135));
+    /* 蜷起来的中节指骨：从指节往下前方包住岩点 */
+    JOINT(V3(x, 0.034, -0.016), V3(x * 1.05, 0.012, -0.030), 0.0105, 0.0092);
+    JOINT(V3(x * 1.05, 0.012, -0.030), V3(x * 1.06, -0.008, -0.026), 0.0092, 0.0080);
+  }
+  /* 拇指压在岩点侧面 */
+  JOINT(V3(-0.032, -0.004, 0.008), V3(-0.040, 0.020, -0.014), 0.0125, 0.0105);
+  JOINT(V3(-0.040, 0.020, -0.014), V3(-0.030, 0.034, -0.026), 0.0105, 0.0085);
+  return mergeGeos(parts);
+}
+const handG = handGeo();
+
+/* ==========================================================================
+   解剖重建：照成年攀岩者的真实测量值做体块
+   （肩-胯 0.50m、上臂 0.32、前臂 0.27、手 0.19、大腿 0.44、小腿 0.42、脚 0.26；
+     肩宽 0.42、胸厚 0.24、腰宽 0.28、臀宽 0.34、头高 0.235、头宽 0.155）
+   截面用超椭圆放样：躯干略带方感（背阔、肩胛、臀都有平面），四肢是椭圆。
+   所有半径单位是“米”，整具身体再按 tlen/0.50 统一缩放。
+   ========================================================================== */
+function superPt(a, rx, rz, n) {
+  const c = Math.cos(a), s = Math.sin(a), pw = 2 / (n || 2);
+  return [Math.sign(c) * Math.pow(Math.abs(c), pw) * rx,
+    Math.sign(s) * Math.pow(Math.abs(s), pw) * rz];
+}
+/* 沿 y 放样：secs = [{y, rx, rz, cx, cz, n, rzf, rzb}]，y 单调递增
+   rzf / rzb = 前半（-z，胸腹面）/ 后半（+z，背面）各自的进深，
+   让人体不是一根对称的香肠：胸往前鼓、背往后鼓、腰腹收、臀往后坐 */
+function loftGeo(secs, radial, sub, capA, capB) {
+  for (const s of secs) { if (s.rzf == null) s.rzf = s.rz; if (s.rzb == null) s.rzb = s.rz; }
+  const m = secs.length, R = radial;
+  const P = i => secs[Math.max(0, Math.min(m - 1, i))];
+  const rings = [];
+  for (let i = 0; i < m - 1; i++) {
+    const s0 = P(i - 1), s1 = P(i), s2 = P(i + 1), s3 = P(i + 2);
+    const f = (k, t) => {
+      const p0 = s0[k] || 0, p1 = s1[k] || 0, p2 = s2[k] || 0, p3 = s3[k] || 0, t2 = t * t, t3 = t2 * t;
+      return .5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub;
+      rings.push({ y: f('y', t), rx: f('rx', t), rz: f('rz', t), cx: f('cx', t), cz: f('cz', t), n: Math.max(2, f('n', t) || 2) });
+    }
+  }
+  rings.push({ y: secs[m - 1].y, rx: secs[m - 1].rx, rz: secs[m - 1].rz, cx: secs[m - 1].cx || 0, cz: secs[m - 1].cz || 0, n: Math.max(2, secs[m - 1].n || 2) });
+  const spt = (s, a) => {
+    const c = Math.cos(a), sn = Math.sin(a), pw = 2 / (s.n || 2);
+    const rz = sn >= 0 ? (s.rzb == null ? s.rz : s.rzb) : (s.rzf == null ? s.rz : s.rzf);
+    return [Math.sign(c) * Math.pow(Math.abs(c), pw) * s.rx,
+      Math.sign(sn) * Math.pow(Math.abs(sn), pw) * rz];
+  };
+  const pos = [], uv = [], idx = [], NR = rings.length;
+  for (let i = 0; i < NR; i++) {
+    const s = rings[i];
+    for (let j = 0; j <= R; j++) {
+      const p = spt(s, j / R * Math.PI * 2);
+      pos.push(p[0] + s.cx, s.y, p[1] + s.cz); uv.push(j / R, i / (NR - 1));
+    }
+  }
+  for (let i = 0; i < NR - 1; i++) for (let j = 0; j < R; j++) {
+    const a = i * (R + 1) + j, b = a + 1, c = a + R + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const cap = (s, flip) => {
+    const base = pos.length / 3;
+    pos.push(s.cx, s.y, s.cz); uv.push(.5, flip ? 0 : 1);
+    for (let j = 0; j <= R; j++) {
+      const p = spt(s, j / R * Math.PI * 2);
+      pos.push(p[0] + s.cx, s.y, p[1] + s.cz); uv.push(j / R, flip ? 0 : 1);
+    }
+    for (let j = 0; j < R; j++) {
+      const a = base, b = base + 1 + j, c = base + 2 + j;
+      if (flip) idx.push(a, b, c); else idx.push(a, c, b);
+    }
+  };
+  if (capA) cap(rings[0], true);
+  if (capB) cap(rings[NR - 1], false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return whiteColors(g);
+}
+
+/* ---- 躯干：胯(-0.17) → 腰 → 肋 → 胸 → 斜方 → 颈根 ----
+   背面朝镜头，所以背阔的展开、肩胛的隆起、脊柱那道浅沟都要做出来。
+   y 以“肩-胯距”为单位（0 = 胯，1 = 肩），半径是真实米数（按 0.55m 肩胯距） */
+const BODY_G = (function () {
+  /* rzf = 前面（胸腹，-z）进深，rzb = 后面（背、臀，+z）进深。
+     胸往前鼓、肩胛和臀往后鼓、腰腹收，截面不再是左右对称的椭圆。 */
+  const g = loftGeo([
+    { y: -0.175, rx: 0.092, rzf: 0.064, rzb: 0.074, cz: 0.012, n: 2.30 },  /* 裆底 */
+    { y: -0.105, rx: 0.150, rzf: 0.092, rzb: 0.128, cz: 0.010, n: 2.25 },  /* 臀（往后坐） */
+    { y: -0.020, rx: 0.170, rzf: 0.098, rzb: 0.116, cz: 0.008, n: 2.20 },  /* 大转子（最宽） */
+    { y: 0.100, rx: 0.162, rzf: 0.094, rzb: 0.104, cz: 0.004, n: 2.15 },
+    { y: 0.220, rx: 0.127, rzf: 0.092, rzb: 0.094, cz: 0.000, n: 2.15 },   /* 腰最细（腰窝） */
+    { y: 0.340, rx: 0.140, rzf: 0.098, rzb: 0.102, cz: -0.002, n: 2.15 },
+    { y: 0.460, rx: 0.164, rzf: 0.112, rzb: 0.116, cz: -0.004, n: 2.15 },  /* 下肋 */
+    { y: 0.580, rx: 0.191, rzf: 0.116, rzb: 0.128, cz: -0.004, n: 2.15 },  /* 背阔最厚 */
+    { y: 0.700, rx: 0.196, rzf: 0.142, rzb: 0.118, cz: -0.004, n: 2.20 },  /* 胸（前凸最多） */
+    { y: 0.820, rx: 0.206, rzf: 0.120, rzb: 0.132, cz: -0.002, n: 2.25 },  /* 肩胛（后凸最鼓） */
+    { y: 0.920, rx: 0.200, rzf: 0.100, rzb: 0.118, cz: 0.000, n: 2.25 },   /* 锁骨 */
+    { y: 1.000, rx: 0.170, rzf: 0.082, rzb: 0.096, cz: 0.004, n: 2.20 },   /* 肩峰 / 斜方 */
+    { y: 1.060, rx: 0.116, rzf: 0.068, rzb: 0.078, cz: 0.008, n: 2.15 },
+    { y: 1.120, rx: 0.072, rzf: 0.058, rzb: 0.062, cz: 0.010, n: 2.10 }    /* 颈根 */
+  ], 44, 4, true, false);
+  /* 表面雕刻：后面（脊柱沟、竖脊肌、肩胛、臀沟），前面（胸肌、胸骨沟、腹肌、腹沟）。
+     同时把这些凹处压暗一点顶点色，做出"肉不是一块板"的体积感 */
+  const p = g.attributes.position, col = g.attributes.color;
+  const G2 = (a, b) => Math.exp(-Math.pow(a / b, 2));
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), bx = Math.abs(x);
+    let shade = 1;
+    if (z > 0.02) {
+      /* 背面 */
+      const furrow = G2(bx, 0.030) * Math.exp(-Math.pow((y - 0.55) / 0.34, 2));          /* 脊柱沟 */
+      const erector = G2(bx - 0.052, 0.032) * Math.exp(-Math.pow((y - 0.50) / 0.30, 2)); /* 竖脊肌 */
+      const lat = G2(bx - 0.118, 0.045) * Math.exp(-Math.pow((y - 0.500) / 0.115, 2));   /* 背阔外沿 */
+      const scap = G2(bx - 0.086, 0.055) * Math.exp(-Math.pow((y - 0.790) / 0.075, 2));  /* 肩胛 */
+      const spineTop = G2(bx, 0.028) * Math.exp(-Math.pow((y - 0.93) / 0.09, 2));        /* 颈后沟 */
+      const glute = G2(bx - 0.058, 0.050) * Math.exp(-Math.pow((y + 0.095) / 0.070, 2)); /* 臀部两瓣 */
+      const crease = G2(x, 0.026) * Math.exp(-Math.pow((y + 0.045) / 0.075, 2));         /* 臀沟 */
+      const dz = -0.020 * furrow + 0.011 * erector + 0.011 * lat + 0.016 * scap
+        - 0.007 * spineTop + 0.013 * glute - 0.013 * crease;
+      p.setZ(i, z + dz * (z > 0.05 ? 1 : z / 0.05));
+      shade = 1 - 0.40 * furrow - 0.34 * spineTop - 0.40 * crease;
+    } else if (z < -0.02) {
+      /* 正面（胸腹）：z 越负越朝前，凸起就是 z 更负 */
+      const pec = G2(bx - 0.064, 0.048) * Math.exp(-Math.pow((y - 0.722) / 0.068, 2));   /* 胸肌 */
+      const pecLow = G2(bx - 0.058, 0.050) * Math.exp(-Math.pow((y - 0.655) / 0.045, 2));/* 胸肌下缘饱满 */
+      const sternum = G2(bx, 0.017) * Math.exp(-Math.pow((y - 0.745) / 0.115, 2));        /* 胸骨沟 */
+      const absU = G2(bx - 0.036, 0.032) * Math.exp(-Math.pow((y - 0.360) / 0.058, 2));  /* 上腹 */
+      const absL = G2(bx - 0.038, 0.034) * Math.exp(-Math.pow((y - 0.235) / 0.050, 2));  /* 下腹 */
+      const linea = G2(bx, 0.014) * Math.exp(-Math.pow((y - 0.300) / 0.150, 2));          /* 腹白线 */
+      const obl = G2(bx - 0.108, 0.040) * Math.exp(-Math.pow((y - 0.290) / 0.120, 2));    /* 腹外斜 */
+      const ribs = G2(bx - 0.090, 0.055) * Math.exp(-Math.pow((y - 0.480) / 0.075, 2));   /* 下部肋骨 */
+      const dz = 0.017 * pec + 0.010 * pecLow - 0.008 * sternum + 0.008 * absU
+        + 0.006 * absL - 0.006 * linea + 0.006 * obl + 0.005 * ribs;
+      p.setZ(i, z - dz * (z < -0.05 ? 1 : -z / 0.05));
+      shade = 1 - 0.34 * sternum - 0.30 * linea;
+    }
+    /* 越靠侧面的地方压暗一点，背才不是一块平涂的板 */
+    const rxHere = 0.10 + 0.10 * Math.min(1, Math.max(0, (y + 0.18) / 1.0));
+    const sideT = Math.min(1, Math.pow(bx / rxHere, 3));
+    shade *= 1 - 0.16 * sideT;
+    if (col) { const c = col.getX(i) * shade; col.setXYZ(i, c, c, c); }
+  }
+  p.needsUpdate = true;
+  if (col) col.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
+})();
+
+/* 攀岩短裤：罩住胯和腿根，压在外套下摆外面（外套塞进裤子，露出一圈裤腰） */
+const SHORTS_G = loftGeo([
+  { y: -0.200, rx: 0.092, rz: 0.074, cz: 0.014, n: 2.4 },
+  { y: -0.120, rx: 0.126, rz: 0.094, cz: 0.014, n: 2.5 },
+  { y: -0.020, rx: 0.138, rz: 0.098, cz: 0.010, n: 2.4 },
+  { y: 0.075, rx: 0.140, rz: 0.096, cz: 0.005, n: 2.3 },
+  { y: 0.160, rx: 0.136, rz: 0.092, cz: 0.002, n: 2.3 }
+], 22, 3, true, false);
+
+/* ---- 四肢：肩→肘、肘→腕、髋→膝、膝→踝。y 归一化 0..1，半径按真实米数 ---- */
+const UPPER_ARM_G = loftGeo([
+  { y: 0, rx: 0.049, rz: 0.046, n: 2.2 },      /* 三角肌下缘 */
+  { y: 0.10, rx: 0.052, rz: 0.048, n: 2.2 },   /* 三角肌最粗 */
+  { y: 0.30, rx: 0.046, rz: 0.043, n: 2.1 },   /* 肱二头肌 */
+  { y: 0.52, rx: 0.043, rz: 0.040, n: 2.1 },
+  { y: 0.76, rx: 0.038, rz: 0.036, n: 2.1 },
+  { y: 0.93, rx: 0.032, rz: 0.031, n: 2.0 },   /* 肘上收细 */
+  { y: 1, rx: 0.030, rz: 0.030, n: 2.0 }
+], 16, 3, false, false);
+const FORE_ARM_G = loftGeo([
+  { y: 0, rx: 0.031, rz: 0.030, n: 2.0 },      /* 肘 */
+  { y: 0.16, rx: 0.040, rz: 0.036, n: 2.1 },   /* 前臂肌腹 */
+  { y: 0.38, rx: 0.041, rz: 0.035, n: 2.1 },
+  { y: 0.62, rx: 0.034, rz: 0.030, n: 2.05 },
+  { y: 0.84, rx: 0.026, rz: 0.023, n: 2.0 },
+  { y: 1, rx: 0.022, rz: 0.019, n: 2.0 }       /* 腕 */
+], 16, 3, false, false);
+const THIGH_G = loftGeo([
+  { y: 0, rx: 0.086, rz: 0.092, n: 2.2 },      /* 腿根 */
+  { y: 0.18, rx: 0.082, rz: 0.088, n: 2.2 },
+  { y: 0.42, rx: 0.072, rz: 0.078, n: 2.15 },
+  { y: 0.72, rx: 0.060, rz: 0.064, n: 2.1 },
+  { y: 0.94, rx: 0.052, rz: 0.055, n: 2.05 },  /* 髌上 */
+  { y: 1, rx: 0.050, rz: 0.052, n: 2.05 }
+], 18, 3, false, false);
+const SHIN_G = loftGeo([
+  { y: 0, rx: 0.052, rz: 0.054, n: 2.05 },     /* 膝下 */
+  { y: 0.14, rx: 0.055, rz: 0.060, n: 2.1 },   /* 小腿肚 */
+  { y: 0.34, rx: 0.050, rz: 0.058, n: 2.1 },
+  { y: 0.62, rx: 0.038, rz: 0.042, n: 2.05 },
+  { y: 0.88, rx: 0.028, rz: 0.030, n: 2.0 },
+  { y: 1, rx: 0.024, rz: 0.026, n: 2.0 }       /* 踝 */
+], 16, 3, false, false);
+/* 袖子：比上臂粗 6mm，只包到上臂 62% */
+const SLEEVE_G = loftGeo([
+  { y: 0, rx: 0.055, rz: 0.052, n: 2.3 },
+  { y: 0.12, rx: 0.059, rz: 0.055, n: 2.3 },
+  { y: 0.40, rx: 0.053, rz: 0.050, n: 2.2 },
+  { y: 0.62, rx: 0.049, rz: 0.046, n: 2.2 },
+  { y: 0.64, rx: 0.048, rz: 0.045, n: 2.2 }
+], 16, 3, false, false);
+/* 裤腿：大腿一段、小腿一段，踝口收一圈（攀岩裤是收口的，不拖地） */
+const PANT_UP_G = loftGeo([
+  { y: 0, rx: 0.096, rz: 0.101, n: 2.0 },
+  { y: 0.18, rx: 0.093, rz: 0.097, n: 2.0 },
+  { y: 0.42, rx: 0.083, rz: 0.089, n: 2.0 },
+  { y: 0.72, rx: 0.070, rz: 0.074, n: 2.0 },
+  { y: 0.94, rx: 0.059, rz: 0.062, n: 2.0 },
+  { y: 1, rx: 0.057, rz: 0.059, n: 2.0 }
+], 18, 3, true, true);
+const PANT_LO_G = loftGeo([
+  { y: 0, rx: 0.057, rz: 0.059, n: 2.0 },
+  { y: 0.12, rx: 0.059, rz: 0.064, n: 2.0 },
+  { y: 0.34, rx: 0.054, rz: 0.059, n: 2.0 },
+  { y: 0.62, rx: 0.043, rz: 0.047, n: 2.0 },
+  { y: 0.86, rx: 0.033, rz: 0.036, n: 2.0 },
+  { y: 1, rx: 0.030, rz: 0.032, n: 2.0 }
+], 18, 3, true, true);
+
+/* ---- 攀岩鞋：脚跟→足弓→前掌→下勾的鞋头，鞋底另做一层橡胶 ---- */
+const SHOE_G = (function () {
+  const secs = [
+    { y: -0.082, rx: 0.024, rz: 0.026, cz: 0.030, n: 2.4 },  /* 脚跟底 */
+    { y: -0.050, rx: 0.032, rz: 0.034, cz: 0.034, n: 2.4 },
+    { y: -0.010, rx: 0.034, rz: 0.038, cz: 0.038, n: 2.4 },  /* 踝下最厚 */
+    { y: 0.035, rx: 0.030, rz: 0.028, cz: 0.026, n: 2.5 },   /* 足背凹 */
+    { y: 0.085, rx: 0.042, rz: 0.024, cz: 0.020, n: 2.5 },   /* 前掌最宽 */
+    { y: 0.135, rx: 0.040, rz: 0.020, cz: 0.016, n: 2.5 },
+    { y: 0.175, rx: 0.030, rz: 0.015, cz: 0.012, n: 2.5 },   /* 鞋头 */
+    { y: 0.196, rx: 0.014, rz: 0.009, cz: 0.008, n: 2.4 }    /* 鞋尖（下勾） */
+  ];
+  const g = loftGeo(secs, 18, 2, true, true);
+  /* 底部压平：鞋底是平的，不是一根香肠 */
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) < 0.03 && p.getZ(i) < 0.012) p.setZ(i, 0.004);
+  }
+  p.needsUpdate = true; g.computeVertexNormals();
+  /* 把原点挪到“鞋尖踏面”：鞋尖在 y=0.196 处 */
+  g.translate(0, -0.196, -0.010);
+  return g;
+})();
+const SOLE_G = (function () {
+  const g = loftGeo([
+    { y: -0.078, rx: 0.022, rz: 0.010, cz: -0.002, n: 2.6 },
+    { y: -0.040, rx: 0.030, rz: 0.011, cz: -0.002, n: 2.6 },
+    { y: 0.020, rx: 0.028, rz: 0.010, cz: -0.002, n: 2.6 },
+    { y: 0.080, rx: 0.040, rz: 0.010, cz: -0.002, n: 2.6 },
+    { y: 0.140, rx: 0.038, rz: 0.009, cz: -0.002, n: 2.6 },
+    { y: 0.180, rx: 0.028, rz: 0.008, cz: -0.002, n: 2.6 },
+    { y: 0.200, rx: 0.012, rz: 0.006, cz: -0.002, n: 2.4 }
+  ], 16, 2, true, true);
+  g.translate(0, -0.196, -0.004);
+  return g;
+})();
+
+/* ---- 头：颅骨放样（下巴→下颌角→颧→额→颅顶），前脸平、后脑鼓。
+   y 用 ±1 表示下巴/颅顶，实例上按 头宽16.5 / 高23.5 / 深18.5cm 缩放 ---- */
+const HEAD_G = loftGeo([
+  { y: -1.00, rx: 0.26, rz: 0.32, cz: 0.045, n: 2.2 },   /* 下巴尖 */
+  { y: -0.90, rx: 0.50, rz: 0.55, cz: 0.038, n: 2.3 },
+  { y: -0.78, rx: 0.68, rz: 0.71, cz: 0.026, n: 2.5 },   /* 下颌角 */
+  { y: -0.60, rx: 0.80, rz: 0.83, cz: 0.014, n: 2.6 },   /* 腮 */
+  { y: -0.35, rx: 0.90, rz: 0.92, cz: 0.004, n: 2.7 },   /* 颧 */
+  { y: -0.10, rx: 0.97, rz: 0.97, cz: -0.002, n: 2.7 },
+  { y: 0.15, rx: 1.00, rz: 0.99, cz: -0.006, n: 2.7 },   /* 额 */
+  { y: 0.38, rx: 0.96, rz: 0.96, cz: -0.006, n: 2.6 },
+  { y: 0.62, rx: 0.83, rz: 0.85, cz: -0.004, n: 2.4 },
+  { y: 0.84, rx: 0.58, rz: 0.62, cz: 0.000, n: 2.2 },
+  { y: 0.96, rx: 0.28, rz: 0.32, cz: 0.004, n: 2.0 },
+  { y: 1.00, rx: 0.07, rz: 0.09, cz: 0.006, n: 2.0 }
+], 26, 4, true, true);
+
+/* ---- 手：抓点的手是“手指扣住岩点边缘、掌根压住点面”，不是一颗拳头的球。
+   local: +Y 从腕指向指根，+Z 指向镜头（手背），-Z 朝墙（掌心） ---- */
+function tubeBetween(a, b, r1, r2, seg) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  if (len < 1e-5) return null;
+  const g = new THREE.CylinderGeometry(r2, r1, len, seg || 8, 1, false);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  g.applyMatrix4(new THREE.Matrix4().compose(
+    new THREE.Vector3().addVectors(a, b).multiplyScalar(.5), q, new THREE.Vector3(1, 1, 1)));
+  return g;
+}
+function ballGeo(p, r, sx, sy, sz) {
+  const g = new THREE.SphereGeometry(1, 10, 8);
+  g.applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion(), new THREE.Vector3(r * (sx || 1), r * (sy || 1), r * (sz || 1))));
+  return g;
+}
+/* side = +1 右手 / -1 左手（镜子只翻 x，几何三角形绕向一并翻） */
+function handGeoGrip(side) {
+  const parts = [];
+  const V = (x, y, z) => new THREE.Vector3(side * x, y, z);
+  /* 掌：腕 2.2cm 厚 → 指根 2.8cm 厚，宽 4.6 → 9.2cm */
+  const palm = loftGeo([
+    { y: 0, rx: 0.023, rz: 0.019, n: 2.9 },
+    { y: 0.030, rx: 0.034, rz: 0.021, n: 2.9 },
+    { y: 0.062, rx: 0.042, rz: 0.023, n: 2.9 },
+    { y: 0.088, rx: 0.044, rz: 0.024, n: 2.8 },
+    { y: 0.100, rx: 0.042, rz: 0.022, n: 2.8 }
+  ], 14, 2, true, true);
+  /* 掌根往 -Z 压一点（掌心贴住岩点正面） */
+  palm.translate(0, 0, -0.004);
+  parts.push(palm);
+  /* 四指：从指根起分三段往 -Z、再往下钩，勾住岩点上沿 */
+  const F = [
+    { x: 0.033, len: [0.030, 0.024, 0.020], r: 0.0088, a: [58, 96, 132] },
+    { x: 0.011, len: [0.033, 0.026, 0.021], r: 0.0090, a: [54, 92, 128] },
+    { x: -0.011, len: [0.031, 0.025, 0.020], r: 0.0086, a: [60, 98, 134] },
+    { x: -0.032, len: [0.026, 0.020, 0.017], r: 0.0076, a: [64, 102, 138] }
+  ];
+  for (const f of F) {
+    let p0 = V(f.x, 0.098, -0.004);
+    let dir = 0;
+    for (let k = 0; k < 3; k++) {
+      dir += f.a[k];
+      const rad = dir * Math.PI / 180;
+      /* 沿着 Y 起算，绕 X 轴往 -Z 卷 */
+      const p1 = p0.clone().add(new THREE.Vector3(0, Math.cos(rad) * f.len[k], -Math.sin(rad) * f.len[k]));
+      const g = tubeBetween(p0, p1, f.r * (1 - k * 0.12), f.r * (1 - (k + 1) * 0.12), 7);
+      if (g) parts.push(g);
+      parts.push(ballGeo(p1, f.r * (1 - (k + 1) * 0.12) * 1.05));
+      p0 = p1;
+    }
+  }
+  /* 拇指：从掌根外侧斜着压到岩点侧面 */
+  {
+    const a0 = V(0.040, 0.012, -0.006);
+    const a1 = V(0.054, 0.040, -0.028);
+    const a2 = V(0.040, 0.070, -0.048);
+    const g1 = tubeBetween(a0, a1, 0.0125, 0.0105, 8); if (g1) parts.push(g1);
+    const g2 = tubeBetween(a1, a2, 0.0105, 0.0088, 8); if (g2) parts.push(g2);
+    parts.push(ballGeo(a1, 0.0112), ballGeo(a2, 0.0092));
+  }
+  return mergeGeos(parts);
+}
+function handGeoOpen(side) {
+  const parts = [];
+  const V = (x, y, z) => new THREE.Vector3(side * x, y, z);
+  const palm = loftGeo([
+    { y: 0, rx: 0.023, rz: 0.018, n: 2.9 },
+    { y: 0.032, rx: 0.035, rz: 0.019, n: 2.9 },
+    { y: 0.064, rx: 0.043, rz: 0.020, n: 2.9 },
+    { y: 0.090, rx: 0.045, rz: 0.020, n: 2.8 },
+    { y: 0.100, rx: 0.043, rz: 0.018, n: 2.8 }
+  ], 14, 2, true, true);
+  parts.push(palm);
+  const F = [
+    { x: 0.033, len: [0.032, 0.024, 0.019], a: [12, 30, 26] },
+    { x: 0.011, len: [0.035, 0.026, 0.020], a: [8, 26, 22] },
+    { x: -0.012, len: [0.033, 0.025, 0.019], a: [10, 28, 24] },
+    { x: -0.033, len: [0.027, 0.020, 0.016], a: [14, 32, 28] }
+  ];
+  for (const f of F) {
+    let p0 = V(f.x, 0.098, 0.0), dir = 0;
+    for (let k = 0; k < 3; k++) {
+      dir += f.a[k];
+      const rad = dir * Math.PI / 180;
+      const p1 = p0.clone().add(new THREE.Vector3(0, Math.cos(rad) * f.len[k], -Math.sin(rad) * f.len[k]));
+      const g = tubeBetween(p0, p1, 0.0088 * (1 - k * 0.12), 0.0088 * (1 - (k + 1) * 0.12), 7);
+      if (g) parts.push(g);
+      parts.push(ballGeo(p1, 0.0092 * (1 - (k + 1) * 0.12)));
+      p0 = p1;
+    }
+  }
+  {
+    const a0 = V(0.038, 0.014, 0.004), a1 = V(0.056, 0.040, -0.006), a2 = V(0.046, 0.066, -0.016);
+    const g1 = tubeBetween(a0, a1, 0.0125, 0.0105, 8); if (g1) parts.push(g1);
+    const g2 = tubeBetween(a1, a2, 0.0105, 0.0088, 8); if (g2) parts.push(g2);
+    parts.push(ballGeo(a1, 0.0112), ballGeo(a2, 0.0092));
+  }
+  return mergeGeos(parts);
+}
+const HAND_R_GRIP = handGeoGrip(1), HAND_L_GRIP = handGeoGrip(-1);
+const HAND_R_OPEN = handGeoOpen(1), HAND_L_OPEN = handGeoOpen(-1);
+
+/* 头颅的实际尺寸（FIG.head 是归一化烘出来的，按包围盒缩到真实头高） */
+const HEAD_BOX = (function () {
+  const b = new THREE.Box3().setFromBufferAttribute(FIG.head.attributes.position);
+  return { size: b.getSize(new THREE.Vector3()), center: b.getCenter(new THREE.Vector3()) };
+})();
+
+/* 关节接触影：一张径向渐变的暗片，压在手/腿与躯干的交界处 */
+const occlTex = (function () {
+  const S = 64, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
+  rg.addColorStop(0, 'rgba(0,0,0,.62)');
+  rg.addColorStop(.55, 'rgba(0,0,0,.26)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const occlGeo = new THREE.PlaneGeometry(1, 1);
+const occlMat = new THREE.MeshBasicMaterial({ map: occlTex, transparent: true, depthWrite: false, opacity: .55 });
+const occlPool = [];
+let occlI = 0;
+function occl(p, size) {
+  let m = occlPool[occlI];
+  if (!m) { m = new THREE.Mesh(occlGeo, occlMat); m.renderOrder = 3; climber.add(m); occlPool.push(m); }
+  m.visible = true;
+  m.position.copy(p);
+  m.scale.set(size, size, 1);
+  occlI++;
+  return m;
+}
+
 /* 网格池：每帧复用同一批 mesh，避免每帧 new/dispose 造成卡顿与 GC */
 const pool = [];
 let poolI = 0;
@@ -2936,9 +3589,24 @@ function seg(a, b, r, mat, geo) {
   m.quaternion.setFromUnitVectors(UP, v.normalize());
   return m;
 }
+function ball(p, r, mat, sy, sx, sz) {
+  const m = slot(sph, mat);
+  m.position.copy(p); m.quaternion.identity();
+  m.scale.set(r * (sx || 1), (sy || 1) * r, r * (sz || 1));
+  return m;
+}
+/* 按给定朝向摆一个体块：手、鞋都用它，免得再靠雕刻件的默认朝向 */
+function oball(geo, mat, p, yDir, zHint, sx, sy, sz) {
+  const m = slot(geo, mat);
+  m.position.copy(p);
+  m.quaternion.copy(basisQuat(yDir, zHint));
+  m.scale.set(sx, sy, sz);
+  return m;
+}
 const UP = new THREE.Vector3(0, 1, 0);
 const TO_WALL = new THREE.Vector3(0, 0, -1);      /* 指向岩壁 */
 const FROM_WALL = new THREE.Vector3(0, 0, 1);     /* 背离岩壁（朝镜头） */
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
 const _mBasis = new THREE.Matrix4();
 const _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vector3();
@@ -2946,499 +3614,40 @@ const _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vect
 /* 用“某个轴朝哪、某个面朝哪”算朝向：四肢、手、鞋都靠它摆正 */
 function basisQuat(yDir, zHint) {
   _bY.copy(yDir).normalize();
-  if (_bY.lengthSq() < 1e-8) _bY.copy(UP);
   _bZ.copy(zHint).addScaledVector(_bY, -zHint.dot(_bY));
-  if (_bZ.lengthSq() < 1e-6) {
-    _bZ.copy(Math.abs(_bY.z)<.95?FROM_WALL:AXIS_X);
-    _bZ.addScaledVector(_bY,-_bZ.dot(_bY));
-  }
+  if (_bZ.lengthSq() < 1e-6) _bZ.set(0, 0, 1).addScaledVector(_bY, -_bY.z);
   _bZ.normalize();
   _bX.crossVectors(_bY, _bZ).normalize();
   _mBasis.makeBasis(_bX, _bY, _bZ);
   return _q1.setFromRotationMatrix(_mBasis);
 }
 
-/* v77. All sockets and joint rings share a single indexed surface. Profiles are
-   [fraction, half width, half depth, offset toward fold, shading] in mm.
-   Cuff, taped wrist and leg loops use the same vertices as the fabric. */
-const armCut = [
-  [-.18,0,0,0],[-.16,27,26,0],[-.105,45,44,0],[-.035,56,53,0],
-  [.05,65,64,0],[.15,62,60,1],[.26,56,53,2],[.39,50,50,3],
-  [.49,49,48,2],[.55,47,46,2,.87],[.567,48,47,2],
-  [.62,48,46,2],[.63,45,44,2,.82],[.635,39,39,2,.68],
-  [.67,38,39,2],[.77,36,37,2],[.90,33,33,1],[1,32,31,0]
-];
-const foreCut = [
-  [0,32,31,0],[.08,34,33,0],[.19,39,36,1],[.30,40,36,2],
-  [.43,37,33,2],[.56,33,29,2],[.72,28,24,1],[.83,25,21,0],
-  [.85,26,22,0],[.921,26,22,0],[.93,24,20,0],[1,25,20,0],
-  [1.045,21,16,0],[1.075,0,0,0]
-];
-const thighCut = [
-  [-.16,0,0,0],[-.135,44,48,0],[-.08,70,72,0],[0,82,84,0],
-  [.1,86,88,0],[.21,84,86,0],[.256,81,82,0,.85],[.27,83,85,0],
-  [.34,81,83,0],[.355,78,79,0,.85],[.43,76,78,0],
-  [.57,70,74,0],[.71,64,68,0],[.83,58,61,0,.94],[.89,59,61,0],
-  [.94,56,57,0,.9],[1,55,56,0]
-];
-const calfCut = [
-  [0,55,56,0],[.075,54,53,0,.95],[.14,56,54,2],[.25,61,59,5],
-  [.36,60,57,6],[.5,54,50,4],[.65,46,43,2],[.76,41,38,0],
-  [.80,43,39,0],[.83,39,36,0,.87],[.858,41,38,0],[.91,39,37,0],
-  [.92,33,31,0,.85],[1,32,29,0],[1.06,27,26,0],[1.09,0,0,0]
-];
-// The hips, chest, shoulders, and all four limbs share one index buffer.
-// The four openings have a common 24-point perimeter. Every strip starts
-// on the previous strip's actual vertices, including at the inseam.
-const sides=24, halfSides=sides/2, TAU=Math.PI*2;
-function buildSuit() {
-  const g=new THREE.BufferGeometry(), xyz=[], uv=[], shades=[], faces=[], base=[], sockets=[], tubes=[];
-  const materials=[MAT.jacket,MAT.jacketDark,MAT.pants,MAT.harness,MAT.skinP,MAT.strap];
-  function vertex(u,v,shade=1) {
-    const i=xyz.length/3;
-    xyz.push(0,0,0);uv.push(u,v);shades.push(shade,shade,shade);return i;
-  }
-  function torsoPoint(x,y,z,v,u,tint=1) {
-    const k=vertex(u,v,tint);
-    base.push({k,x,y,z});
-    return k;
-  }
-  function quad(a,b,c,d,m,flip=false) {
-    if (!faces[m]) faces[m]=[];
-    if (flip) faces[m].push(a,c,b,b,c,d);
-    else faces[m].push(a,b,c,b,d,c);
-  }
-  function join(first,second,m,flip=false) {
-    for(let j=0;j<sides;j++) {
-      const n=(j+1)%sides;
-      quad(first[j],first[n],second[j],second[n],m,flip);
-    }
-  }
-  // y is in shoulder-to-hip units, the two radii and offsets in metres.
-  // Lose fabric at the waist; flare over the ribcage, scapulae and deltoids.
-  const profile=[
-    [-.145,.165,.119,.009], [-.038,.168,.119,.007], [.061,.159,.114,.004],
-    [.106,.142,.106,0], [.135,.141,.104,0], [.160,.148,.107,0],
-    [.19,.143,.103,0], [.24,.136,.101,-.001], [.32,.137,.102,0],
-    [.42,.145,.108,.001],[.55,.159,.113,.003],[.65,.165,.116,.004],
-    [.716,.162,.115,.004], [.755,.178,.114,.004],
-    [.798,.178,.113,.004], [.859,.178,.112,.004], [.928,.175,.109,.005],
-    [.991,.167,.104,.006], [1.042,.145,.094,.006], [1.079,.119,.077,.006],
-    [1.093,.096,.070,.004],[1.109,.075,.062,.003],[1.120,.063,.056,.003],
-    [1.136,.061,.056,.002], [1.140,.052,.048,.002],[1.129,.042,.041,0]
-  ];
-  const rows=[], shoulderLo=13, shoulderHi=19;
-  const norm=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
-  for(let i=0;i<profile.length;i++) {
-    let [y,rx,rz,offset]=profile[i];
-    const ring=rows[i]=[];
-    for(let j=0;j<sides;j++) {
-      const a=j*TAU/sides, t=Math.min(j,sides-j);
-      const inHole=i>shoulderLo && i<shoulderHi && t>3 && t<9;
-      if(inHole) {ring.push(-1);continue;}
-      const k=norm(Math.sin(a),.86), ca=Math.cos(a);
-      let x=k*rx, z=rz*norm(ca,.89)+offset, h=y;
-      if(i===0) h+=.015*k*k;
-      if(i===1) h+=.006*k*k;
-      if(ca>0) {
-        const blade=Math.exp(-Math.pow((y-.785)/.197,2));
-        const groove=Math.exp(-Math.pow(x/.024,2));
-        // Depth of the thoracic curve, two distinct blades, a spinal furrow,
-        // lumbar hollow and the rounded rear of the climbing trousers.
-        const arch=Math.exp(-(((y-.735)/.287)**2));
-        const lumbar=Math.exp(-(((y-.325)/.15)**2));
-        const scap=Math.exp(-(((Math.abs(x)-.082)/.046)**2));
-        const erector=Math.exp(-(((Math.abs(x)-.042)/.030)**2));
-        const glute=Math.exp(-(((y+.108)/.128)**2));
-        z+=ca*(.024*arch-.013*lumbar+.006*erector+.018*blade*scap
-             -.009*groove*(.28+.72*arch)+.015*glute*scap);
-        if(y>.2 && y<1) x*=1+.043*arch;
-        if(y>.28&&y<.90) z+=ca*.0028*Math.sin(15*y+17*x);
-      }
-      if(i>=shoulderLo && i<=shoulderHi && t>=3 && t<=9) {
-        // Rounded sleeve opening, rather than a rectangular notch.
-        const rel=i-shoulderLo;
-        let j2=rel===0?t:rel===6?24-t:t===3?3-rel:9+rel;
-        const phi=j2*TAU/sides;
-        x=Math.sign(k)*(.135+.023*Math.sin(phi)-.009*Math.cos(phi)**2);
-        h=.922-.159*Math.sin(phi);
-        z=.095*Math.cos(phi)+.013+.013*Math.max(0,Math.cos(phi));
-      }
-      if(i>=5 && i<=10) {
-        const drape=.0028*Math.sin(6*a+.63*i)+.0017*Math.sin(9*a-1.24*i);
-        z+=ca*drape;x+=k*drape;
-      }
-      let shade=i===4?.74:i===6?.89:i===22?.74:(i===0?.96:1);
-      if(i>4 && i<22 && ca>0){
-        const blade=Math.exp(-(((y-.795)/.185)**2));
-        const lateral=Math.exp(-(((Math.abs(x)-.083)/.042)**2));
-        const mid=Math.exp(-((x/.022)**2));
-        shade*=1+blade*(.16*lateral-.14*mid)-.12*Math.exp(-(((y-.38)/.18)**2))-.10*(1-ca);
-      }
-      ring.push(torsoPoint(x,h,z,(i<4?.32+i*.067:(y-.08)*.92),.5+(j<=12?j:j-24)/24,shade));
-    }
-    if(i===0)continue;
-    for(let j=0;j<sides;j++) {
-      const n=(j+1)%sides;
-      const a=rows[i-1][j],b=rows[i-1][n],c=ring[j],d=ring[n];
-      if(Math.min(a,b,c,d)>=0)quad(a,b,c,d,i<4?2:i>22?1:0);
-    }
-  }
-  // Close the collar beneath the neck.
-  const collar=rows[rows.length-1];
-  for(let j=1;j<sides-1;j++) faces[1].push(collar[0],collar[j],collar[j+1]);
-  const crotch=[rows[0][0]];
-  for(let i=1;i<halfSides;i++) {
-    const a=Math.PI*i/halfSides;
-    crotch.push(torsoPoint(0,-.145-.212*Math.sin(a),.115*Math.cos(a)+.009,.22,.5,.79));
-  }
-  crotch.push(rows[0][halfSides]);
-  for(let id=0;id<4;id++) {
-    const arm=id<2, sign=(id%2)*2-1;
-    const idx=(j)=>(sign*j+sides)%sides;
-    const at=(ring,j)=>rows[ring][idx(j)];
-    const hole=sockets[id]=[];
-    for(let j=0;j<sides;j++) {
-      if(!arm)hole.push(j<=12 ? crotch[j] : rows[0][idx(24-j)]);
-      else if(j<3) hole.push(at(16-j,3));
-      else if(j<=9) hole.push(at(13,j));
-      else if(j<15) hole.push(at(13+j-9,9));
-      else if(j<=21)hole.push(at(19,24-j));
-      else hole.push(at(19-(j-21),3));
-    }
-    const upper=arm?armCut:thighCut,lower=arm?foreCut:calfCut;
-    const steps=10, bendAt=upper.length-1, endBend=bendAt+steps;
-    const cuts=upper.concat(Array(steps-1).fill(upper[bendAt]),lower);
-    if(arm)cuts.splice(-2,2,[-58,26,20,0],[-39,33,21,-2],[-16,38,20,-3],
-      [1,39,18,-6],[10,35,15,-8],[17,27,9,-10],[19,0,0,-12]);
-    const start=arm?6:5;
-    const rings=[hole];
-    let prev=hole;
-    for(let i=1;i<cuts.length;i++){
-      const ring=[], v=.07+.87*(i-1)/(cuts.length-2);
-      let mat=arm?0:2;
-      if(arm) {
-        if(i>10)mat=1;
-        if(i>13)mat=(i>endBend+8 && i<=endBend+10)?5:4;
-      }else if(i>7 && i<=9) mat=3;
-      else if(i>endBend+11) mat=5;
-      if(i===cuts.length-1) {
-        const tip=vertex(.5,v);
-        for(let j=0;j<sides;j++) {
-          const a=prev[j],b=prev[(j+1)%sides];
-          faces[mat].push(a,sign>0?b:tip,sign>0?tip:b);
-        }
-        ring.push(tip);
-      } else {
-        for(let j=0;j<sides;j++)ring.push(vertex(arm?.08+.27*j/24:.5+(j<12?j:j-24)/24,v,i<start?1:(cuts[i][4]||1)));
-        join(prev,ring,mat,sign<0);
-      }
-      rings.push(ring);prev=ring;
-    }
-    tubes.push({rings,cuts,start,arm,sign,bendAt,endBend});
-  }
-  const ix=[];
-  faces.forEach((f,i)=>{g.addGroup(ix.length,f.length,i);ix.push(...f);});
-  g.setIndex(ix);
-  const p=new THREE.Float32BufferAttribute(xyz,3).setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('position',p);
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(xyz,3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
-  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.18,0),2.5);
-  const local=new THREE.Vector3(), relative=new THREE.Quaternion(), R=new THREE.Vector3(),
-        U=new THREE.Vector3(), B=new THREE.Vector3(), waist=new THREE.Vector3();
-  const from=new THREE.Vector3(),to=new THREE.Vector3(),mid=new THREE.Vector3();
-  const sin=[],cos=[];
-  for(let j=0;j<sides;j++){sin.push(Math.sin(TAU*j/sides));cos.push(Math.cos(TAU*j/sides));}
-  function begin(hip,right,up,len) {
-    R.copy(right);U.copy(up);B.crossVectors(R,U).normalize();waist.copy(hip);
-    for(const v of base) {
-      local.copy(R).multiplyScalar(v.x).addScaledVector(U,v.y*len).addScaledVector(B,v.z);
-      p.setXYZ(v.k,local.x,local.y,local.z);
-    }
-  }
-  // Sweep through the elbow/knee in the IK plane. Transport a back-facing
-  // meridian from the torso so the skin never twists when a joint straightens.
-  function sweep(id,root,end,pole,length,highStep=0,palm=null,handQ=null) {
-    const {rings,cuts,start,arm,sign,bendAt,endBend}=tubes[id];
-    const dir=end.clone().sub(root), dist=dir.length();
-    if (dist<1e-6) dir.copy(U).negate(); else dir.divideScalar(dist);
-    pole.addScaledVector(dir,-dir.dot(pole));
-    if (pole.lengthSq()<1e-6) pole.crossVectors(dir,Math.abs(dir.y)<.9?UP:AXIS_X);
-    pole.normalize();
-    const half=Math.max(.0001,dist*.5);
-    let height=Math.min(Math.sqrt(Math.max(0,length*length*.25-half*half)),Math.max(.078,1.48*dist));
-    if(!arm && dir.y<-.28 && pole.y>0) {
-      // Leave vertical space for the hip crease when both feet sit low.
-      height=Math.min(height,Math.max(.045,-dist*dir.y*.29)/pole.y);
-    }
-    if(pole.z<0) {
-      const middle=root.clone().lerp(end,.5);
-      const space=middle.z+climber.position.z+depthAt(middle.x,middle.y)-(arm?.042:.067);
-      height=Math.min(height,Math.max(.005,space)/-pole.z);
-    }
-    const offset=half*(arm?.035:.18+.17*highStep),first=half+offset,second=half-offset;
-    height*=1-.18*highStep;
-    const angle=Math.max(.0000001,Math.atan2(height,first)+Math.atan2(height,second));
-    const lu=Math.hypot(first,height),ll=Math.hypot(second,height);
-    const u=dir.clone().multiplyScalar(first).addScaledVector(pole,height).normalize();
-    const inside=dir.clone().multiplyScalar(height).addScaledVector(pole,-first).normalize();
-    const across=new THREE.Vector3().crossVectors(u,inside).normalize();
-    const outward=R.clone().multiplyScalar(sign);
-    const back=B.clone().applyQuaternion(relative.setFromUnitVectors(outward,u));
-    const sinPhase=back.dot(across),cosPhase=back.dot(inside);
-    const halfTan=Math.tan(angle/2), trim=Math.min(lu*.42,ll*.42,(arm?.040:.067)*halfTan);
-    const radius=trim/halfTan, sn=Math.sin(angle),cs=Math.cos(angle);
-    const origin=root.clone().sub(waist);
-    const wrist=arm?endBend+11:rings.length-1;
-    for(let i=start;i<=wrist;i++){
-      const [t,w,d,bias]=cuts[i];
-      let y,z,st,ct;
-      if(i<bendAt) { y=t*(lu-trim);z=0;st=0;ct=1; }
-      else if(i>endBend) {
-        const dist=trim+t*(ll-trim);
-        y=lu+dist*cs;z=dist*sn;st=sn;ct=cs;
-      }else {
-        const a=angle*(i-bendAt)/(endBend-bendAt);
-        st=Math.sin(a);ct=Math.cos(a);y=lu-trim+radius*st;z=radius*(1-ct);
-      }
-      const fold=Math.max(0,1-Math.max(bendAt-i,i-endBend,0)/3);
-      for(let j=0;j<rings[i].length;j++){
-        const c=cos[j]*cosPhase-sign*sin[j]*sinPhase;
-        const s=cos[j]*sinPhase+sign*sin[j]*cosPhase;
-        let r=(c*d+bias)*.001;
-        if(r>0)r*=1-fold*Math.max(0,1-.94*radius/(d*.001));
-        local.copy(origin).addScaledVector(across,s*w*.001)
-          .addScaledVector(u,y-r*st).addScaledVector(inside,z+r*ct);
-        p.setXYZ(rings[i][j],local.x,local.y,local.z);
-      }
-    }
-    if(arm) {
-      // The wrist shares its last loop with the base of the hand. Transport
-      // the same winding to the palm even when the grip points downward.
-      const tangent=u.clone().multiplyScalar(cs).addScaledVector(inside,sn);
-      const palmAxis=UP.clone().applyQuaternion(handQ);
-      const radial=inside.clone().multiplyScalar(cs*cosPhase)
-        .addScaledVector(u,-sn*cosPhase).addScaledVector(across,sinPhase);
-      radial.applyQuaternion(relative.setFromUnitVectors(tangent,palmAxis));
-      const front=FROM_WALL.clone().applyQuaternion(handQ);
-      const handX=AXIS_X.clone().applyQuaternion(handQ);
-      const x0=radial.dot(handX),z0=radial.dot(front);
-      for(let i=wrist+1;i<rings.length;i++){
-        const [y,w,d,bias]=cuts[i];
-        for(let j=0;j<rings[i].length;j++) {
-          const x=cos[j]*x0+sign*sin[j]*z0;
-          const z=cos[j]*z0-sign*sin[j]*x0;
-          local.copy(palm).sub(waist).addScaledVector(palmAxis,y*.001)
-            .addScaledVector(handX,x*w*.001).addScaledVector(front,(bias+z*d)*.001);
-          p.setXYZ(rings[i][j],local.x,local.y,local.z);
-        }
-      }
-    }
-    // Shape the shoulder cap and the seat with a quadratic fabric patch.
-    for(let j=0;j<sides;j++){
-      from.fromBufferAttribute(p,rings[0][j]); to.fromBufferAttribute(p,rings[start][j]);
-      const ca=cos[j],sa=sin[j];
-      
-      const drop=arm?.074:.055;
-      mid.copy(origin).addScaledVector(B,ca*(arm?.080:.103))
-         .addScaledVector(U,-sa*drop)
-         .addScaledVector(outward,arm?.012:.009)
-         .addScaledVector(u,arm?.017:.028);
-      if(!arm) {
-        mid.addScaledVector(outward,-sa*.095).addScaledVector(B,.026*Math.max(0,ca))
-          .addScaledVector(U,-.017+.030*(-sa));
-      } else {
-        mid.addScaledVector(outward,.023*Math.max(0,-sa)).addScaledVector(U,.008);
-      }
-      for(let i=1;i<start;i++) {
-        const t=i/start, f=1-t;
-        local.copy(from).multiplyScalar(f*f).addScaledVector(mid,2*t*f).addScaledVector(to,t*t);
-        p.setXYZ(rings[i][j],local.x,local.y,local.z);
-      }
-    }
-  }
-  function finish() {
-    p.needsUpdate=true;g.computeVertexNormals();
-    const m=slot(g,materials);
-    m.scale.setScalar(1);m.position.copy(waist);m.quaternion.identity();
-    m.name='Climber • continuous suit';
-  }
-  function loopAt(id) {
-    return new THREE.Vector3().fromBufferAttribute(p,tubes[id].rings[8][0]).add(waist);
-  }
-  return {begin,sweep,finish,loopAt};
-}
-const suit=buildSuit();
-
-
-/* Equipment: elliptical sections along local Y, dimensions in mm.
-   Shoes point along local Y toward the toe, with local Z up. */
-function contour(rows,segments=28) {
-  const p=[],uv=[],ix=[],tints=[],color=new THREE.Color();
-  for (let i=0;i<rows.length;i++) {
-    const [y,w,d,z=0,tint=0xffffff,x=0]=rows[i];
-    color.setHex(tint);
-    for (let j=0;j<=segments;j++) {
-      const a=Math.PI*2*j/segments, k=p.length/3;
-      p.push((x+Math.sin(a)*w)*.001,y*.001,(z+Math.cos(a)*d)*.001);
-      tints.push(color.r,color.g,color.b);
-      uv.push(j/segments,i/(rows.length-1));
-      if (j<segments && i+1<rows.length) ix.push(k,k+1,k+segments+1,k+1,k+segments+2,k+segments+1);
-    }
-  }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
-  g.setIndex(ix); g.computeVertexNormals();
-  const n=g.attributes.normal;
-  for(let i=0;i<rows.length;i++){
-    const k=i*(segments+1), l=k+segments;
-    const v=new THREE.Vector3(n.getX(k)+n.getX(l),n.getY(k)+n.getY(l),n.getZ(k)+n.getZ(l)).normalize();
-    n.setXYZ(k,v.x,v.y,v.z); n.setXYZ(l,v.x,v.y,v.z);
-  }
-  return g;
-}
-const kitMat=stdMatV(0xffffff,.74);
-const graphite=0x19232d, slate=0x364756, sunflower=0xf7af3f;
-const kit={
-  belt:contour([[5,135,103,5,graphite],[8,179,133,5,graphite],[14,179,133,5,slate],[53,159,122,4,slate],[59,158,121,4,graphite],[62,139,100,4,graphite]]),
-  pouch:contour([[-62,0,0,0,graphite],[-58,36,31,0,slate],[-45,48,36,0,slate],[-28,49,38,0,sunflower],[31,54,41,0,sunflower],[33,55,42,0,graphite],[48,56,43,0,graphite],[51,47,36,0,0xc4d4d6],[38,40,32,0,0x717e86],[21,0,0,0,graphite]]),
-  neck:contour([[-12,44,44],[55,49,47],[100,46,45],[126,51,52]]),
-  hair:contour([[-74,0,0,-46],[-65,44,26,-46],[-47,66,41,-44],[-15,80,53,-41],[15,86,58,-34],[48,84,58,-29],[72,0,0]]),
-  helmet:contour([[-9,84,100,0,graphite],[-7,98,111,0,graphite],[2,99,112,0,graphite],[4,99,112,0,0xdce5df],[13,100,113,0,0xf6f3e7],[35,98,110,0,0xf6f3e7],[60,90,101,0,0xe5eeed],[82,73,83,0,0xe5eeed],[98,49,56,0,0xdce5df],[107,23,27,0,0xdce5df],[109,0,0,0,0xdce5df]],36),
-  shoe:contour([[-214,0,0,45,graphite],[-209,26,31,45,graphite],[-191,40,47,47,0x303c49],
-    [-173,43,51,49,sunflower],[-166,43,51,49,sunflower],[-163,43,51,49,slate],[-145,42,48,47,slate],[-120,40,43,44,sunflower],
-    [-96,42,37,41,sunflower],[-80,47,34,37,graphite],[-65,51,31,32,graphite],
-    [-63,52,31,32,sunflower],[-42,54,28,28,sunflower],[-39,54,28,28,graphite],
-    [-13,50,25,25,graphite],[7,38,22,22,graphite],[18,20,16,22,graphite],[22,0,0,22,graphite]]),
-  sole:contour([[-209,0,0,14],[-195,36,14,9],[-160,44,13,6],[-120,40,10,6],[-88,44,10,7],[-44,55,11,3],[-10,51,10,2],[14,30,9,6],[21,0,0,11]]),
-};
-function gear(geo,mat,p,q) {
-  const m=slot(geo,mat);
-  m.position.copy(p); m.quaternion.copy(q); m.scale.setScalar(1); return m;
-}
-function makeGrip() {
-  const parts=[];
-  for (let i=0;i<4;i++) {
-    const x=26-i*17, h=[38,44,39,30][i];
-    parts.push(contour([[-9,8,9,-4,0xffffff,x],[7,9,11,-1,0xffffff,x],
-      [h-9,8.6,11,-5,0xffffff,x],[h-4,8.5,14,-13,0xffffff,x],
-      [h,7.5,13,-18,0xffffff,x],[h+4,0,0,-21,0xffffff,x]],12));
-  }
-  parts.push(contour([[-57,0,0,0,0xffffff,12],[-42,12,14,-2,0xffffff,23],
-    [-22,12,14,-7,0xffffff,34],[0,10,12,-15,0xffffff,40],[10,9,9,-22,0xffffff,40],[15,0,0,-24,0xffffff,38]],14));
-  return mergeGeos(parts);
-}
-const gripMesh=makeGrip();
-
-// Continuous facial surface. +Z of this local head points at the route.
-// Cheeks, nasal bridge, brow, eyelids and mouth are part of one surface.
-const faceMat=stdMatV(0xffffff,.82);
-rimIt(faceMat,.22);
-const sculptedFace=(()=>{
-  const profile=[[-108,1,1,50],[-103,23,25,44],[-96,34,41,36],[-85,47,54,24],
-    [-69,60,68,12],[-51,67,78,6],[-32,73,85,2],[-12,78,90,0],
-    [5,80,92,-1],[28,82,93,-2],[55,78,88,-3],[79,62,71,-3],[97,30,40,0],[100,0,0,0]];
-  const samples=112, rows=[], skin=new THREE.Color(0xd58458);
-  for(let y=-108;y<100;y+=y<20?2:5){
-    const k=profile.findIndex(v=>v[0]>y),u=profile[k-1],v=profile[k];
-    const blend=i=>THREE.MathUtils.lerp(u[i],v[i],(y-u[0])/(v[0]-u[0]));
-    rows.push([y,blend(1),blend(2),blend(3)]);
-  }
-  rows.push([100,0,0,0]);
-  const geo=contour(rows,samples),pos=geo.attributes.position, tint=geo.attributes.color;
-  const col=skin.clone(),tmp=new THREE.Color();
-  for(let k=0;k<pos.count;k++){
-    const x=1000*Math.abs(pos.getX(k)),y=1000*pos.getY(k);
-    let z=1000*pos.getZ(k);
-    const lobe=(cx,cy,rx,ry)=>Math.exp(-(((x-cx)/rx)**2+((y-cy)/ry)**2));
-    col.copy(skin);
-    if(z>34) {
-      const brow=lobe(32,7,23,8), nose=lobe(0,-37,11,9), side=lobe(10,-40,7,6);
-      const socket=lobe(31,-8,19,12),cheek=lobe(42,-31,21,15);
-      const topLid=-9+4.3*(1-((x-31)/15)**2)+.08*(x-31);
-      const bottomLid=-9-3.2*(1-((x-31)/15)**2)+.08*(x-31);
-      const mouth=-63+1.2*Math.cos(x*.26)+.003*x*x;
-      const lip=lobe(0,mouth,20,5);
-      const fade=THREE.MathUtils.smoothstep(z,34,57);
-      z+=fade*(5*brow-5*socket+6*cheek+10*lobe(0,-21,9,23)+17*nose+7*side+
-               3.4*lip+4*lobe(0,-90,22,13)+3*lobe(31,-9,14,7));
-      col.multiplyScalar(1-.24*socket-.14*lobe(0,-46,16,5)-.12*lobe(0,-74,24,6));
-      col.lerp(tmp.setHex(0xbf634b),.28*cheek);
-      col.lerp(tmp.setHex(0x623729),.94*lobe(32,6-.013*(x-31)**2,20,3.1));
-      col.lerp(tmp.setHex(0x843f36),.7*lip);
-      col.lerp(tmp.setHex(0x52251d),.92*lobe(0,mouth,19,1.5));
-      col.lerp(tmp.setHex(0x52251d),.77*lobe(8,-43,4,2));
-      if(x>15 && x<47 && y>=bottomLid && y<=topLid){
-        col.setHex(Math.abs(x-30)<6?0x34211c:0xc5aa92);
-      }
-      if(x>15 && x<47 && Math.abs(y-topLid)<1.6)col.setHex(0x462a21);
-      pos.setZ(k,z*.001);
-    }
-    tint.setXYZ(k,col.r,col.g,col.b);
-  }
-  geo.computeVertexNormals();
-  return geo;
-})();
-
-function dressClimber(hip,sh,up,right,rigs) {
-  const bodyQ=basisQuat(up,FROM_WALL).clone();
-  const back=new THREE.Vector3().crossVectors(right,up).normalize();
-  gear(kit.belt,kitMat,hip,bodyQ);
-  const clip=hip.clone().addScaledVector(back,.122).addScaledVector(up,.040).addScaledVector(right,-.056);
-  seg(clip,clip.clone().addScaledVector(back,.043).addScaledVector(up,-.024),.013,MAT.strap);
-  const bagP=hip.clone().addScaledVector(right,-.056).addScaledVector(back,.159).addScaledVector(up,-.012);
-  gear(kit.pouch,kitMat,bagP,bodyQ);
-  // The climber looks up the route. Blend the turn when hands trade height.
-  const diff=((rigs[0]?.c[1]||0)-(rigs[1]?.c[1]||0))*.012;
-  const look=TO_WALL.clone().addScaledVector(right,.46*Math.tanh(diff)).normalize();
-  const neck=sh.clone().addScaledVector(up,.024);
-  gear(kit.neck,MAT.skinP,neck,bodyQ);
-  const head=sh.clone().addScaledVector(up,.169).addScaledVector(look,.018);
-  const q=basisQuat(up,look).clone().multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_X,-.39));
-  const at=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(q).add(head);
-  const face=gear(sculptedFace,faceMat,head,q);
-  face.name='Climber • face';
-  gear(kit.hair,MAT.hair,head,q);
-  gear(kit.helmet,kitMat,at(0,.017,0),q);
-  for(const sign of [-1,1]) {
-    const ear=gear(sph,MAT.skinP,at(.079*sign,-.027,-.004),q);
-    ear.scale.set(.012,.021,.014);
-    seg(at(.091*sign,.020,.016),at(.068*sign,-.061,.024),.006,MAT.strap);
-    seg(at(.068*sign,-.061,.024),at(.030*sign,-.100,.045),.006,MAT.strap);
-    seg(at(.030*sign,-.100,.045),at(0,-.108,.045),.006,MAT.strap);
-    seg(at(.09*sign,.020,-.045),at(.072*sign,-.047,.016),.005,MAT.strap);
-    for (const a of [.4,.87,1.29]) {
-      const vent=gear(sph,MAT.strap,at(sign*.094*Math.sin(a),.056,-.106*Math.cos(a)),q);
-      vent.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP,-sign*a));
-      vent.scale.set(.009,.019,.006);
-    }
-  }
-  const tab=gear(sph,MAT.strap,at(0,.026,-.112),q);
-  tab.scale.set(.022,.007,.004);
-  // Webbing joins the leg loops to the weight-bearing belt.
-  for (const s of [-1,1]) {
-    const buckle=hip.clone().addScaledVector(right,.106*s).addScaledVector(up,.032).addScaledVector(back,.099);
-    const anchor=suit.loopAt(s<0?2:3);
-    const middle=hip.clone().addScaledVector(right,.139*s)
-      .addScaledVector(up,-.058).addScaledVector(back,.106);
-    seg(buckle,middle,.012,MAT.harness);
-    seg(middle,anchor,.012,MAT.harness);
-    const join=gear(sph,MAT.harness,middle,bodyQ);
-    join.scale.setScalar(.012);
-    const loop=gear(sph,MAT.strap,buckle,bodyQ);
-    loop.scale.set(.019,.014,.009);
-  }
+function ikJoint(A, C, L1, L2, poleDir, out) {
+  const dir = new THREE.Vector3().subVectors(C, A);
+  const d = Math.max(1e-4, dir.length());
+  dir.multiplyScalar(1 / d);
+  const a = (d * d + L1 * L1 - L2 * L2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const pole = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir));
+  if (pole.lengthSq() < 1e-8) pole.set(0, -1, 0);
+  pole.normalize();
+  return out.copy(A).addScaledVector(dir, a).addScaledVector(pole, h);
 }
 
+
+/* ---------- 连续肢体：把肩→肘→腕、髋→膝→踝各做成一整根管 ----------
+   以前每段骨头都是一个独立的旋转体，肘和膝靠一个球盖住接缝，
+   放大以后就是“塑料管 + 球形关节”的人偶。这里沿骨骼点做一次放样：
+   Catmull-Rom 取脊线、半径沿骨长平滑插值、平行传输定截面朝向，
+   一整根管子从肩长到腕，皮肉是连续的。袖子、短裤是同法的一层壳。
+   注意：管子的几何没有 color 属性，必须配非 vertexColors 的材质。 */
 function syncClimber(G) {
   const hook = H();
   poolI = 0;
+  occlI = 0;
   if (!G || !G.body || !G.limbs || !G.limbs.length) {
     for (const m of pool) m.visible = false;
+    for (const m of occlPool) m.visible = false;
     if (aoQuad) aoQuad.visible = false;
     return;
   }
@@ -3461,10 +3670,7 @@ function syncClimber(G) {
     if (L) { try { r = hook.rig(L); } catch (e) { r = null; } }
     rigs.push(r);
   }
-  // A missing limb cannot supply a complete closed mesh. Keep the last
-  // valid pose until all four IK targets are available again.
-  if(rigs.some(r=>!r || !r.a || !r.c))return;
-  const ZS = 1.14;
+  const ZS = 0.56;
   const V = (r, k) => new THREE.Vector3(b.x + r[k][0] / 100, b.y - r[k][1] / 100, r[k][2] / 100 * ZS);
 
   /* 肩 = 两只手根部；髋 = 两只脚根部 */
@@ -3473,83 +3679,347 @@ function syncClimber(G) {
   if (rigs[0] && rigs[1]) sh = V(rigs[0], 'a').add(V(rigs[1], 'a')).multiplyScalar(.5);
   if (rigs[2] && rigs[3]) hip = V(rigs[2], 'a').add(V(rigs[3], 'a')).multiplyScalar(.5);
 
-  // Shift weight toward the reaching hand without moving any logical socket.
-  const lean=Math.tanh(((rigs[1]?.c[1]||0)-(rigs[0]?.c[1]||0))*.018);
-  sh.x+=lean*.052;
-  hip.x-=lean*.016;
-  const reach=Math.max(0,Math.min(1,(Math.max(rigs[2]?.c[1]||0,rigs[3]?.c[1]||0)-65)/47));
-  const folded=G.dyno?0:1-reach;
-  const highFoot=G.dyno?0:1-THREE.MathUtils.smoothstep(Math.min(rigs[2].c[1],rigs[3].c[1]),18,58);
-  hip.z+=.061+.054*folded+.092*highFoot;
-  hip.y+=.026;
-  sh.z+=.042+.019*folded+.048*highFoot;
-  sh.y+=.024;
   const axis = new THREE.Vector3().subVectors(sh, hip);
   const tlen = Math.max(0.26, axis.length());
   const up = axis.clone().normalize();
   const side = new THREE.Vector3().crossVectors(up, TO_WALL).normalize();
 
-  const right=side.clone().negate();
-  suit.begin(hip,right,up,tlen);
+  /* ---- 体型比例：所有横向尺寸都由“肩-胯距”推出来，人才不会被拉成玩具 ---- */
+  const BS = tlen / 0.55;
+  if (window.__DBG_FIT !== false) {
+    window.__FIT = {
+      tlen: +tlen.toFixed(3), BS: +BS.toFixed(3),
+      arm: rigs[0] ? +V(rigs[0], 'a').distanceTo(V(rigs[0], 'c')).toFixed(3) : null,
+      leg: rigs[2] ? +V(rigs[2], 'a').distanceTo(V(rigs[2], 'c')).toFixed(3) : null,
+      headH: +(0.236 * BS).toFixed(3)
+    };
+  }
 
-  for (let i=0;i<4;i++) {
-    const L=G.limbs[i], rig=rigs[i];
-    const arm=L.kind==='hand', sign=L.side;
-    const C=V(rig,'c');
-    const A=(arm ? sh : hip).clone().addScaledVector(right,sign*(arm ? .173 : .072))
-      .addScaledVector(up,arm ? -.029 : -.100).addScaledVector(FROM_WALL,arm ? .008 : .004);
-    const out=right.clone().multiplyScalar(sign);
-    // C remains the gameplay target. Only the contact depth and pose are visual.
-    if (!G.dyno) {
-      const surface=L.hold ? holdSurfaces.get(L.hold) : undefined;
-      C.z=(surface ?? -depthAt(C.x,C.y))-climber.position.z+(L.hold?0:.055);
+  /* ---- 躯干：胯→腰→肋→胸→斜方一体放样，背阔/肩胛/脊柱沟都雕在网格里 ---- */
+  const torso = slot(BODY_G, MAT.jacket);
+  torso.position.copy(hip);
+  torso.quaternion.copy(basisQuat(up, FROM_WALL));
+  torso.scale.set(BS, tlen, BS);
+
+  /* ---- 攀岩短裤：罩住胯与腿根，外套下摆塞进裤腰 ---- */
+  const shorts = slot(SHORTS_G, MAT.pants);
+  shorts.position.copy(hip);
+  shorts.quaternion.copy(basisQuat(up, FROM_WALL));
+  shorts.scale.set(BS, tlen, BS);
+
+  /* ---- 安全带：腰带贴着裤腰，不是套一圈呼啦圈 ---- */
+  const belt = slot(torusGeo, MAT.harness);
+  belt.position.copy(hip).addScaledVector(up, 0.045 * tlen);
+  belt.quaternion.setFromUnitVectors(FROM_WALL, up);
+  belt.scale.set(0.150 * BS, 0.132 * BS, 0.024 * BS);
+  /* 腿环：从腰侧斜着绕到腿根，贴着裤子 */
+  for (let i = 2; i < 4; i++) {
+    if (!rigs[i]) continue;
+    const A = V(rigs[i], 'a');
+    seg(hip.clone().addScaledVector(up, 0.012).addScaledVector(side, (A.x > b.x ? 1 : -1) * 0.052 * BS), A, 0.013 * BS, MAT.strap, torch);
+  }
+
+  /* ---- 粉袋（挂在腰侧后下方，不挡裆） ---- */
+  const bagP = hip.clone().addScaledVector(up, -0.085 * tlen).addScaledVector(side, 0.152 * BS).addScaledVector(TO_WALL, 0.055 * BS);
+  const bag = ball(bagP, 0.033 * BS, MAT.chalk, 1.30, 1, .78);
+  bag.quaternion.copy(basisQuat(up, TO_WALL));
+  ball(bagP.clone().addScaledVector(up, 0.048 * tlen).addScaledVector(TO_WALL, 0.008), 0.024 * BS, MAT.strap, 1.7, 1.15, 1);
+
+  /* ---- 脖子 / 头 / 头盔 ----
+     头略朝镜头转 26°：是「回头瞥一眼」，不是把五官画在脑后 —— 之前所有五官都摆在
+     FROM_WALL 方向，等于后脑勺上长了一张脸，怎么调都像戴护目镜。 */
+  const neckB = sh.clone().addScaledVector(up, 0.010);
+  const neckT = sh.clone().addScaledVector(up, 0.092 * BS);
+  seg(neckB, neckT, 0.050 * BS, MAT.skinP, torch);
+  /* 立领：领口一圈布边，脖子不是直接插在肩膀上 */
+  {
+    const collar = slot(torusGeo, MAT.jacketDark);
+    collar.position.copy(neckB).addScaledVector(up, 0.004 * BS);
+    collar.quaternion.setFromUnitVectors(FROM_WALL, up);
+    collar.scale.set(0.060 * BS, 0.052 * BS, 0.008 * BS);
+  }
+  /* 斜方肌的坡：从颈根斜着落到两侧肩头，脖子不是插在肩上的一根管 */
+  for (const sgn of [-1, 1]) {
+    const a = sh.clone().addScaledVector(side, sgn * 0.062 * BS).addScaledVector(up, 0.026 * BS);
+    ball(a, 0.050 * BS, MAT.jacket, .82, 1.02, .94);
+  }
+
+  const headC = sh.clone().addScaledVector(up, 0.183 * BS).addScaledVector(TO_WALL, 0.002);
+  /* 人在爬墙，脸本来就该朝着墙。以前把五官冲着镜头，等于把脸画在后脑勺上；
+     现在脸朝墙、只转 0.30 rad（抬头看下一个点的角度），从后面看得到侧脸和耳朵。 */
+  const faceDir = TO_WALL.clone().applyAxisAngle(up, 0.30).normalize();
+  const sideH = new THREE.Vector3().crossVectors(up, faceDir).normalize();
+  const qHead = basisQuat(up, faceDir);
+  /* 真实头：宽 16.5 / 高 23.5 / 深 18.5cm，由肩胯距推出来。
+     之前用雕刻头，颅骨偏窄长、又带着一圈暗色“兜帽”，侧脸看像戴头套；
+     现在改用和身体同一套放样：颅骨、下颌、颧骨是连续的，光也在同一个方向上。 */
+  const hrx = 0.0825 * BS, hry = 0.1175 * BS, hrz = 0.0925 * BS;
+  const hd = slot(HEAD_G, MAT.skin);
+  hd.quaternion.copy(qHead);
+  hd.scale.set(hrx, hry, hrz);
+  hd.position.copy(headC);
+  /* 短发：后半个颅骨的壳（半球朝后），发际线落在耳前，不会盖到脸 */
+  {
+    const hair = slot(helmGeo, MAT.hair);
+    hair.position.copy(headC).addScaledVector(up, hry * 0.02).addScaledVector(faceDir, -hrz * 0.02);
+    hair.quaternion.copy(basisQuat(faceDir.clone().negate(), up));
+    hair.scale.set(hrx * 1.030, hrz * 1.00, hry * 0.97);
+  }
+
+  /* 头盔：包住颅顶，边缘压在眉弓上方（尺寸必须按头的实际半径给，不能按 BS） */
+  const helm = slot(helmGeo, MAT.helmet);
+  helm.position.copy(headC).addScaledVector(up, -0.010 * hry);
+  helm.quaternion.copy(qHead);
+  helm.scale.set(hrx * 1.17, hry * 1.21, hrz * 1.19);
+  helm.castShadow = false; helm.userData.noShadow = true;
+  /* 盔沿：贴着盔口一圈稍暗的边，落在眉线以上 */
+  const brim = slot(torusGeo, MAT.helmetDark);
+  brim.position.copy(headC).addScaledVector(up, hry * 0.20);
+  brim.quaternion.copy(qHead);
+  brim.scale.set(hrx * 1.19, hrz * 1.21, hry * 0.050);
+  brim.castShadow = false; brim.userData.noShadow = true;
+  /* 头盔上的通风槽 */
+  for (const sgn of [-1, 1]) {
+    seg(headC.clone().addScaledVector(up, hry * 0.72).addScaledVector(sideH, sgn * hrx * 0.34).addScaledVector(faceDir, -hrz * 0.30),
+      headC.clone().addScaledVector(up, hry * 0.52).addScaledVector(sideH, sgn * hrx * 0.38).addScaledVector(faceDir, hrz * 0.46),
+      hrx * 0.055, MAT.helmetDark, torch).castShadow = false;
+  }
+  /* 头发：一层贴着后脑的短发（盔沿下露出来），正面不盖脸 */
+  {
+    const hairCap = null;
+
+
+
+
+  }
+  /* 后颈露出的一小撮 */
+  {
+    const hairB = slot(sph, MAT.hair);
+    hairB.position.copy(headC).addScaledVector(up, -hry * 0.62).addScaledVector(faceDir, -hrz * 0.52);
+    hairB.quaternion.copy(qHead);
+    hairB.scale.set(hrx * 0.58, hry * 0.22, hrz * 0.40);
+  }
+  /* 耳朵 */
+  for (const sgn of [-1, 1]) {
+    const ear = slot(sph, MAT.skinP);
+    ear.position.copy(headC).addScaledVector(sideH, sgn * hrx * 0.95).addScaledVector(up, -hry * 0.04).addScaledVector(faceDir, -hrz * 0.14);
+    ear.quaternion.copy(qHead);
+    ear.scale.set(hrx * 0.14, hry * 0.26, hrz * 0.22);
+  }
+
+  /* ---- 五官：按 23.5cm 头高的真实比例贴在新颅骨表面（眼在头中线、瞳距 6.4cm） ---- */
+  {
+    const FH = (du, ds, df) => headC.clone()
+      .addScaledVector(up, du * hry).addScaledVector(sideH, ds * hrx).addScaledVector(faceDir, df * hrz);
+    for (const sgn of [-1, 1]) {
+      /* 眼白 + 虹膜 + 高光 */
+      const ew = oball(sph, MAT.eyeWhite, FH(0.04, sgn * 0.38, 0.955), up, faceDir, hrx * 0.20, hry * 0.095, hrz * 0.075);
+      ew.castShadow = false;
+      const ir = oball(sph, MAT.eye, FH(0.04, sgn * 0.38, 1.005), up, faceDir, hrx * 0.088, hry * 0.052, hrz * 0.030);
+      ir.castShadow = false;
+      const hl = oball(sph, MAT.chalk, FH(0.062, sgn * 0.405, 1.008), up, faceDir, hrx * 0.030, hry * 0.026, hrz * 0.012);
+      hl.castShadow = false;
+      /* 上眼睑：一道压下去的阴影，眼睛才有厚度 */
+      seg(FH(0.085, sgn * 0.22, 0.955), FH(0.088, sgn * 0.55, 0.900), hrx * 0.045, MAT.skinP, torch);
+      /* 眉毛：细、往外略上扬 */
+      seg(FH(0.175, sgn * 0.18, 0.935), FH(0.200, sgn * 0.56, 0.860), hrx * 0.048, MAT.brow, torch);
+      /* 颧骨：一点点体积，正面才不是一张平板 */
+      const cheek = oball(sph, MAT.skin, FH(-0.10, sgn * 0.62, 0.80), up, faceDir, hrx * 0.20, hry * 0.14, hrz * 0.14);
+      cheek.castShadow = false;
     }
-    if (arm) {
-      const gripDir=C.clone().sub(A);
-      gripDir.z=0;
-      const hanging=G.dyno && !rig.lead;
-      if (hanging) gripDir.copy(up).negate().addScaledVector(out,-.15).normalize();
-      else gripDir.normalize().multiplyScalar(.74).addScaledVector(up,.57).addScaledVector(out,-.12).normalize();
-      const palm=C.clone().addScaledVector(FROM_WALL,.028);
-      const wrist=palm.clone().addScaledVector(gripDir,-.078).addScaledVector(FROM_WALL,.006);
-      const pole=out.clone().multiplyScalar(.52).addScaledVector(up,-.92).addScaledVector(FROM_WALL,.84);
-      const handQ=basisQuat(gripDir,FROM_WALL).clone();
-      suit.sweep(i,A,wrist,pole,.658,0,palm,handQ);
-      const hand=gear(gripMesh,MAT.skinP,palm,handQ);
-      hand.scale.x=-sign;
+    /* 鼻：鼻梁一路收到鼻头 */
+    seg(FH(0.100, 0, 1.000), FH(-0.060, 0, 1.055), hrx * 0.085, MAT.skinP, torch);
+    const nose = oball(sph, MAT.skinP, FH(-0.075, 0, 1.035), up, faceDir, hrx * 0.15, hry * 0.09, hrz * 0.13);
+    nose.castShadow = false;
+    /* 嘴：一道压进去的唇线 + 一点下唇 */
+    seg(FH(-0.300, -0.24, 0.985), FH(-0.305, 0.24, 0.985), hrx * 0.042, MAT.lip, torch);
+    const lip = oball(sph, MAT.lip, FH(-0.335, 0, 0.975), up, faceDir, hrx * 0.24, hry * 0.045, hrz * 0.06);
+    lip.castShadow = false;
+  }
+  /* 下颌带：从盔沿沿着腮边到下巴，只在耳前露出两小段 */
+  for (const sgn of [-1, 1]) {
+    seg(headC.clone().addScaledVector(sideH, sgn * hrx * 0.88).addScaledVector(up, hry * 0.12).addScaledVector(faceDir, hrz * 0.14),
+      headC.clone().addScaledVector(sideH, sgn * hrx * 0.60).addScaledVector(up, -hry * 0.52).addScaledVector(faceDir, hrz * 0.40),
+      hrx * 0.05, MAT.strap, torch);
+  }
+
+  /* 胯裆：短裤下摆到两条腿之间不能露出墙（之前那块 V 形空隙就是这么来的） */
+  ball(hip.clone().addScaledVector(up, -0.055 * BS).addScaledVector(TO_WALL, -0.004),
+    0.066 * BS, MAT.pants, 1.06, 0.90, 0.94);
+
+  /* ---- 三角肌：肩头的圆帽，把手臂和躯干缝在一起 ---- */
+  for (let i = 0; i < 4; i++) if (rigs[i]) {
+    const p = V(rigs[i], 'a');
+    const sgn = (p.x > b.x ? 1 : -1);
+    if (i < 2) {
+      /* 肩帽：半径放大、往肩关节上收，把「手臂根部」和「躯干侧壁」一起包住；
+         之前帽太小、又偏内，肩窝那里就剩一道缝，看起来胳膊是后接上去的 */
+      const d = ball(p.clone().addScaledVector(side, -sgn * 0.008 * BS).addScaledVector(up, -0.006 * BS).addScaledVector(TO_WALL, 0.010 * BS),
+        0.069 * BS, MAT.jacket, 1.04, 1.10, 1.00);
+      d.castShadow = true;
+      occl(p.clone().addScaledVector(FROM_WALL, 0.086), 0.22);
     } else {
-      const tucked=G.dyno && !rig.lead;
-      const toe=TO_WALL.clone().addScaledVector(out,tucked ? .14 : .53)
-        .addScaledVector(UP,tucked ? -1.5 : -.28).normalize();
-      const q=basisQuat(toe,UP).clone();
-      const foot=C.clone().addScaledVector(FROM_WALL,.022).addScaledVector(UP,.008);
-      const ankle=new THREE.Vector3(0,-.158,.077).applyQuaternion(q).add(foot);
-      // Knees fold toward the wall. The lateral bias opens gradually as
-      // the foot comes up; the femur always leaves the bottom of the seat.
-      const span=ankle.clone().sub(A);
-      const rise=THREE.MathUtils.smoothstep(span.y,-.32,.065);
-      const wide=THREE.MathUtils.smoothstep(sign*span.x,.012,.37);
-      // On a high step keep the knee above the heel. Avoid a pole
-      // parallel to the thigh when the foot travels out and up.
-      const lift=G.dyno?0:THREE.MathUtils.smoothstep(span.y,-.255,.12);
-      const pole=out.clone().multiplyScalar(.49+.28*wide+.34*rise+1.28*lift)
-        .addScaledVector(up,-.07+.53*rise+1.31*lift)
-        .addScaledVector(TO_WALL,tucked?.42:1.08-.31*lift);
-      const highStep=G.dyno ? 0 : rise*wide;
-      suit.sweep(i,A,ankle,pole,tucked ? .73 : .775,highStep);
-      gear(kit.shoe,kitMat,foot,q);
-      gear(kit.sole,MAT.rubber,foot,q);
+      occl(p.clone().addScaledVector(FROM_WALL, 0.075), 0.19);
     }
   }
 
-  suit.finish();
-  dressClimber(hip,sh,up,right,rigs);
-  if (aoQuad) {
-    aoQuad.visible=true;
-    aoQuad.position.set(b.x,b.y-.02,.052);
+  /* ---- 四肢 ---- */
+  for (let i = 0; i < 4; i++) {
+    const L = G.limbs[i], rig = rigs[i];
+    if (!L || !rig) continue;
+    const hand = L.kind === 'hand';
+    const A = V(rig, 'a'), B = V(rig, 'b'), C = V(rig, 'c');
+
+    /* 腿是从骨盆下面长出来的，不是挂在腰两侧 —— rig 给的“腿根”偏外，
+       先把腿根往骨盆中轴收 45%，人就不是乐高机器人了 */
+    const pelvisP = hip.clone().addScaledVector(up, -0.012 * BS);
+    if (!hand) A.lerp(pelvisP, 0.45);
+
+    /* 桥：四肢是独立的管子，管口和躯干之间一定会漏出一块墙 —— 这是之前
+       “胳膊跟身体没连着”“胯下一个大空”的真正原因。每根肢体都从躯干上
+       长出一段肌肉把它接上，接缝埋在体块里。 */
+    /* 肩窝：手臂必须从肩上长出来。之前为了堵住"胳膊和身体没连上"的缝，
+       从胸口横向拉了一截袖子形状的桥接到肩膀，侧面看就是"三节胳膊"。
+       现在上臂的根部直接钉在肩窝（A 往躯干里收 5.8cm），那颗横桥只留
+       一颗埋在三角肌里的球，不外露。 */
+    const shoulderRoot = hand
+      ? A.clone()
+        .addScaledVector(side, -(A.x > b.x ? 1 : -1) * 0.058 * BS)
+        .addScaledVector(up, 0.010 * BS)
+      : null;
+    {
+      const sgnA = (A.x > b.x ? 1 : -1);
+      if (hand) {
+        ball(shoulderRoot.clone().addScaledVector(side, -sgnA * 0.012 * BS).addScaledVector(up, 0.006 * BS),
+          0.058 * BS, MAT.jacket, 1.10, 1.02, 1.00);
+      } else {
+        const anchor = pelvisP.clone().addScaledVector(side, sgnA * 0.030 * BS);
+        seg(anchor, A, 0.078 * BS, MAT.pants, torch);
+        ball(A, 0.070 * BS, MAT.pants, 1.0, 1.04, 0.98);
+      }
+    }
+    const wz = L.hold ? depthAt(L.hold.x, L.hold.y) : depthAt(C.x, C.y);
+    /* 室内岩点是立体的树脂件：手要落在它顶面之前，不能插进树脂里；
+       室外抓的是凹槽，按壁面算即可 */
+    const surf = (L.hold && state.world && state.world.env === 'indoor') ? holdTop(L.hold) : 0;
+    /* 接触点双向约束：既不许穿进壁面，也不许浮在外头 */
+    C.z = Math.min(C.z, minD - wz + surf + (hand ? 0.026 : 0.004), 0.026);
+
+    if (hand) {
+      /* 肘按解剖重解：向外、向下、离壁一点 */
+      const L1 = A.distanceTo(B), L2 = B.distanceTo(C);
+      const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
+      const pole = outward.clone().multiplyScalar(.10)
+        .add(new THREE.Vector3(0, -.95, 0)).addScaledVector(FROM_WALL, .30);
+      const elbow = ikJoint(A, C, L1, L2, pole.normalize(), new THREE.Vector3());
+      /* 上臂：先画皮肤，再套一层短袖（袖口在上臂 62% 处）。
+         两端各探出肘点一点，让两段在肘球里重叠，接缝才不会露成一道折痕 */
+      const armDir = new THREE.Vector3().subVectors(elbow, shoulderRoot).normalize();
+      bonePart(UPPER_ARM_G, shoulderRoot, elbow.clone().addScaledVector(armDir, 0.012 * BS), MAT.skinP, BS * 1.14);
+      const sleeveEnd = shoulderRoot.clone().addScaledVector(new THREE.Vector3().subVectors(elbow, shoulderRoot), 0.64);
+      bonePart(SLEEVE_G, shoulderRoot, sleeveEnd, MAT.jacket, BS * 1.14);
+      /* 袖口压一圈深色布边 */
+      {
+        const ax = new THREE.Vector3().subVectors(elbow, shoulderRoot).normalize();
+        const cuff = slot(torusGeo, MAT.jacketDark);
+        cuff.position.copy(sleeveEnd);
+        cuff.quaternion.setFromUnitVectors(FROM_WALL, ax);
+        cuff.scale.set(0.052 * BS, 0.049 * BS, 0.0042 * BS);
+      }
+      /* 肘：一颗和两端一样粗的球，把接缝整个埋住（比两端小就会露出台阶） */
+      ball(elbow, 0.030 * BS * 1.14, MAT.skinP, 1.02, 1.04, .99);
+      /* 前臂一直到腕 */
+      const foreDir = new THREE.Vector3().subVectors(C, elbow).normalize();
+      const wrist = C.clone().addScaledVector(foreDir, -0.014 * BS);
+      bonePart(FORE_ARM_G, elbow.clone().addScaledVector(foreDir, -0.012 * BS), wrist, MAT.skinP, BS * 1.14);
+      /* 护腕 */
+      {
+        const ax2 = new THREE.Vector3().subVectors(C, elbow).normalize();
+        const band = slot(torusGeo, MAT.strap);
+        band.position.copy(wrist).addScaledVector(ax2, 0.016 * BS);
+        band.quaternion.setFromUnitVectors(FROM_WALL, ax2);
+        band.scale.set(0.0272 * BS, 0.0272 * BS, 0.0072 * BS);
+      }
+      /* 手：抓点时手指勾在岩点上沿、掌根压住点面；够不到点时才张开 */
+      const gripping = !!L.hold;
+      const fingerDir = up.clone().multiplyScalar(.96)
+        .addScaledVector(side, Math.sign(A.x - b.x) * .12)
+        .addScaledVector(TO_WALL, -.18).normalize();
+      const geoH = gripping
+        ? (Math.sign(A.x - b.x) > 0 ? HAND_L_GRIP : HAND_R_GRIP)
+        : (Math.sign(A.x - b.x) > 0 ? HAND_L_OPEN : HAND_R_OPEN);
+      const hnd = slot(geoH, MAT.hand);
+      hnd.castShadow = true;
+      hnd.position.copy(C).addScaledVector(FROM_WALL, 0.006).addScaledVector(fingerDir, -(gripping ? 0.055 : 0.063) * BS);
+      hnd.quaternion.copy(basisQuat(fingerDir, FROM_WALL));
+      hnd.scale.setScalar(BS * 1.30);
+    } else {
+      /* 膝：向外前方，别照抄 2.5D 那种外八的极向量 */
+      const legLen = A.distanceTo(C);
+      const dirAC = new THREE.Vector3().subVectors(C, A).normalize();
+      const outward = new THREE.Vector3(Math.sign(A.x - b.x) || 1, 0, 0);
+      const bendDir = outward.clone().multiplyScalar(.92).addScaledVector(FROM_WALL, .26).normalize();
+      const tucked = !!G.dyno && !!(rig && rig.lead === false);
+      const knee = A.clone()
+        .addScaledVector(dirAC, tucked ? legLen * .44 : legLen * .5)
+        .addScaledVector(bendDir, tucked ? Math.min(.105, legLen * .15) : Math.min(.028, legLen * .035));
+      /* 攀岩鞋：鞋尖踏面正好落在接触点上。
+         先定鞋尖朝向，再按“鞋里的踝口在哪”反推踝点 —— 顺序反了鞋就会和裤腿脱开，飘在半空 */
+      const toeDir = new THREE.Vector3().subVectors(C, knee).normalize()
+        .multiplyScalar(tucked ? 1 : .34)
+        .addScaledVector(TO_WALL, tucked ? .10 : .78)
+        .addScaledVector(up, tucked ? -.45 : -.36)
+        .addScaledVector(side, (A.x > b.x ? 1 : -1) * (tucked ? 0 : .26)).normalize();
+      const shoeS = BS * 1.24;
+      /* 踝口在鞋局部 y=-0.030 处（鞋尖是原点），换到世界就是沿 -toeDir 走这么长 */
+      const ankle = C.clone().addScaledVector(toeDir, -0.105 * shoeS);
+      /* 裤腿：大腿一段、小腿一段，膝上一颗球接住 */
+      bonePart(PANT_UP_G, A, knee, MAT.pants, BS * 1.05, Math.max(0.12, A.distanceTo(knee) / 1));
+      ball(knee, 0.058 * BS, MAT.pants, .96, 1.0, .96);
+      bonePart(PANT_LO_G, knee, ankle, MAT.pants, BS);
+      /* 安全带腿环：一圈贴在裤腿上，把大腿和胯连成一件事（同时也盖住裤腿的接缝） */
+      {
+        const legAx = new THREE.Vector3().subVectors(knee, A).normalize();
+        const loop = slot(torusGeo, MAT.harness);
+        loop.position.copy(A).addScaledVector(legAx, 0.062 * BS);
+        loop.quaternion.setFromUnitVectors(FROM_WALL, legAx);
+        loop.scale.set(0.088 * BS, 0.088 * BS, 0.014 * BS);
+      }
+      /* 鞋的“上方”：世界 up 投到垂直于 toeDir 的平面上（不能用踝→趾的方向，那两者几乎共线） */
+      const footUp = up.clone().addScaledVector(toeDir, -up.dot(toeDir)).normalize();
+      const shoe = slot(SHOE_G, MAT.shoe);
+      shoe.position.copy(C).addScaledVector(FROM_WALL, 0.012);
+      shoe.quaternion.copy(basisQuat(toeDir, footUp));
+      shoe.scale.setScalar(shoeS);
+      const sole = slot(SOLE_G, MAT.rubber);
+      sole.position.copy(shoe.position);
+      sole.quaternion.copy(shoe.quaternion);
+      sole.scale.setScalar(shoeS);
+      /* 鞋口一圈橡胶护条（压在踝口） */
+      const rand = slot(torusGeo, MAT.rubber);
+      rand.position.copy(ankle).addScaledVector(FROM_WALL, 0.004);
+      rand.quaternion.copy(basisQuat(toeDir, footUp));
+      rand.scale.set(0.044 * BS, 0.040 * BS, 0.013 * BS);
+    }
   }
-  /* 多余的网格收起来 */
+
+  /* 贴壁的柔和落影：让人真的压在墙上，而不是飘着 */
+  if (aoQuad) {
+    aoQuad.visible = true;
+    /* 岩点凸出壁面 5~8cm，影贴 1.4cm 时会被一墙岩点切成碎片；
+       抬到 5.2cm、压淡，变成人周围的一层暗气 */
+    aoQuad.position.set(b.x, b.y - 0.02, 0.052);
+  }
+
+  /* 多余的网格收起来
+     投影：四肢/衣物都是几千面，进 shadow map 很便宜，必须投——不投影人物会像贴纸；
+     只有那颗 44 万面的雕刻头不开投影，否则每帧多渲一遍整颗头 */
+  for (let i = 0; i < poolI; i++) {
+    const q = pool[i];
+    if (q) q.castShadow = q.geometry !== FIG.head && !q.userData.noShadow;
+  }
   for (let i = poolI; i < pool.length; i++) pool[i].visible = false;
+  for (let i = occlI; i < occlPool.length; i++) occlPool[i].visible = false;
 }
 
 /* 环绕状态指示：左下角一枚小药丸，实时显示偏航/俯仰角 */
@@ -3564,7 +4034,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v78';
+  d.textContent = '3D v76';
   document.body.appendChild(d);
   return d;
 })();
@@ -3738,18 +4208,18 @@ function frame(G, w, info) {
     } else state.vpitch = 0;
   }
   syncCamera(G, info.cam, info.zoom, W, H2);
-  syncClimber(G);
   /* 补光跟着镜头：镜头转到哪，人脸和身体朝镜头那面就有一点结构光 */
   fill.position.copy(camera.position).addScaledVector(UP, 1.4).addScaledVector(AXIS_X, 1.2);
   fill.target.position.copy(climber.position);
   fill.target.updateMatrixWorld();
   /* 只落在人物身上的小聚光（夜里/暗洞里也能看出肌肉起伏，不把整面墙照亮） */
   {
-    const torsoP = new THREE.Vector3(G.body?.x || 0,G.body?.y || 0,climber.position.z+.24);
-    charKey.position.copy(torsoP).addScaledVector(FROM_WALL,1.7).addScaledVector(UP,1.7).addScaledVector(AXIS_X,-2.65);
+    const torsoP = climber.position.clone().addScaledVector(UP, 0.32 * (window.__FIT ? window.__FIT.tlen : 0.5));
+    charKey.position.copy(camera.position).addScaledVector(UP, 2.0).addScaledVector(AXIS_X, -1.6);
     charKey.target.position.copy(torsoP);
     charKey.target.updateMatrixWorld();
   }
+  syncClimber(G);
   syncCandidates(G, w, performance.now());
   const now = performance.now();
   const dtms = state.lastT ? Math.min(64, now - state.lastT) : 16;
