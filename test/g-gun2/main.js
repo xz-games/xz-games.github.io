@@ -1,0 +1,624 @@
+/* 指尖手枪 II —— 按“手指朝向的角度”瞄准（v1 原型）
+   和第一版最大的区别：
+   1) 屏幕上不显示摄像头画面，只显示游戏本体（敌人 / 靶子）。
+   2) 准星不是“指尖在画面里的位置”，而是“手腕→食指指尖这条线指向哪里（yaw/pitch 角度）”。
+      所以手可以停在画面中间不动，只靠转手腕就能扫到全屏。
+   3) 开枪 = 快速把“枪口”往上一抬（角度速率），不是手往上平移——平移再也不会误开枪。
+   4) 校准改成标定角度：让人指屏幕上的 3 个点，把角度 → 屏幕坐标 拟合成一条线性映射。
+      这样不用知道设备型号、摄像头/屏幕的相对位置，量一次就够。 */
+
+const $ = (s) => document.querySelector(s);
+const cv = $('#stage'), ctx = cv.getContext('2d'), video = $('#cam');
+const UI = {
+  big: $('#big'), sub: $('#sub'), center: $('#center'), stat: $('#stat'), hint: $('#hint'),
+  sScore: $('#sScore'), sTime: $('#sTime'), bar: $('#bar > i'), dev: $('#dev'),
+  btnPlay: $('#btnPlay'), btnCal: $('#btnCal'), btnStop: $('#btnStop'), btnLang: $('#langBtn'),
+  tagline: $('#tagline'), lblScore: $('#lblScore'), lblTime: $('#lblTime'),
+  note: $('#note'), err: $('#err')
+};
+
+/* ---------------- 语言 ---------------- */
+const TXT = {
+  en: {
+    docTitle: 'Hand Gun II — aim by angle',
+    docDesc: 'A webcam shooting range where the angle of your finger aims, and a quick upward snap fires.',
+    tagline: 'HAND GUN II · ANGLE AIM',
+    hint: 'Rotate your hand — the dot sweeps the screen. Snap it up to fire.',
+    lblScore: 'HITS', lblTime: 'SEC',
+    btnCal: 'Calibrate', btnPlay: 'Start round', btnStop: 'Camera off',
+    note: 'Nothing is recorded or uploaded; hand tracking runs in your browser. This page never shows your camera image.',
+    idleBig: 'HAND GUN II',
+    idleSub: 'Hold your hand roughly in place and just rotate it: the red dot is driven by the angle your finger points, not by where your hand sits in the frame.',
+    playSub: 'Rotate to aim · snap the barrel up to fire',
+    calibBig: 'CALIBRATE',
+    calibSub: 'Point your finger gun at the dot and hold still until it locks. Three dots: upper-left, upper-right, lower-middle. Keep your hand about where it is now — you only rotate.',
+    calibHold: 'Hold it…',
+    calibDone: 'Calibrated',
+    calibNone: 'Not calibrated: the dot still moves, but aim will be rough. Tap Calibrate.',
+    overBig: 'Time!',
+    overSub: 'Hits {h} · shots {s} · best {b}',
+    boot: 'Getting ready', camOff: 'Camera off', loading: 'Loading model…', idle: 'Idle',
+    see: 'Hand ready', noHand: 'No hand', notGun: 'Make a finger gun',
+    langBtn: '中文',
+    dev: '{kind} · {w}×{h}',
+    errCam: "Can't open the camera: {e}<br><br>It needs HTTPS or localhost, and permission to use the camera.",
+    errModel: "The hand model didn't load (CDN blocked?):<br>{e}"
+  },
+  zh: {
+    docTitle: '指尖手枪 II —— 用角度瞄准',
+    docDesc: '摄像头靶场：用手指的朝向角度瞄准，手往上快速一抬就开枪。',
+    tagline: '指尖手枪 II · 角度瞄准',
+    hint: '转手腕——准星就扫过全屏。手往上快速一抬＝开枪。',
+    lblScore: '命中', lblTime: '秒',
+    btnCal: '校准', btnPlay: '开始一轮', btnStop: '关闭摄像头',
+    note: '不录、不上传；手部识别在你自己的浏览器里跑。这个页面不显示你的摄像头画面。',
+    idleBig: '指尖手枪 II',
+    idleSub: '手大致停在原处，只转手腕：红点由你手指指向的角度决定，不由手在画面里的位置决定。',
+    playSub: '转手腕瞄准 · 把枪口往上一抬开枪',
+    calibBig: '校准',
+    calibSub: '用你的手枪手势指向红点，停住别动，等它收下。三个点：左上、右上、下方中间。手大致停在现在的位置，只转手腕。',
+    calibHold: '别动，正在收…',
+    calibDone: '校准好了',
+    calibNone: '还没校准：红点会动，但瞄准会比较粗。点「校准」。',
+    overBig: '时间到',
+    overSub: '命中 {h} · 开枪 {s} · 最好 {b}',
+    boot: '准备中', camOff: '摄像头已关', loading: '加载识别模型…', idle: '待机',
+    see: '手就位', noHand: '没看到手', notGun: '比成手枪手势',
+    langBtn: 'EN',
+    dev: '{kind} · {w}×{h}',
+    errCam: '打不开摄像头：{e}<br><br>需要 HTTPS 或 localhost，并允许浏览器使用摄像头。',
+    errModel: '手部识别模型没加载起来（可能是网络/CDN 被挡）：<br>{e}'
+  }
+};
+let LANG = 'en';
+try { if (localStorage.getItem('xzLang2') === 'zh') LANG = 'zh'; } catch (e) { }
+function t(k, v) {
+  let s = (TXT[LANG] && TXT[LANG][k] != null) ? TXT[LANG][k] : (TXT.en[k] != null ? TXT.en[k] : k);
+  if (v) for (const key in v) s = s.split('{' + key + '}').join(v[key]);
+  return s;
+}
+
+/* ---------------- 设备 ----------------
+   浏览器读不到“机型”这种系统信息，但能读到平台/触屏/屏幕尺寸，
+   足够区分 iPad / 手机 / 电脑，用来给一个合理的初始灵敏度和默认摆法说明。 */
+function deviceProfile() {
+  const ua = navigator.userAgent || '';
+  const touch = (navigator.maxTouchPoints || 0) > 0;
+  const iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch);
+  const iPhone = /iPhone|iPod/.test(ua);
+  const android = /Android/.test(ua);
+  const mac = !touch && /Macintosh|Mac OS X/.test(ua);
+  const win = /Windows/.test(ua);
+  let kind = 'desktop';
+  if (iPad) kind = 'iPad';
+  else if (iPhone) kind = 'iPhone';
+  else if (android) kind = 'Android';
+  else if (mac) kind = 'Mac';
+  else if (win) kind = 'PC';
+  return { kind, touch, w: Math.round(window.innerWidth), h: Math.round(window.innerHeight) };
+}
+const DEV = deviceProfile();
+
+/* ---------------- 画布 ---------------- */
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+/* ---------------- 手势 ---------------- */
+const TIP = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
+const PIP = { thumb: 3, index: 6, middle: 10, ring: 14, pinky: 18 };
+const MCP = { thumb: 2, index: 5, middle: 9, ring: 13, pinky: 17 };
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/* 手指伸直判定要用三维距离：手指正对镜头时在画面里是“缩成一截”的，只用 xy 会误判成没伸 */
+function extended(lm, name) {
+  const w = lm[0], tip = lm[TIP[name]], pip = lm[PIP[name]], mcp = lm[MCP[name]];
+  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+  return d3(w, tip) > d3(w, pip) * 1.06 && d3(w, tip) > d3(w, mcp) * 1.22;
+}
+
+/* 手腕 → 食指指尖 的朝向，换成 yaw/pitch（度）。
+   yaw 右正、pitch 上正；两者的零点都很粗，靠校准定。 */
+function pointing(lm) {
+  if (!lm || lm.length < 21) return null;
+  const w = lm[0], t = lm[8];
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  const ax = vw / vh;                       /* 把 y 归一化到和 x 同尺度 */
+  let vx = (t.x - w.x);
+  let vy = (t.y - w.y) * (1 / ax);
+  let vz = (t.z - w.z);
+  const L = Math.hypot(vx, vy, vz) || 1e-6;
+  vx /= L; vy /= L; vz /= L;
+  const yaw = Math.atan2(vx, -vz) * 180 / Math.PI;      /* 手指指向偏离镜头轴的水平角 */
+  const pitch = Math.atan2(vy, -vz) * -180 / Math.PI;   /* 往上为正 */
+  const f = {
+    index: extended(lm, 'index'), middle: extended(lm, 'middle'),
+    ring: extended(lm, 'ring'), pinky: extended(lm, 'pinky')
+  };
+  const gun = f.index && !f.middle && !f.ring && !f.pinky;
+  const size = d2(w, lm[9]) || .1;                       /* 手的“大小”，当距离用 */
+  const degen = Math.hypot(vx, vy) < .06;                /* 手指几乎正对镜头：方向不可靠，沿用上一次 */
+  return { yaw, pitch, gun, size, degen };
+}
+
+/* ---------------- 摄像头 + 模型 ---------------- */
+let stream = null, landmarker = null, hands = [], lastDetect = 0, camReady = false;
+
+async function startCam() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    camReady = true;
+    UI.btnStop.style.display = '';
+  } catch (e) {
+    showErr(t('errCam', { e: (e && e.message ? e.message : e) }));
+  }
+}
+function stopCam() {
+  try { if (stream) stream.getTracks().forEach(x => x.stop()); } catch (e) { }
+  stream = null; video.srcObject = null; camReady = false; hands = []; pitchHist.length = 0;
+  UI.btnStop.style.display = 'none';
+}
+async function startModel() {
+  try {
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fileset = await vision.FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+        delegate: 'GPU'
+      },
+      runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minTrackingConfidence: .5
+    });
+  } catch (e) {
+    showErr(t('errModel', { e: String(e && e.message || e).slice(0, 200) }));
+  }
+}
+function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'; }
+
+/* ---------------- 校准（按角度） ---------------- */
+const CAL_MARKS = [{ x: .2, y: .26 }, { x: .8, y: .30 }, { x: .5, y: .78 }];
+const CAL_KEY = 'xg.gun2.cal.v1';
+function loadCal() {
+  try { const o = JSON.parse(localStorage.getItem(CAL_KEY) || 'null'); if (o && isFinite(o.ax)) return o; } catch (e) { }
+  return null;
+}
+function saveCal(c) { try { localStorage.setItem(CAL_KEY, JSON.stringify(c)); } catch (e) { } }
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+/* 默认（没校准）的粗略映射：±42° / ±34° 撑满屏幕 */
+const DEFAULT_GAIN_X = DEV.touch ? 34 : 30, DEFAULT_GAIN_Y = DEV.touch ? 28 : 24;
+function mapAngle(yaw, pitch, size) {
+  const c = S.cal;
+  const k = c && c.size0 ? clamp(c.size0 / (size || c.size0), .7, 1.4) : 1;
+  if (!c) {
+    return { x: clamp01(.5 + (yaw * k) / (DEFAULT_GAIN_X * 2)),
+             y: clamp01(.5 - (pitch * k) / (DEFAULT_GAIN_Y * 2)) };
+  }
+  return { x: clamp01(c.ax * yaw * k + c.bx), y: clamp01(c.ay * pitch * k + c.by) };
+}
+function fitCal(pts, size0) {
+  const n = pts.length;
+  const fit = (k1, k2) => {
+    let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (const p of pts) { const a = p[k1], b = p[k2]; sx += a; sy += b; sxx += a * a; sxy += a * b; }
+    const den = n * sxx - sx * sx;
+    if (Math.abs(den) < 1e-9) return { a: 0, b: .5 };
+    const a = (n * sxy - sx * sy) / den, b = (sy - a * sx) / n;
+    if (!isFinite(a) || !isFinite(b) || Math.abs(a) < 1e-4) return { a: 0, b: .5 };
+    return { a, b };
+  };
+  const X = fit('yaw', 'tx'), Y = fit('pitch', 'ty');
+  return { ax: X.a, bx: X.b, ay: Y.a, by: Y.b, size0 };
+}
+
+/* ---------------- 状态 ---------------- */
+const S = {
+  mode: 'idle',           /* idle | calib | play | over */
+  time: 30, score: 0, shots: 0, hits: 0, best: 0,
+  aim: { x: .5, y: .5 }, aimS: { x: .5, y: .5 },
+  yawS: 0, pitchS: 0, gun: false, size: 0,
+  cool: 0, flash: 0, kick: 0,
+  calIdx: 0, calHold: 0, calFrom: null, calDraft: [], calSizes: [],
+  cal: loadCal(),
+  targets: [], tracer: null
+};
+try { S.best = parseInt(localStorage.getItem('xg.gun2.best') || '0', 10) || 0; } catch (e) { }
+
+/* 角度历史：用来判断“枪口往上一抬” */
+const pitchHist = [];
+function pushPitch(now, p) {
+  pitchHist.push({ t: now, p });
+  while (pitchHist.length && now - pitchHist[0].t > 400) pitchHist.shift();
+}
+function valAt(hist, now, age) {
+  if (!hist.length) return null;
+  const target = now - age;
+  let best = null, bd = 1e9;
+  for (const h of hist) { const d = Math.abs(h.t - target); if (d < bd) { bd = d; best = h; } }
+  return best;
+}
+/* 枪口角度（正 = 往上）在 now-age 时刻的值 */
+function pitchAt(now, age) {
+  const h = valAt(pitchHist, now, age);
+  return h ? h.p : null;
+}
+/* 准星在 now-age 时刻的位置：开枪瞬间用它，抬枪口就不会把子弹带偏 */
+const aimHist = [];
+function aimAt(now, age) {
+  const h = valAt(aimHist, now, age);
+  return h ? { x: h.x, y: h.y } : null;
+}
+
+/* ---------------- 目标 ---------------- */
+function spawn() {
+  S.targets.push({
+    x: .2 + Math.random() * .6, y: .18 + Math.random() * .44,
+    vx: (Math.random() * 2 - 1) * .05, vy: (Math.random() * 2 - 1) * .03,
+    r: .045 + Math.random() * .02, hit: false, pop: 0, spin: Math.random() * 6.28
+  });
+}
+function resetTargets() { S.targets = []; for (let i = 0; i < 3; i++) spawn(); }
+function updateTargets(dt) {
+  for (const g of S.targets) {
+    if (g.hit) { g.pop += dt * 3.2; continue; }
+    g.x += g.vx * dt; g.y += g.vy * dt; g.spin += dt * 1.4;
+    if (g.x < g.r + .03) { g.x = g.r + .03; g.vx = Math.abs(g.vx); }
+    if (g.x > .97 - g.r) { g.x = .97 - g.r; g.vx = -Math.abs(g.vx); }
+    if (g.y < .12 + g.r) { g.y = .12 + g.r; g.vy = Math.abs(g.vy); }
+    if (g.y > .74 - g.r) { g.y = .74 - g.r; g.vy = -Math.abs(g.vy); }
+  }
+  S.targets = S.targets.filter(g => !(g.hit && g.pop > 1));
+  while (S.targets.filter(g => !g.hit).length < 3) spawn();
+}
+
+/* ---------------- 开火 ---------------- */
+function fire(aimPt) {
+  if (S.mode !== 'play' || S.cool > 0) return false;
+  S.cool = .32; S.flash = .13; S.kick = 1; S.shots++;
+  const past = aimPt || aimAt(performance.now(), 150);
+  const ax = past ? past.x : S.aimS.x, ay = past ? past.y : S.aimS.y;
+  let hit = null;
+  for (const g of S.targets) {
+    if (g.hit) continue;
+    if (Math.hypot(g.x - ax, g.y - ay) < g.r + .012) { hit = g; break; }
+  }
+  if (hit) { hit.hit = true; S.hits++; S.score++; }
+  S.tracer = { x: ax, y: ay, t: 0, hit: !!hit };
+  return !!hit;
+}
+
+/* ---------------- 主循环 ---------------- */
+let last = performance.now(), lastStat = '';
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (landmarker && camReady && video.readyState >= 2 && now - lastDetect > 45) {
+    lastDetect = now;
+    try {
+      const res = landmarker.detectForVideo(video, now);
+      if (!(window.__G2 && window.__G2.lockHands)) hands = res && res.landmarks && res.landmarks.length ? res.landmarks : [];
+    } catch (e) { }
+  }
+  readHand(now);
+  if (S.mode === 'play') {
+    S.time -= dt;
+    if (S.time <= 0) { S.time = 0; endRound(); }
+    updateTargets(dt);
+  }
+  if (S.cool > 0) S.cool -= dt;
+  if (S.flash > 0) S.flash -= dt;
+  S.kick = Math.max(0, S.kick - dt * 6);
+  UI.sScore.textContent = S.score;
+  UI.sTime.textContent = Math.max(0, Math.ceil(S.time));
+  UI.bar.style.width = (S.mode === 'play' ? (S.time / 30 * 100) : 0) + '%';
+  statLine();
+  draw(dt);
+  requestAnimationFrame(loop);
+}
+
+function readHand(now) {
+  const lm = window.__G2 && window.__G2.fakeHand ? window.__G2.fakeHand() : hands[0];
+  const p = pointing(lm);
+  if (!p) { S.gun = false; pitchHist.length = 0; return; }
+  if (p.degen) { S.gun = !!p.gun; return; }   /* 手指正对镜头时角度不可靠：保持上一次准星，不刷新开火判定 */
+  /* 角度平滑（不掺位置，所以手平移不影响准星） */
+  const a = .35;
+  S.yawS += (p.yaw - S.yawS) * a;
+  S.pitchS += (p.pitch - S.pitchS) * a;
+  S.gun = !!p.gun;
+  S.size = p.size;
+  S.pFire = (S.pFire == null || !isFinite(S.pFire)) ? p.pitch : S.pFire + (p.pitch - S.pFire) * .7;
+  pushPitch(now, S.pFire);
+
+  const m = mapAngle(S.yawS, S.pitchS, S.size);
+  S.aim = { x: m.x, y: m.y };
+  S.aimS.x += (m.x - S.aimS.x) * .5;
+  S.aimS.y += (m.y - S.aimS.y) * .5;
+
+  if (S.mode === 'calib' && S.calIdx < CAL_MARKS.length) {
+    const hold = S.calHold;
+    if (!S.calFrom) { S.calFrom = { y: S.yawS, p: S.pitchS }; S.calHold = 0; }
+    const drift = Math.hypot(S.yawS - S.calFrom.y, S.pitchS - S.calFrom.p);
+    if (drift > 4) { S.calFrom = { y: S.yawS, p: S.pitchS }; S.calHold = 0; }
+    else S.calHold = Math.min(.7, hold + 1 / 60);
+    if (S.calHold >= .7) {
+      const mark = CAL_MARKS[S.calIdx];
+      S.calDraft.push({ yaw: S.yawS, pitch: S.pitchS, tx: mark.x, ty: mark.y });
+      S.calSizes.push(S.size);
+      S.calIdx++; S.calFrom = null; S.calHold = 0;
+      if (S.calIdx >= CAL_MARKS.length) {
+        const size0 = S.calSizes.slice().sort((a, b) => a - b)[Math.floor(S.calSizes.length / 2)] || S.size;
+        S.cal = fitCal(S.calDraft, size0); saveCal(S.cal);
+        S.mode = 'idle'; toIdle(); startPlay();
+      }
+    }
+    return;
+  }
+
+  aimHist.push({ t: now, x: S.aimS.x, y: S.aimS.y });
+  while (aimHist.length && now - aimHist[0].t > 400) aimHist.shift();
+
+  /* 开枪判定：只看“枪口角度的变化形状”，不看手指在画面里的位置，所以平移绝对不触发。
+     条件 = ①160ms 内上抬 ≥ 9°（突然抬枪）；②早前 160ms 基本没转（不是一直在扫）；
+            ③ 抬到顶点后停住/回收（时长 ≤ 300ms 且总幅度 ≤ 36°）。
+     于是：慢慢转手腕瞄准 —— 不触发；快速连续扫过一段 —— 不触发；猛地一抬随即停 —— 开火。 */
+  if (S.mode === 'play' && S.gun) {
+    const p0 = pitchAt(now, 0), pa = pitchAt(now, 120), pb = pitchAt(now, 300);
+    if (p0 != null && pa != null) {
+      if (!S.snap) {
+        if (p0 - pa >= 12 && (pb == null || Math.abs(pa - pb) < 9)) {
+          S.snap = { start: pa, peak: p0, t0: now, tp: now, aim: aimAt(now, 120) };
+        }
+      } else {
+        if (p0 > S.snap.peak + .35) { S.snap.peak = p0; S.snap.tp = now; }   /* 只认明显的新高，忽略收尾的零点几度漂移 */
+        const total = S.snap.peak - S.snap.start;
+        if (now - S.snap.t0 > 380 || total > 28) {
+          S.snap = null;                                  /* 这是一段持续扫视，不是抬枪 */
+        } else if (now - S.snap.tp > 55 && S.snap.peak - p0 < 3.5) {
+          const pt = S.snap.aim; S.snap = null;
+          if (S.cool <= 0) fire(pt);
+        }
+      }
+    }
+  }
+}
+
+/* ---------------- 轮次 ---------------- */
+function startPlay() {
+  S.mode = 'play'; S.time = 30; S.score = 0; S.shots = 0; S.hits = 0; S.cool = .5;
+  S.aimS = { x: S.aim.x, y: S.aim.y };
+  resetTargets(); pitchHist.length = 0; S.snap = null;
+  UI.center.style.opacity = '0';
+  UI.sub.textContent = t('playSub');
+  UI.btnPlay.disabled = true;
+}
+function endRound() {
+  S.mode = 'over'; UI.center.style.opacity = '1';
+  if (S.score > S.best) { S.best = S.score; try { localStorage.setItem('xg.gun2.best', String(S.best)); } catch (e) { } }
+  UI.big.textContent = t('overBig');
+  UI.sub.textContent = t('overSub', { h: S.hits, s: S.shots, b: S.best });
+  UI.btnPlay.disabled = false;
+}
+function toIdle() {
+  UI.center.style.opacity = '1';
+  UI.btnPlay.disabled = false;
+  UI.big.textContent = t('idleBig');
+  UI.sub.textContent = S.cal ? t('idleSub') : t('calibNone');
+}
+
+/* ---------------- 绘制 ---------------- */
+function draw(dt) {
+  /* 背景：没有摄像头画面，只有场地 */
+  const bg = ctx.createRadialGradient(W * .5, H * .42, 0, W * .5, H * .42, Math.max(W, H) * .8);
+  bg.addColorStop(0, '#141a1f');
+  bg.addColorStop(.55, '#0b0f13');
+  bg.addColorStop(1, '#05070a');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  /* 地面参考线 */
+  ctx.strokeStyle = 'rgba(255,220,180,.05)'; ctx.lineWidth = 1;
+  const hy = H * .72;
+  for (let i = 0; i < 7; i++) {
+    const y = hy + (H - hy) * Math.pow(i / 7, 1.7);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(W / 2 + i * W * .12, hy); ctx.lineTo(W / 2 + i * W * .42, H); ctx.stroke();
+  }
+
+  if (S.mode === 'play' || S.mode === 'over') drawTargets();
+  if (S.mode === 'calib') drawCalib();
+  if (S.mode !== 'over') drawAim();
+
+  if (S.tracer) {
+    S.tracer.t += dt;
+    const k = Math.min(1, S.tracer.t / .22);
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = S.tracer.hit ? 'rgba(121,224,180,.9)' : 'rgba(255,150,120,.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, H * .98);
+    ctx.lineTo(S.tracer.x * W, S.tracer.y * H);
+    ctx.stroke();
+    ctx.restore();
+    if (S.tracer.t > .22) S.tracer = null;
+  }
+}
+
+function drawTargets() {
+  for (const g of S.targets) {
+    const x = g.x * W, y = g.y * H, r = g.r * Math.min(W, H) * 1.08;
+    if (g.hit) {
+      const k = Math.min(1, g.pop), rr = r * (1 + k * 1.1);
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = 'rgba(121,224,180,.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1; continue;
+    }
+    ctx.save();
+    /* 六边形“敌人”，带自转的外圈和核心 */
+    ctx.translate(x, y);
+    ctx.shadowColor = 'rgba(255,95,77,.35)'; ctx.shadowBlur = 18;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = g.spin + i * Math.PI / 3;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(38,20,18,.72)'; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,120,90,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+    /* 内环 */
+    ctx.beginPath(); ctx.arc(0, 0, r * .62, 0, 6.283);
+    ctx.strokeStyle = 'rgba(255,190,150,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+    /* 核心 */
+    const pulse = .5 + .5 * Math.sin(performance.now() / 260 + g.spin);
+    ctx.beginPath(); ctx.arc(0, 0, r * (.2 + .04 * pulse), 0, 6.283);
+    ctx.fillStyle = 'rgba(255,95,77,' + (.65 + .3 * pulse) + ')'; ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawAim() {
+  const x = S.aimS.x * W, y = S.aimS.y * H + S.kick * 8;
+  ctx.save();
+  ctx.globalAlpha = S.gun ? 1 : .5;
+  const rr = 16 + S.kick * 10;
+  ctx.strokeStyle = 'rgba(255,95,77,.78)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - rr - 9, y); ctx.lineTo(x - rr + 3, y);
+  ctx.moveTo(x + rr - 3, y); ctx.lineTo(x + rr + 9, y);
+  ctx.moveTo(x, y - rr - 9); ctx.lineTo(x, y - rr + 3);
+  ctx.moveTo(x, y + rr - 3); ctx.lineTo(x, y + rr + 9);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,95,77,.98)';
+  ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 6.283); ctx.fill();
+  if (S.flash > 0) {
+    const k = 1 - S.flash / .13;
+    ctx.globalAlpha = (1 - k) * .9;
+    ctx.fillStyle = 'rgba(255,214,120,.95)';
+    ctx.beginPath(); ctx.arc(x, y, 8 + k * 20, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCalib() {
+  const mark = CAL_MARKS[Math.min(S.calIdx, CAL_MARKS.length - 1)];
+  const x = mark.x * W, y = mark.y * H;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,179,71,.16)'; ctx.beginPath(); ctx.arc(x, y, 42, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,179,71,.5)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, 42, 0, 6.283); ctx.stroke();
+  const p = Math.min(1, S.calHold / .7);
+  ctx.strokeStyle = 'rgba(121,224,180,.95)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(x, y, 42, -Math.PI / 2, -Math.PI / 2 + p * 6.283); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,179,71,.95)';
+  ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.283); ctx.fill();
+  ctx.fillStyle = 'rgba(242,236,226,.72)';
+  ctx.font = '600 12px ui-monospace,monospace'; ctx.textAlign = 'center';
+  ctx.fillText((S.calIdx + 1) + ' / ' + CAL_MARKS.length, x, y + 64);
+  if (S.calHold > .1) {
+    ctx.fillStyle = 'rgba(121,224,180,.9)';
+    ctx.fillText(t('calibHold'), x, y - 58);
+  }
+  /* 校准过程中也给一点当前准星，让人知道它在读 */
+  ctx.strokeStyle = 'rgba(255,95,77,.5)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(S.aimS.x * W, S.aimS.y * H, 10, 0, 6.283); ctx.stroke();
+  ctx.restore();
+}
+
+function statLine() {
+  let s;
+  if (!camReady) s = t('camOff');
+  else if (!landmarker) s = t('loading');
+  else if (hands.length) s = S.gun ? t('see') : t('notGun');
+  else s = t('noHand');
+  if (s !== lastStat) { lastStat = s; UI.stat.textContent = s; }
+}
+
+/* ---------------- 交互 ---------------- */
+function startCalib() {
+  S.mode = 'calib'; S.calIdx = 0; S.calHold = 0; S.calFrom = null;
+  S.calDraft = []; S.calSizes = [];
+  UI.big.textContent = t('calibBig');
+  UI.sub.textContent = t('calibSub');
+  UI.center.style.opacity = '1';
+  UI.btnPlay.disabled = true;
+}
+UI.btnCal.onclick = () => startCalib();
+UI.btnPlay.onclick = () => {
+  if (S.mode === 'play') return;
+  if (!camReady || !landmarker) { UI.sub.textContent = t('loading'); return; }
+  startPlay();
+};
+UI.btnStop.onclick = () => stopCam();
+UI.btnLang.onclick = () => {
+  LANG = LANG === 'zh' ? 'en' : 'zh';
+  try { localStorage.setItem('xzLang2', LANG); } catch (e) { }
+  applyLang();
+};
+cv.addEventListener('pointerdown', (e) => {
+  if (S.mode === 'play') { S.aimS = { x: e.clientX / innerWidth, y: e.clientY / innerHeight }; fire(); }
+});
+
+function applyLang() {
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('docTitle');
+  const md = document.querySelector('meta[name="description"]');
+  if (md) md.setAttribute('content', t('docDesc'));
+  UI.tagline.textContent = t('tagline');
+  UI.hint.textContent = t('hint');
+  UI.lblScore.textContent = t('lblScore');
+  UI.lblTime.textContent = t('lblTime');
+  UI.note.textContent = t('note');
+  UI.btnCal.textContent = t('btnCal');
+  UI.btnPlay.textContent = t('btnPlay');
+  UI.btnStop.textContent = t('btnStop');
+  UI.btnLang.textContent = t('langBtn');
+  UI.dev.textContent = t('dev', { kind: DEV.kind, w: DEV.w, h: DEV.h });
+  if (S.mode === 'idle') toIdle();
+  else if (S.mode === 'calib') { UI.big.textContent = t('calibBig'); UI.sub.textContent = t('calibSub'); }
+  else if (S.mode === 'over') {
+    UI.big.textContent = t('overBig');
+    UI.sub.textContent = t('overSub', { h: S.hits, s: S.shots, b: S.best });
+  } else if (S.mode === 'play') { UI.sub.textContent = t('playSub'); }
+}
+
+/* ---------------- 调试 ---------------- */
+window.__G2 = {
+  state: () => ({ mode: S.mode, time: S.time, score: S.score, hits: S.hits, shots: S.shots,
+    aim: { x: +S.aimS.x.toFixed(3), y: +S.aimS.y.toFixed(3) },
+    yaw: +S.yawS.toFixed(2), pitch: +S.pitchS.toFixed(2), gun: S.gun, pf: +(S.pFire || 0).toFixed(1),
+    snap: S.snap ? { s: +S.snap.start.toFixed(1), p: +S.snap.peak.toFixed(1) } : null, cool: +S.cool.toFixed(2),
+    cal: S.cal, calIdx: S.calIdx, best: S.best,
+    targets: S.targets.map(g => ({ x: +g.x.toFixed(3), y: +g.y.toFixed(3), r: +g.r.toFixed(3), hit: g.hit })) }),
+  feed: (lm) => { hands = [lm]; },
+  ready: () => !!(camReady && landmarker),
+  start: startPlay, calibrate: startCalib, fire,
+  spawnAt: (x, y, r) => { S.targets.push({ x, y, vx: 0, vy: 0, r: r || .05, hit: false, pop: 0, spin: 0 }); },
+  clearTargets: () => { S.targets = []; },
+  device: DEV,
+  dbg: () => { const n = performance.now(); return { p0: pitchAt(n, 0), pa: pitchAt(n, 160), pb: pitchAt(n, 330), n: pitchHist.length, snap: S.snap }; },
+  lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; }
+};
+
+/* ---------------- 启动 ---------------- */
+(async function boot() {
+  resize();
+  applyLang();
+  await startCam();
+  await startModel();
+  requestAnimationFrame(loop);
+})();
