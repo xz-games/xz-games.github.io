@@ -99,6 +99,22 @@
             "playMode": "SinglePlayer",
             "inLanguage": ["zh-CN", "en"]
           }
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "item": {
+            "@type": "VideoGame",
+            "name": "掌心对决 PALM DUEL",
+            "alternateName": ["Palm Duel", "掌心对决"],
+            "url": "https://xz-games.github.io/game-palm.html",
+            "image": "https://xz-games.github.io/cover-palm.jpg",
+            "description": "用摄像头玩的石头剪刀布：它每帧都在读你的手，然后出克制你的那一手。",
+            "genre": ["摄像头", "手势识别", "实验"],
+            "gamePlatform": "Web browser",
+            "playMode": "SinglePlayer",
+            "inLanguage": ["zh-CN", "en"]
+          }
         }
       ]
     }
@@ -330,6 +346,15 @@
       </div>
     </a>
 
+    <a class="card" href="game-palm.html">
+      <div class="shot"><span class="stamp" data-i18n="b5">摄像头 · 实验</span><img src="cover-palm.jpg" alt="Palm Duel"></div>
+      <div class="txt">
+        <h2><span data-i18n="h5">掌心对决 · PALM DUEL</span> <span class="newchip" data-i18n="newtag">新</span></h2>
+        <p data-i18n="p5"></p>
+        <span class="go" data-i18n="go">评分 &amp; 试玩 ▸</span>
+      </div>
+    </a>
+
     <a class="card" href="coming/">
       <div class="shot ph"><span class="stamp" data-i18n="b3">工坊里</span><span class="q">?</span></div>
       <div class="txt">
@@ -344,10 +369,10 @@
     <div data-i18n="f1"></div>
     <div data-i18n="f2"></div>
     <div class="sig" data-i18n="sig"></div>
-    <p class="seoline">XSZ 小游戏 · XZ Games（xz-games.github.io）—— <b>定罪之厅 Knightfall</b>（2D 黑暗奇幻像素骑士）、<b>雾钟群岛 Mistbell</b>（3D 海岛探索）、<b>裂隙线 The Sliver · 一线天</b>（2.5D 攀岩）。三个都能在浏览器里直接玩，不用安装，手机和 iPad 也能开。</p>
+    <p class="seoline">XSZ 小游戏 · XZ Games（xz-games.github.io）—— <b>定罪之厅 Knightfall</b>（2D 黑暗奇幻像素骑士）、<b>雾钟群岛 Mistbell</b>（3D 海岛探索）、<b>裂隙线 The Sliver · 一线天</b>（2.5D 攀岩）、<b>掌心对决 Palm Duel</b>（用摄像头玩石头剪刀布）。都能在浏览器里直接玩，不用安装，手机和 iPad 也能开。</p>
   </footer>
   <noscript>
-    <p class="seoline">这里是 XZ Games / XSZ 小游戏：<a href="game-knightfall.html">定罪之厅 Knightfall</a>、<a href="game-mistbell.html">雾钟群岛 Mistbell</a>、<a href="game-climb.html">裂隙线 The Sliver · 一线天</a>。打开 JavaScript 就能直接玩。</p>
+    <p class="seoline">这里是 XZ Games / XSZ 小游戏：<a href="game-knightfall.html">定罪之厅 Knightfall</a>、<a href="game-mistbell.html">雾钟群岛 Mistbell</a>、<a href="game-climb.html">裂隙线 The Sliver · 一线天</a>、<a href="game-palm.html">掌心对决 Palm Duel</a>。打开 JavaScript 就能直接玩。</p>
   </noscript>
 </div>
 
@@ -374,15 +399,16 @@ var TXT = {
     sub: '小游戏 / GAMES',
     by: '钟晓山 × ChatGPT × 豆包',
     who: '钟晓山 做的',
-    lead: '三个我自己做的小世界，还有一个在工坊里：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条刚做好的<b>2.5D 攀岩裂缝</b>。点一张就进去，全跑在浏览器里，不用装。',
+    lead: '这些是我自己做的小世界：一个<b>2D 黑暗奇幻像素骑士</b>、一片可以乱走的<b>3D 海岛</b>、一条<b>2.5D 攀岩裂缝</b>，还有一个用<b>摄像头</b>玩的实验。点一张就进去，全跑在浏览器里，不用装。',
     aiK: '先说清楚：这游戏是「我 + 两个 AI」一起做的',
     aiT: '<div class="roles"><p><b>我（钟晓山）</b> —— 出想法、提建议、试玩，决定哪里不好玩、要不要推翻重做。</p><p><b>ChatGPT</b> —— 主要负责制作：写代码、搭场景、出美术素材。</p><p><b>豆包 Doubao</b> —— 主要负责打磨：修 bug、调节奏和手感、改界面和文字。</p></div><p class="ainote-x">写在最前面，是因为我不想让人以为这是一个人纯手搓出来的。</p>',
-    h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天',
-    b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩',
+    h1: 'Knightfall · 定罪之厅', h2: '雾钟群岛 · Mistbell', h4: '裂隙线 · 一线天', h5: '掌心对决 · PALM DUEL',
+    b1: '2D · 动作', b2: '3D · 探索', b3: '工坊里', b4: '2.5D · 攀岩', b5: '摄像头 · 实验',
     p1: '像素骑士对恶魔。六把近战武器、九种远程技能、八位 Boss，还有七个会一直跟着你的 Boss 之力。iPad 触屏能玩。',
     p2: '第一人称海岛：森林、断崖、遗迹和野兽。爬、采、做东西，自己找路穿过整片群岛。',
     p4: '手脚拖着往上爬一条裂缝，缝宽决定指力（毫米），粉和体力会用光，三十条手工线路加一面无尽墙。iPad 能玩。',
     p3: '工坊里正在做的东西。现在没名字、没预告、没截图——做好了就出现在这儿。',
+    p5: '用摄像头怎么玩一个游戏：手抬到镜头前抖两下再定住，它每帧都在读你的手形，然后出克制你的那一手。它必赢，是给你看方向的一个演示。画面只在你的设备上算。',
     h3: '新项目 · 还没公布',
     go: '评分 & 试玩 ▸', go3: '还在做 ▸',
     newtag: '新的',
@@ -398,15 +424,16 @@ var TXT = {
     sub: 'GAMES',
     by: 'Xiaoshan Zhong × ChatGPT × Doubao',
     who: 'made by Xiaoshan Zhong',
-    lead: 'Three small worlds I built, plus one still in the workshop: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can wander, and a brand-new <b>2.5D crack-climbing</b> game. Tap a card — it all runs in the browser, nothing to install.',
+    lead: 'Three small worlds I built, plus a <b>camera experiment</b> in the corner: a <b>2D dark-fantasy pixel knight</b>, a <b>3D island</b> you can wander, a <b>2.5D crack-climbing</b> game, and rock-paper-scissors played with your bare hand. Tap a card — it all runs in the browser, nothing to install.',
     aiK: 'Full disclosure: this is me + two AIs',
     aiT: '<div class="roles"><p><b>Me (Xiaoshan Zhong)</b> — the ideas, the suggestions, the playtesting; I decide what is not fun and what gets thrown out and rebuilt.</p><p><b>ChatGPT</b> — mostly the building: code, scenes, art assets.</p><p><b>Doubao</b> — mostly the polishing: bug fixes, pacing and feel, interface and copy.</p></div><p class="ainote-x">Said up front, because I would rather not let anyone think one pair of hands drew every pixel here.</p>',
-    h1: 'Knightfall · Hall of Conviction', h2: 'Mistbell Archipelago', h4: 'The Sliver',
-    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'IN THE SHOP', b4: '2.5D · CLIMB',
+    h1: 'Knightfall · Hall of Conviction', h2: 'Mistbell Archipelago', h4: 'The Sliver', h5: 'Palm Duel',
+    b1: '2D · ACTION', b2: '3D · EXPLORE', b3: 'IN THE SHOP', b4: '2.5D · CLIMB', b5: 'CAMERA · EXPERIMENT',
     p1: 'Pixel knight vs demons. Six melee weapons, nine ranged skills, eight bosses and seven boss powers that stay with you. Works on iPad.',
     p2: 'A first-person island: forests, cliffs, ruins, wild animals. Climb, gather, craft, find your way across the archipelago.',
     p4: 'Drag hands and feet up a crack; the width of the seam sets your grip in millimetres, chalk and stamina run out. Thirty hand-built routes plus an endless wall. Works on iPad.',
     p3: 'Something is being built in the workshop. No name, no trailer, no screenshots — it shows up here when it is ready.',
+    p5: 'What a camera can be used for: hold your hand up, shake it twice, settle on a shape — it reads your hand every frame and throws the shape that beats you. It always wins; it is a demo of where I am going. Nothing leaves your device.',
     h3: 'New project · unannounced',
     go: 'REVIEWS &amp; PLAY ▸', go3: 'still building ▸',
     newtag: 'NEW',
