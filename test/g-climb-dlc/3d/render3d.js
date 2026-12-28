@@ -964,24 +964,23 @@ function makeSkyDomeTex(env, P0) {
       g.beginPath(); g.arc(px, HZ + 2 + Math.random() * 16, 0.9 + Math.random() * 1.4, 0, 6.2832); g.fill();
     }
   } else {
-    g.fillStyle = '#1b2430';
-    for (let i = 0; i < 420; i++) {
+    /* 远景林线：v0.20 压淡。远处那排小三角是「画」的，一浓就跟 3D 的树、
+       远山不是一家；留一层淡淡的、贴着色板最亮那档的剪影就够了 */
+    const treeCol = (P0 && P0.ridges) ? P0.ridges[2] : '#3d454d';
+    g.globalAlpha = .30;
+    g.fillStyle = treeCol;
+    for (let i = 0; i < 190; i++) {
       const u = Math.random();
       const n = Math.sin(u * 6.2832 * 3 + 6.2) * 0.46
         + Math.sin(u * 6.2832 * 7 + 6.2 * 1.7) * 0.28
         + Math.sin(u * 6.2832 * 13 + 6.2 * 2.3) * 0.16
         + Math.sin(u * 6.2832 * 23 + 6.2 * 3.1) * 0.10;
       const y = HZ - H2 * 0.030 * (n * 0.5 + 0.5) + 2;
-      const hgt = 5 + Math.random() * 12, wid = hgt * 0.46;
-      /* 两笔：先画宽的暗底（树冠的外轮廓），再压一层窄的亮一点的面，
-         一排剪影才有前后两排树的层次，而不是一堆同样的针 */
-      g.fillStyle = '#1b2430';
+      const hgt = 4 + Math.random() * 8, wid = hgt * 0.44;
       g.beginPath(); g.moveTo(u * W, y - hgt); g.lineTo(u * W + wid, y + 2); g.lineTo(u * W - wid, y + 2);
       g.closePath(); g.fill();
-      g.fillStyle = '#242f3d';
-      g.beginPath(); g.moveTo(u * W + 0.6, y - hgt * 0.94); g.lineTo(u * W + wid * 0.52, y + 2); g.lineTo(u * W - wid * 0.10, y + 2);
-      g.closePath(); g.fill();
     }
+    g.globalAlpha = 1;
     /* 飞鸟 */
     g.strokeStyle = 'rgba(36,34,38,.50)';
     g.lineWidth = 2;
@@ -1534,7 +1533,7 @@ function buildWorld3D(w, forced) {
     if (scene.fog) scene.fog = null;
   } else {
     const fogCol = w.env === 'outdoor' ? PAL.fog : 0x2c4560;
-    scene.fog = new THREE.Fog(fogCol, 80, 280);
+    scene.fog = new THREE.Fog(fogCol, 60, 300);
   }
 
   const groundMat = new THREE.MeshStandardMaterial({
@@ -1576,13 +1575,42 @@ function buildWorld3D(w, forced) {
      不参与碰撞、不进玩法，只是让这块岩壁「站在一个地方」而不是悬在空中。 */
   if (!indoor) {
     /* 远山：真正的低多边形山体，不再只靠背后那张贴图 ——
-       转到侧面也立得住，被 80~280m 的距离雾吃掉一半，岩壁才有「站在一片山地里」的纵深 */
+       转到侧面也立得住。v0.20：把山从 175~270m 拉到 45~150m、加高加宽，
+       最近的几道山脊正好从岩壁顶后面探出来，岩壁是「这道山脉的一截」，
+       而不是悬在一片平地上；再远的交给雾，天际线才是石头，不是一张画。 */
     {
       const ridgeMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x1d2430 : new THREE.Color(PAL.ridge1).multiplyScalar(.68), roughness: 1, flatShading: true });
       const ridgeMat2 = new THREE.MeshStandardMaterial({ color: nightW ? 0x141a22 : new THREE.Color(PAL.ridge2).multiplyScalar(.68), roughness: 1, flatShading: true });
-      const RN = 13;
+      const RN = 12;
+      /* ① 山脉顺着岩壁往山里延伸：一串大岩块从岩体背后往 -z 走、越来越矮，
+            侧面看的时候，攀爬面只是这道山脊的前脸 —— 这是「墙和背景连起来」的关键，
+            比在远处单独摆几座圆锥更像一整片地形。 */
+      {
+        /* 色调往雾里靠一档：脊是「远处的山」，不能比近景的岩壁还黑，
+           否则侧看就是一块突兀的黑楔子 */
+        const spineTint = nightW ? .34 : .40;
+        const farTone = new THREE.Color(w.env === 'outdoor' ? PAL.fog : 0x2c4560);
+        const spineBase = new THREE.Color(PAL.massA).lerp(farTone, spineTint);
+        const spineBase2 = new THREE.Color(PAL.massB).lerp(farTone, spineTint + .06);
+        const spineMat = addRockDetail(new THREE.MeshStandardMaterial({ color: spineBase, roughness: .99, flatShading: true }));
+        const spineMat2 = addRockDetail(new THREE.MeshStandardMaterial({ color: spineBase2, roughness: .99, flatShading: true }));
+        for (let si = 0; si < 9; si++) {
+          const t = si / 8;
+          const sp = new THREE.Mesh(rockBlob(0.16, 21.3 + si * 2.7), si % 2 ? spineMat2 : spineMat);
+          sp.position.set(
+            w.width / 2 + (Math.random() - .5) * (3 + t * 14),
+            w.height * 0.20 * (1 - t * 0.5) + 0.6,
+            -11 - t * 62
+          );
+          sp.scale.set(7.5 - t * 3.0, w.height * 0.26 * (1 - t * 0.55), 10 - t * 3.0);
+          sp.rotation.set((Math.random() - .5) * .2, Math.random() * 6.28, 0);
+          sp.matrixAutoUpdate = false; sp.updateMatrix();
+          wallGroup.add(sp);
+        }
+      }
+      /* ② 中远景山脊：比岩壁远一档，从墙顶后面露头 */
       for (let ri = 0; ri < RN; ri++) {
-        const rr = 26 + Math.random() * 30, rh = 16 + Math.random() * 26;
+        const rr = 22 + Math.random() * 26, rh = 24 + Math.random() * 26;
         const rg = new THREE.ConeGeometry(rr, rh, 5 + (ri % 3), 1);
         const rp = rg.attributes.position;
         for (let k = 0; k < rp.count; k++) {
@@ -1591,12 +1619,35 @@ function buildWorld3D(w, forced) {
         }
         rg.computeVertexNormals();
         const rm = new THREE.Mesh(rg, ri % 2 ? ridgeMat2 : ridgeMat);
-        rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 2.6) + (Math.random() - .5) * 40,
-          rh / 2 - 2 - Math.random() * 4, 175 + Math.random() * 95);
+        rm.position.set(w.width / 2 + (ri / (RN - 1) - .5) * (w.width * 4.2) + (Math.random() - .5) * 40,
+          rh / 2 - 4 - Math.random() * 3,
+          120 + Math.random() * 80);
         rm.rotation.y = Math.random() * Math.PI;
         rm.scale.set(1 + Math.random() * .5, 1, 1 + Math.random() * .5);
         rm.matrixAutoUpdate = false; rm.updateMatrix();
         wallGroup.add(rm);
+      }
+      /* ③ 远处丘陵带（v0.20）：四周一圈低矮圆丘，把地平线从一条直线变成起伏的山影，
+         左右两侧也有东西，不会只在岩壁正后方立一座山、两边空成一片沙 */
+      const hillMat = new THREE.MeshStandardMaterial({ color: nightW ? 0x1b2431 : new THREE.Color(PAL.ridge2).multiplyScalar(.86), roughness: 1, flatShading: true });
+      for (let hi = 0; hi < 14; hi++) {
+        const ang = (hi / 14) * Math.PI * 2 + 0.3;
+        /* 半径要大于「丘半径 × 缩放」，否则相机会钻进球里，看到一片平板的背面 */
+        const rad = 165 + Math.random() * 70;
+        const hh = 10 + Math.random() * 12;
+        const hg = new THREE.ConeGeometry(34 + Math.random() * 24, hh, 6 + (hi % 3), 1);
+        const hp = hg.attributes.position;
+        for (let k = 0; k < hp.count; k++) {
+          hp.setX(k, hp.getX(k) * (0.8 + ((k * 29) % 13) / 20));
+          hp.setZ(k, hp.getZ(k) * (0.8 + ((k * 43) % 11) / 18));
+        }
+        hg.computeVertexNormals();
+        const hm = new THREE.Mesh(hg, hillMat);
+        hm.position.set(w.width / 2 + Math.sin(ang) * rad, hh / 2 - 3.6, Math.cos(ang) * rad - 8);
+        hm.rotation.y = Math.random() * Math.PI;
+        hm.scale.set(1.3 + Math.random() * .7, 1, 1.3 + Math.random() * .7);
+        hm.matrixAutoUpdate = false; hm.updateMatrix();
+        wallGroup.add(hm);
       }
     }
     const rockMat = addRockDetail(new THREE.MeshStandardMaterial({ color: PAL.rockA, roughness: .96, flatShading: true }));
@@ -1892,6 +1943,60 @@ function buildWorld3D(w, forced) {
         m3.rotation.set((Math.random() - .5) * .35, Math.random() * 6.28, (Math.random() - .5) * .35);
         m3.castShadow = true; m3.receiveShadow = true;
         wallGroup.add(m3);
+      }
+    }
+
+    /* ─── 岩壁 ↔ 地形：墙脚和两端要「长进」地面里（v0.20）────────────
+       之前墙是一块板立在平沙上：脚下一条直线、左右两端两刀切边，
+       背后直接接一张画出来的远景，所以怎么看都突兀。现在补两样：
+       ① 墙脚一整条低矮碎岩基，把墙根埋进地里（中间高、两端散）；
+       ② 两端各一列扶壁，从墙端斜着落到地面再向外伸，墙成了山体的一截。 */
+    {
+      if (!indoor) {
+        const apronMat = [massMat, massMat2, massMat];
+        /* ① 墙脚岩基：一排被压扁的低岩，前缘只压到离墙 0.5m 的碎石带里，
+              高度控制在膝盖以下 —— 再大就变成挡人的大石头了 */
+        for (let i = 0; i < 7; i++) {
+          const b2 = new THREE.Mesh(rockBlob(0.14, 7.3 + i * 1.7), apronMat[i % 3]);
+          b2.position.set(w.width * ((i + 0.5) / 7), 0.02 + Math.random() * 0.03,
+                          0.10 + Math.random() * 0.20);
+          b2.scale.set(w.width * 0.11, 0.15 + Math.random() * 0.07, 0.30 + Math.random() * 0.12);
+          b2.rotation.y = (Math.random() - .5) * .7;
+          b2.castShadow = true; b2.receiveShadow = true;
+          wallGroup.add(b2);
+        }
+        /* ② 扶壁：每侧三段，从墙端往外、往下，越往外越矮越散，末端落进地面 */
+        for (const sgn of [-1, 1]) {
+          for (let k = 0; k < 3; k++) {
+            const bt = new THREE.Mesh(rockBlob(0.18, 11.2 + k * 2.3 + sgn * 0.7), apronMat[(k + 1) % 3]);
+            bt.position.set(
+              w.width / 2 + sgn * (w.width * 0.5 + 0.35 + k * 0.85),
+              0.22 - k * 0.03 + Math.random() * 0.06,
+              -0.25 + k * 0.22
+            );
+            bt.scale.set(0.90 - k * 0.18, 0.80 - k * 0.22, 1.15 - k * 0.18);
+            bt.rotation.set((Math.random() - .5) * .2, Math.random() * 6.28, sgn * 0.15);
+            bt.castShadow = true; bt.receiveShadow = true;
+            wallGroup.add(bt);
+          }
+        }
+        /* ③ 岩肩坡：墙的两端不再是「一刀切」的竖边，而是一段从墙面斜下来的岩坡，
+              一路落到沙地上 —— 这是「岩壁长在地形里」最直接的读法 */
+        for (const sgn of [-1, 1]) {
+          for (let k = 0; k < 4; k++) {
+            const t = k / 3;
+            const sh2 = new THREE.Mesh(rockBlob(0.15, 31.7 + k * 1.9 + sgn * 1.1), k % 2 ? massMat2 : massMat);
+            sh2.position.set(
+              w.width / 2 + sgn * (w.width * 0.5 + 0.35 + t * 2.9),
+              w.height * (0.30 - t * 0.255) + 0.30,
+              -0.55 + t * 0.55
+            );
+            sh2.scale.set(2.35 - t * 0.95, w.height * (0.15 - t * 0.10) + 0.55, 1.95 - t * 0.55);
+            sh2.rotation.set((Math.random() - .5) * .18, Math.random() * 6.28, sgn * 0.10);
+            sh2.castShadow = true; sh2.receiveShadow = true;
+            wallGroup.add(sh2);
+          }
+        }
       }
     }
 
@@ -3133,12 +3238,12 @@ const BODY_G = (function () {
     { y: 0.220, rx: 0.146, rz: 0.096, cz: 0.000, n: 2.3 },    /* 腰最细 */
     { y: 0.340, rx: 0.150, rz: 0.100, cz: -0.004, n: 2.35 },
     { y: 0.460, rx: 0.157, rz: 0.108, cz: -0.008, n: 2.45 },  /* 下肋 */
-    { y: 0.580, rx: 0.165, rz: 0.115, cz: -0.010, n: 2.55 },  /* 背阔最宽 */
-    { y: 0.700, rx: 0.172, rz: 0.119, cz: -0.010, n: 2.6 },   /* 胸 */
-    { y: 0.820, rx: 0.176, rz: 0.116, cz: -0.008, n: 2.6 },   /* 肩胛 */
-    { y: 0.920, rx: 0.171, rz: 0.107, cz: -0.004, n: 2.6 },   /* 锁骨 */
-    { y: 1.000, rx: 0.148, rz: 0.093, cz: 0.002, n: 2.45 },   /* 肩峰 / 斜方 */
-    { y: 1.060, rx: 0.104, rz: 0.076, cz: 0.006, n: 2.3 },
+    { y: 0.580, rx: 0.166, rz: 0.115, cz: -0.010, n: 2.55 },  /* 背阔最宽 */
+    { y: 0.700, rx: 0.180, rz: 0.119, cz: -0.010, n: 2.6 },   /* 胸 */
+    { y: 0.820, rx: 0.206, rz: 0.118, cz: -0.008, n: 2.7 },   /* 肩胛（肩线要比胸宽出一截，手臂才有肩头可插） */
+    { y: 0.920, rx: 0.200, rz: 0.109, cz: -0.004, n: 2.7 },   /* 锁骨 */
+    { y: 1.000, rx: 0.170, rz: 0.095, cz: 0.002, n: 2.5 },    /* 肩峰 / 斜方 */
+    { y: 1.060, rx: 0.116, rz: 0.078, cz: 0.006, n: 2.3 },
     { y: 1.120, rx: 0.072, rz: 0.060, cz: 0.008, n: 2.2 }     /* 颈根 */
   ], 26, 3, true, false);
   /* 背面雕刻：脊柱浅沟、两侧竖脊肌、肩胛骨、臀部中缝 */
@@ -3587,8 +3692,8 @@ function syncClimber(G) {
   seg(neckB, neckT, 0.050 * BS, MAT.skinP, torch);
   /* 斜方肌的坡：从颈根斜着落到两侧肩头，脖子不是插在肩上的一根管 */
   for (const sgn of [-1, 1]) {
-    const a = sh.clone().addScaledVector(side, sgn * 0.052 * BS).addScaledVector(up, 0.028 * BS);
-    ball(a, 0.046 * BS, MAT.jacket, .78, 1.05, .92);
+    const a = sh.clone().addScaledVector(side, sgn * 0.062 * BS).addScaledVector(up, 0.026 * BS);
+    ball(a, 0.050 * BS, MAT.jacket, .82, 1.02, .94);
   }
 
   const headC = sh.clone().addScaledVector(up, 0.183 * BS).addScaledVector(TO_WALL, 0.002);
@@ -3699,8 +3804,10 @@ function syncClimber(G) {
     const p = V(rigs[i], 'a');
     const sgn = (p.x > b.x ? 1 : -1);
     if (i < 2) {
-      const d = ball(p.clone().addScaledVector(side, -sgn * 0.018 * BS).addScaledVector(up, -0.012 * BS).addScaledVector(TO_WALL, 0.010 * BS),
-        0.060 * BS, MAT.jacket, 1.08, 1.12, 0.98);
+      /* 肩帽：半径放大、往肩关节上收，把「手臂根部」和「躯干侧壁」一起包住；
+         之前帽太小、又偏内，肩窝那里就剩一道缝，看起来胳膊是后接上去的 */
+      const d = ball(p.clone().addScaledVector(side, -sgn * 0.008 * BS).addScaledVector(up, -0.006 * BS).addScaledVector(TO_WALL, 0.010 * BS),
+        0.069 * BS, MAT.jacket, 1.04, 1.10, 1.00);
       d.castShadow = true;
       occl(p.clone().addScaledVector(FROM_WALL, 0.086), 0.22);
     } else {
@@ -3879,7 +3986,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v72';
+  d.textContent = '3D v73';
   document.body.appendChild(d);
   return d;
 })();
