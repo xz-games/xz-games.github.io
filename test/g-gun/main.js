@@ -217,7 +217,7 @@ const S = {
   cool: 0, flash: 0, recoil: 0,
   calIdx: 0, calHold: 0, calHoldFrom: null, calDraft: [],
   cal: loadCal(),
-  targets: [], shootAt: null, gunOk: false, atEdge: false
+  targets: [], shootAt: null, gunOk: false, atEdge: false, dbg: []
 };
 try { S.best = parseInt(localStorage.getItem('xg.gun.best') || '0', 10) || 0; } catch (e) { }
 
@@ -233,42 +233,88 @@ function pushHist(now, p) {
    ② 抬手：250ms 内整体抬了 2.2% 屏高，而且方向是往上不是横扫；
    ③ 扣扳机：食指快速弯下去（指尖到手腕的距离相对食指根缩短 30%）。
    判定用没平滑过的原始指尖，不然轻轻一抖会被中值+平滑吃掉。 */
-const rawHist = [];
-function rawRef(now, ms) {
-  if (!rawHist.length) return null;
-  for (let i = rawHist.length - 1; i >= 0; i--) {
-    if (now - rawHist[i].t >= ms) return rawHist[i];
-  }
-  return rawHist[0];
-}
+const rawHist = [], restHist = [];
+/* 识别偶尔会「跳点」：指尖突然跑到别处，再一帧跳回真指尖。
+   跳回来的那一下是往上的，以前就被当成「抬枪」→ 误开火。
+   所以先做一次合理性闸：一帧移动超过 16% 屏宽 = 不可能是手在动，直接丢掉这一帧，
+   并在 200ms 内不许开火，等它稳回真指尖。 */
+let lastGoodRaw = null, glitchUntil = 0;
 function pushRaw(now, x, y, q) {
-  rawHist.push({ t: now, x, y, q });
-  while (rawHist.length && now - rawHist[0].t > 420) rawHist.shift();
-}
-function flickUp(now) {
-  if (rawHist.length < 2) return false;
-  const last = rawHist[rawHist.length - 1];
-  const prev = rawHist[rawHist.length - 2];
-  const dtp = (last.t - prev.t) / 1000;
-  /* ① 一帧就跳上去 */
-  const sy = last.y - prev.y, sx = last.x - prev.x;
-  if (dtp <= .10 && sy < -.024 && Math.abs(sx) < Math.abs(sy) * 1.7) return true;
-  /* ② 一小段时间内整体往上 */
-  const b = rawRef(now, 250);
-  if (b && b !== last) {
-    const dy = last.y - b.y, dx = last.x - b.x;
-    if (dy < -.022 && Math.abs(dx) < Math.abs(dy) * 1.7) return true;
+  if (lastGoodRaw) {
+    const d = Math.hypot(x - lastGoodRaw.x, y - lastGoodRaw.y);
+    if (d > .16) {
+      glitchUntil = now + 220;
+      lastGoodRaw = null;          /* 重新锚定，下一帧当新的起点 */
+      return;
+    }
   }
-  return false;
+  lastGoodRaw = { t: now, x, y };
+  rawHist.push({ t: now, x, y, q });
+  restHist.push({ t: now, x, y });
+  while (rawHist.length && now - rawHist[0].t > 420) rawHist.shift();
+  while (restHist.length && now - restHist[0].t > 900) restHist.shift();
 }
+let noFlickUntil = 0;   /* 扣扳机开完枪后，把「食指伸直回位」那一下屏蔽掉 */
+function resetRaw() { rawHist.length = 0; restHist.length = 0; lastGoodRaw = null; glitchUntil = 0; }
+function medOf2(arr) { const s = arr.slice().sort((a, b) => a - b); return s[s.length >> 1]; }
+/* 抬手 = 从「手停着的地方」往上抬一截。
+   关键是「起点必须是手真正停留的位置」：最近 0.8 秒里手停在哪（中位数），
+   跟这次抬起来的起点差不多，才算真的抬手。
+   识别跳点再跳回原位时，起点是那个错点，而手停着的地方是真指尖，两者差很远 → 不开火。 */
+function flickUp(now) {
+  if (now < noFlickUntil) return false;
+  if (rawHist.length < 4) return false;
+  const n = rawHist.length;
+  const last = rawHist[n - 1];
+  /* 找这次抬枪的起点：最近 420ms 里、比当前位置低（y 更大）至少 2.2% 的那个点 */
+  let from = null;
+  for (let i = n - 1; i >= 0; i--) {
+    const b = rawHist[i];
+    if (now - b.t > 420) break;
+    if (b.y - last.y >= .022) { from = b; break; }
+  }
+  if (!from) return false;
+  /* 起点得是「刚才手停着的地方」 */
+  const ys = [], xs = [];
+  for (const b of restHist) {
+    if (now - b.t > 800) continue;
+    ys.push(b.y); xs.push(b.x);
+  }
+  if (ys.length < 6) return false;
+  if (Math.abs(from.y - medOf2(ys)) > .016) return false;
+  /* 抬枪前那一瞬间手得是停住的：不然「手指从弯变直」这种回位动作会被当成抬手 */
+  const pre = [];
+  for (const b of restHist) { const d = from.t - b.t; if (d >= 0 && d <= 260) pre.push(b.y); }
+  if (pre.length >= 4 && (Math.max.apply(null, pre) - Math.min.apply(null, pre)) > .012) return false;
+  /* 手指在屈伸的时候（比如扣完扳机把食指伸直）指尖也会往上走，但那不是「抬手」 */
+  let qLo = 9, qHi = 0;
+  for (const b of rawHist) {
+    if (now - b.t > 420) continue;
+    if (b.q < qLo) qLo = b.q;
+    if (b.q > qHi) qHi = b.q;
+  }
+  if (qHi - qLo > .5) return false;
+  let qOld = null;
+  for (let i = n - 1; i >= 0; i--) { if (now - rawHist[i].t >= 190) { qOld = rawHist[i].q; break; } }
+  if (qOld != null && Math.abs(last.q - qOld) > .6) return false;
+  /* 是往上，不是横扫 */
+  const restX = medOf2(xs);
+  if (Math.abs(last.x - restX) > Math.abs(last.y - from.y) * 1.7) return false;
+  return true;
+}
+/* 扣扳机：跟 0.2 秒前比，食指「一下子」弯了才算（慢慢把手指收起来不算） */
 function triggerPull(now) {
   if (rawHist.length < 3) return false;
   const last = rawHist[rawHist.length - 1];
-  let mx = 0;
-  for (const b of rawHist) { if (now - b.t <= 360 && b.q > mx) mx = b.q; }
-  return mx > .9 && last.q > .2 && last.q < mx * .70 && (mx - last.q) > .45;
+  let old = null;
+  for (let i = rawHist.length - 1; i >= 0; i--) {
+    if (now - rawHist[i].t >= 190) { old = rawHist[i]; break; }
+  }
+  if (!old || old === last) return false;
+  if (last.y - old.y < -.008) return false;      /* 指尖在往上跑 = 是把手指伸直，不是扣 */
+  return old.q > .9 && last.q < old.q * .72 && (old.q - last.q) > .4;
 }
-function fireIntent(now) { return flickUp(now) || triggerPull(now); }
+function fireIntent(now) { if (now < glitchUntil) return false; return flickUp(now) || triggerPull(now); }
 
 /* ---- 抗抖：5 帧中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
 const tipBuf = [];
@@ -314,7 +360,7 @@ function updateTargets(dt) {
 /* ---------------- 开火 ---------------- */
 function fire() {
   if (S.mode !== 'play' || S.cool > 0) return false;
-  S.cool = .24; S.flash = .12; S.recoil = 1; S.shots++; rawHist.length = 0;   /* 开完一枪重置判定轨迹，避免连发 */
+  S.cool = .24; S.flash = .12; S.recoil = 1; S.shots++; resetRaw();   /* 开完一枪重置判定轨迹，避免连发 */
   const ax = S.aimS.x, ay = S.aimS.y;
   let hit = null;
   for (const g of S.targets) {
@@ -387,7 +433,7 @@ function readHand(now) {
   const lm = window.__GUN && window.__GUN.fakeHand ? window.__GUN.fakeHand() : hands[0];
   const g = handGun(lm);
   S.gunOk = !!(g.ok);
-  if (!lm) { S.atEdge = false; hist.length = 0; tipBuf.length = 0; rawHist.length = 0; return; }
+  if (!lm) { S.atEdge = false; hist.length = 0; tipBuf.length = 0; resetRaw(); return; }
   const edge = g.tip.x < .03 || g.tip.x > .97 || g.tip.y < .03 || g.tip.y > .97;
   S.atEdge = edge;
 
@@ -426,7 +472,10 @@ function readHand(now) {
   }
 
   /* 手在画面里就能开火（不再要求摆出完美的「手枪」姿势），这样不会因为姿势差一点就开不出枪 */
-  if (S.mode === 'play' && S.cool <= 0 && fireIntent(now)) { fire(); return; }
+  if (S.mode === 'play' && S.cool <= 0) {
+    const why = flickUp(now) ? 'flick' : (triggerPull(now) ? 'pull' : '');
+    if (why) { S.why = why; if (why === 'pull') noFlickUntil = now + 700; fire(); if (S.dbg.length > 30) S.dbg.shift(); S.dbg.push({t: Math.round(now % 100000), why, q: +(rawHist.length ? rawHist[rawHist.length - 1].q : -1).toFixed(2), n: rawHist.length}); return; }
+  }
   /* 待机 / 一轮结束：对着屏幕上的「开始」靶开一枪就开打 */
   if ((S.mode === 'idle' || S.mode === 'over') && S.cool <= 0 && fireIntent(now)) shootStart();
 }
@@ -706,7 +755,7 @@ function tickStat() {
 window.__GUN = {
   state: () => ({ mode: S.mode, time: S.time, score: S.score, hits: S.hits, shots: S.shots,
     aim: { x: +S.aimS.x.toFixed(3), y: +S.aimS.y.toFixed(3) }, gunOk: S.gunOk,
-    cal: S.cal, calIdx: S.calIdx, best: S.best, targets: S.targets.map(g => ({ x: g.x, y: g.y, r: g.r, hit: g.hit })) }),
+    cal: S.cal, calIdx: S.calIdx, best: S.best, dbg: S.dbg, why: S.why || '', targets: S.targets.map(g => ({ x: g.x, y: g.y, r: g.r, hit: g.hit })) }),
   feed: (lm) => { hands = [lm]; handSeenAt = performance.now(); },
   ready: () => !!(camReady && landmarker),
   start: startPlay, calibrate: startCalib, fire,
