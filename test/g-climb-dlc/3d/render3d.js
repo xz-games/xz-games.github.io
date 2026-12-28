@@ -70,7 +70,7 @@ const fill = new THREE.DirectionalLight(0xc7d2e0, 0.58);
 const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
 scene.add(rim);
 /* 人物专属聚光：跟着镜头偏上左，光斑只罩住攀爬者，人物在任何关卡都有明暗结构 */
-const charKey = new THREE.SpotLight(0xfff3e6, 22, 30, 0.26, 0.75, 1.3);
+const charKey = new THREE.SpotLight(0xfff3e6, 26, 30, 0.34, 0.80, 1.3);
 charKey.castShadow = false;
 scene.add(charKey);
 scene.add(charKey.target);
@@ -3247,20 +3247,20 @@ const BODY_G = (function () {
   /* rzf = 前面（胸腹，-z）进深，rzb = 后面（背、臀，+z）进深。
      胸往前鼓、肩胛和臀往后鼓、腰腹收，截面不再是左右对称的椭圆。 */
   const g = loftGeo([
-    { y: -0.175, rx: 0.092, rzf: 0.064, rzb: 0.072, cz: 0.012, n: 2.6 },   /* 裆底 */
-    { y: -0.105, rx: 0.150, rzf: 0.092, rzb: 0.124, cz: 0.010, n: 2.5 },   /* 臀（往后坐） */
-    { y: -0.020, rx: 0.170, rzf: 0.098, rzb: 0.114, cz: 0.008, n: 2.4 },   /* 大转子（最宽） */
-    { y: 0.100, rx: 0.162, rzf: 0.094, rzb: 0.106, cz: 0.004, n: 2.3 },
-    { y: 0.220, rx: 0.127, rzf: 0.092, rzb: 0.098, cz: 0.000, n: 2.3 },    /* 腰最细 */
-    { y: 0.340, rx: 0.140, rzf: 0.098, rzb: 0.104, cz: -0.002, n: 2.35 },
-    { y: 0.460, rx: 0.164, rzf: 0.112, rzb: 0.112, cz: -0.004, n: 2.45 },  /* 下肋 */
-    { y: 0.580, rx: 0.191, rzf: 0.116, rzb: 0.122, cz: -0.004, n: 2.55 },  /* 背阔最宽 */
-    { y: 0.700, rx: 0.196, rzf: 0.142, rzb: 0.112, cz: -0.004, n: 2.6 },   /* 胸（前凸最多） */
-    { y: 0.820, rx: 0.206, rzf: 0.120, rzb: 0.126, cz: -0.002, n: 2.7 },   /* 肩胛（后凸） */
-    { y: 0.920, rx: 0.200, rzf: 0.100, rzb: 0.114, cz: 0.000, n: 2.7 },    /* 锁骨 */
-    { y: 1.000, rx: 0.170, rzf: 0.082, rzb: 0.096, cz: 0.004, n: 2.5 },    /* 肩峰 / 斜方 */
-    { y: 1.060, rx: 0.116, rzf: 0.068, rzb: 0.078, cz: 0.008, n: 2.3 },
-    { y: 1.120, rx: 0.072, rzf: 0.058, rzb: 0.062, cz: 0.010, n: 2.2 }     /* 颈根 */
+    { y: -0.175, rx: 0.092, rzf: 0.064, rzb: 0.074, cz: 0.012, n: 2.30 },  /* 裆底 */
+    { y: -0.105, rx: 0.150, rzf: 0.092, rzb: 0.128, cz: 0.010, n: 2.25 },  /* 臀（往后坐） */
+    { y: -0.020, rx: 0.170, rzf: 0.098, rzb: 0.116, cz: 0.008, n: 2.20 },  /* 大转子（最宽） */
+    { y: 0.100, rx: 0.162, rzf: 0.094, rzb: 0.104, cz: 0.004, n: 2.15 },
+    { y: 0.220, rx: 0.127, rzf: 0.092, rzb: 0.094, cz: 0.000, n: 2.15 },   /* 腰最细（腰窝） */
+    { y: 0.340, rx: 0.140, rzf: 0.098, rzb: 0.102, cz: -0.002, n: 2.15 },
+    { y: 0.460, rx: 0.164, rzf: 0.112, rzb: 0.116, cz: -0.004, n: 2.15 },  /* 下肋 */
+    { y: 0.580, rx: 0.191, rzf: 0.116, rzb: 0.128, cz: -0.004, n: 2.15 },  /* 背阔最厚 */
+    { y: 0.700, rx: 0.196, rzf: 0.142, rzb: 0.118, cz: -0.004, n: 2.20 },  /* 胸（前凸最多） */
+    { y: 0.820, rx: 0.206, rzf: 0.120, rzb: 0.132, cz: -0.002, n: 2.25 },  /* 肩胛（后凸最鼓） */
+    { y: 0.920, rx: 0.200, rzf: 0.100, rzb: 0.118, cz: 0.000, n: 2.25 },   /* 锁骨 */
+    { y: 1.000, rx: 0.170, rzf: 0.082, rzb: 0.096, cz: 0.004, n: 2.20 },   /* 肩峰 / 斜方 */
+    { y: 1.060, rx: 0.116, rzf: 0.068, rzb: 0.078, cz: 0.008, n: 2.15 },
+    { y: 1.120, rx: 0.072, rzf: 0.058, rzb: 0.062, cz: 0.010, n: 2.10 }    /* 颈根 */
   ], 44, 4, true, false);
   /* 表面雕刻：后面（脊柱沟、竖脊肌、肩胛、臀沟），前面（胸肌、胸骨沟、腹肌、腹沟）。
      同时把这些凹处压暗一点顶点色，做出"肉不是一块板"的体积感 */
@@ -4034,7 +4034,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v75';
+  d.textContent = '3D v76';
   document.body.appendChild(d);
   return d;
 })();
@@ -4215,7 +4215,7 @@ function frame(G, w, info) {
   /* 只落在人物身上的小聚光（夜里/暗洞里也能看出肌肉起伏，不把整面墙照亮） */
   {
     const torsoP = climber.position.clone().addScaledVector(UP, 0.32 * (window.__FIT ? window.__FIT.tlen : 0.5));
-    charKey.position.copy(camera.position).addScaledVector(UP, 1.1).addScaledVector(AXIS_X, -0.9);
+    charKey.position.copy(camera.position).addScaledVector(UP, 2.0).addScaledVector(AXIS_X, -1.6);
     charKey.target.position.copy(torsoP);
     charKey.target.updateMatrixWorld();
   }
