@@ -12,7 +12,7 @@ const cv = $('#stage'), ctx = cv.getContext('2d'), video = $('#cam');
 const UI = {
   big: $('#big'), sub: $('#sub'), center: $('#center'), stat: $('#stat'), hint: $('#hint'),
   sScore: $('#sScore'), sTime: $('#sTime'), bar: $('#bar > i'), dev: $('#dev'),
-  btnPlay: $('#btnPlay'), btnCal: $('#btnCal'), btnStop: $('#btnStop'), btnLang: $('#langBtn'),
+  btnPlay: $('#btnPlay'), btnCal: $('#btnCal'), btnStop: $('#btnStop'), btnLang: $('#langBtn'), btnMode: $('#btnMode'),
   tagline: $('#tagline'), lblScore: $('#lblScore'), lblTime: $('#lblTime'),
   note: $('#note'), err: $('#err'),
   camBox: $('#camBox'), preview: $('#preview'), camTag: $('#camTag')
@@ -24,14 +24,18 @@ const TXT = {
     docTitle: 'Hand Gun II — aim by angle',
     docDesc: 'A webcam shooting range where the angle of your finger aims, and a quick upward snap fires.',
     tagline: 'HAND GUN II · ANGLE AIM',
+    taglinePos: 'HAND GUN II · FINGERTIP AIM',
     hint: 'Rotate your hand — the dot sweeps the screen. Snap it up to fire.',
+    hintPos: 'Point at the target with your fingertip — the dot follows it. Snap the barrel up to fire.',
     lblScore: 'HITS', lblTime: 'SEC',
     btnCal: 'Calibrate', btnPlay: 'Start round', btnStop: 'Camera off',
+    modePos: 'Aim: fingertip', modeAng: 'Aim: angle',
     note: 'Nothing is recorded or uploaded; hand tracking runs in your browser. The little window bottom-right is just for you to see your hand.',
     camTag: 'CAM',
     idleBig: 'HAND GUN II',
     idleSub: 'Hold your hand roughly in place and just rotate it: the red dot is driven by the angle your finger points, not by where your hand sits in the frame.',
     playSub: 'Rotate to aim · snap the barrel up to fire',
+    playSubPos: 'Point at the target with your fingertip · snap the barrel up to fire',
     calibBig: 'CALIBRATE',
     calibSub: 'Point your finger gun at the dot and hold still until it locks. Three dots: upper-left, upper-right, lower-middle. Keep your hand about where it is now — you only rotate.',
     calibHold: 'Hold it…',
@@ -50,14 +54,18 @@ const TXT = {
     docTitle: '指尖手枪 II —— 用角度瞄准',
     docDesc: '摄像头靶场：用手指的朝向角度瞄准，手往上快速一抬就开枪。',
     tagline: '指尖手枪 II · 角度瞄准',
+    taglinePos: '指尖手枪 II · 指尖瞄准',
     hint: '转手腕——准星就扫过全屏。手往上快速一抬＝开枪。',
+    hintPos: '用指尖指着靶子，准星就跟着指尖走；枪口往上一抬就是开枪。',
     lblScore: '命中', lblTime: '秒',
     btnCal: '校准', btnPlay: '开始一轮', btnStop: '关闭摄像头',
+    modePos: '瞄准：指尖位置', modeAng: '瞄准：角度',
     note: '不录、不上传；手部识别在你自己的浏览器里跑。右下角小窗只是给你自己对一下手的位置。',
     camTag: '摄像头',
     idleBig: '指尖手枪 II',
     idleSub: '手大致停在原处，只转手腕：红点由你手指指向的角度决定，不由手在画面里的位置决定。',
     playSub: '转手腕瞄准 · 把枪口往上一抬开枪',
+    playSubPos: '用指尖指着靶子 · 枪口往上一抬开枪',
     calibBig: '校准',
     calibSub: '用你的手枪手势指向红点，停住别动，等它收下。三个点：左上、右上、下方中间。手大致停在现在的位置，只转手腕。',
     calibHold: '别动，正在收…',
@@ -146,7 +154,8 @@ function pointing(lm) {
   const gun = f.index && !f.middle && !f.ring && !f.pinky;
   const size = d2(w, lm[9]) || .1;                       /* 手的“大小”，当距离用 */
   const degen = Math.hypot(vx, vy) < .06;                /* 手指几乎正对镜头：方向不可靠，沿用上一次 */
-  return { yaw, pitch, gun, size, degen };
+  const px = 1 - t.x, py = t.y;                          /* 指尖在画面里的位置（镜像，正着用） */
+  return { yaw, pitch, gun, size, degen, px, py };
 }
 
 /* ---------------- 摄像头 + 模型 ---------------- */
@@ -197,7 +206,7 @@ function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'
 
 /* ---------------- 校准（按角度） ---------------- */
 const CAL_MARKS = [{ x: .2, y: .26 }, { x: .8, y: .30 }, { x: .5, y: .78 }];
-const CAL_KEY = 'xg.gun2.cal.v1';
+const CAL_KEY = 'xg.gun2.cal.v2';
 function loadCal() {
   try { const o = JSON.parse(localStorage.getItem(CAL_KEY) || 'null'); if (o && isFinite(o.ax)) return o; } catch (e) { }
   return null;
@@ -229,7 +238,16 @@ function fitCal(pts, size0) {
     return { a, b };
   };
   const X = fit('yaw', 'tx'), Y = fit('pitch', 'ty');
-  return { ax: X.a, bx: X.b, ay: Y.a, by: Y.b, size0 };
+  const PX = fit('px', 'tx'), PY = fit('py', 'ty');
+  return { ax: X.a, bx: X.b, ay: Y.a, by: Y.b, size0,
+           pax: PX.a, pbx: PX.b, pay: PY.a, pby: PY.b };
+}
+
+/* 位置映射：指尖在画面里的位置 → 屏幕坐标（校准过就用校准结果，没校准就直接用归一化位置） */
+function mapPos(px, py) {
+  const c = S.cal;
+  if (!c || !isFinite(c.pax)) return { x: clamp01(px), y: clamp01(py) };
+  return { x: clamp01(c.pax * px + c.pbx), y: clamp01(c.pay * py + c.pby) };
 }
 
 /* ---------------- 状态 ---------------- */
@@ -238,6 +256,8 @@ const S = {
   time: 30, score: 0, shots: 0, hits: 0, best: 0,
   aim: { x: .5, y: .5 }, aimS: { x: .5, y: .5 },
   yawS: 0, pitchS: 0, gun: false, size: 0,
+  posS: { x: .5, y: .5 },
+  aimMode: (function () { try { return localStorage.getItem('xg.gun2.aim') === 'ang' ? 'ang' : 'pos'; } catch (e) { return 'pos'; } })(),
   cool: 0, flash: 0, kick: 0,
   calIdx: 0, calHold: 0, calFrom: null, calDraft: [], calSizes: [],
   cal: loadCal(),
@@ -248,6 +268,7 @@ try { S.best = parseInt(localStorage.getItem('xg.gun2.best') || '0', 10) || 0; }
 /* 角度历史：用来判断“枪口往上一抬” */
 const pitchHist = [];
 const angBuf = [];   /* 最近几帧的原始角度，用中值滤波剔毛刺 */
+const posBuf = [];   /* 最近几帧的指尖位置，同样做中值+静止锁 */
 function pushPitch(now, p) {
   pitchHist.push({ t: now, p });
   while (pitchHist.length && now - pitchHist[0].t > 400) pitchHist.shift();
@@ -340,8 +361,8 @@ function loop(now) {
 function readHand(now) {
   const lm = window.__G2 && window.__G2.fakeHand ? window.__G2.fakeHand() : hands[0];
   const p = pointing(lm);
-  if (!p) { S.gun = false; pitchHist.length = 0; angBuf.length = 0; return; }
-  if (p.degen) { S.gun = !!p.gun; return; }   /* 手指正对镜头时角度不可靠：保持上一次准星，不刷新开火判定 */
+  if (!p) { S.gun = false; pitchHist.length = 0; angBuf.length = 0; posBuf.length = 0; return; }
+  if (p.degen && S.aimMode !== 'pos') { S.gun = !!p.gun; return; }   /* 角度模式下手指正对镜头不可靠：沿用上一次 */
 
   /* 抗抖三件套：
      ① 中值滤波——手明明没动，MediaPipe 也会给出几度的孤立跳点，中值直接把这些毛刺剔掉；
@@ -349,6 +370,26 @@ function readHand(now) {
      ③ 死区——角度变化小于 0.18° 就完全不动，静止时准星像钉住一样。 */
   angBuf.push({ y: p.yaw, p: p.pitch });
   if (angBuf.length > 7) angBuf.shift();
+  /* 指尖位置的同等滤波：位置瞄准是默认模式，靠的就是它 */
+  posBuf.push({ x: p.px, y: p.py });
+  if (posBuf.length > 9) posBuf.shift();
+  const pm = { x: 0, y: 0 };
+  {
+    const xs = posBuf.map(o => o.x).sort((a, b) => a - b);
+    const ys = posBuf.map(o => o.y).sort((a, b) => a - b);
+    pm.x = xs[xs.length >> 1]; pm.y = ys[ys.length >> 1];
+    const spanX = xs[xs.length - 1] - xs[0], spanY = ys[ys.length - 1] - ys[0];
+    const quietP = posBuf.length >= 6 && spanX < .006 && spanY < .006;
+    let tx = pm.x, ty = pm.y;
+    if (quietP) {   /* 手没动：目标取这段均值，跟随系数压到很小，准星钉住 */
+      tx = xs.reduce((a, b) => a + b, 0) / xs.length;
+      ty = ys.reduce((a, b) => a + b, 0) / ys.length;
+    }
+    const dxp = tx - S.posS.x, dyp = ty - S.posS.y;
+    const sp2 = Math.hypot(dxp, dyp);
+    const ap = quietP ? Math.min(.18, .05 + sp2 * 1.2) : Math.min(.72, .2 + sp2 * 9);
+    if (!quietP || sp2 > .0015) { S.posS.x += dxp * ap; S.posS.y += dyp * ap; }
+  }
   const med = (k) => {
     const v = angBuf.map(o => o[k]).sort((x, z) => x - z);
     return v[v.length >> 1];
@@ -379,22 +420,37 @@ function readHand(now) {
   S.pFire = (S.pFire == null || !isFinite(S.pFire)) ? mp : S.pFire + (mp - S.pFire) * .7;
   pushPitch(now, S.pFire);
 
-  const m = mapAngle(S.yawS, S.pitchS, S.size);
+  const m = S.aimMode === 'pos' ? mapPos(S.posS.x, S.posS.y) : mapAngle(S.yawS, S.pitchS, S.size);
   S.aim = { x: m.x, y: m.y };
   S.aimS.x += (m.x - S.aimS.x) * .5;
   S.aimS.y += (m.y - S.aimS.y) * .5;
 
   if (S.mode === 'calib' && S.calIdx < CAL_MARKS.length) {
+    /* 每打到一个点，必须先把手指“挪开”一段，才允许记下一个点，
+       否则你一直停在同一个点上会把后面两个点也一起记成同一个位置。 */
+    if (S.calWait) {
+      const far = S.aimMode === 'pos'
+        ? Math.hypot(S.posS.x - S.calAt.x, S.posS.y - S.calAt.z) * 100 > 3.5
+        : Math.hypot(S.yawS - S.calAt.y, S.pitchS - S.calAt.p) > 8;
+      if (far) { S.calWait = false; S.calFrom = null; S.calHold = 0; }
+      return;
+    }
     const hold = S.calHold;
-    if (!S.calFrom) { S.calFrom = { y: S.yawS, p: S.pitchS }; S.calHold = 0; }
-    const drift = Math.hypot(S.yawS - S.calFrom.y, S.pitchS - S.calFrom.p);
-    if (drift > 4) { S.calFrom = { y: S.yawS, p: S.pitchS }; S.calHold = 0; }
+    if (!S.calFrom) { S.calFrom = { y: S.yawS, p: S.pitchS, x: S.posS.x, z: S.posS.y }; S.calHold = 0; }
+    /* 按当前瞄准模式判断“你停住了没有”：位置模式看指尖在画面里稳不稳，角度模式看角度稳不稳 */
+    const drift = S.aimMode === 'pos'
+      ? Math.hypot(S.posS.x - S.calFrom.x, S.posS.y - S.calFrom.z) * 100
+      : Math.hypot(S.yawS - S.calFrom.y, S.pitchS - S.calFrom.p);
+    const lim = S.aimMode === 'pos' ? 1.6 : 4;
+    if (drift > lim) { S.calFrom = { y: S.yawS, p: S.pitchS, x: S.posS.x, z: S.posS.y }; S.calHold = 0; }
     else S.calHold = Math.min(.7, hold + 1 / 60);
     if (S.calHold >= .7) {
       const mark = CAL_MARKS[S.calIdx];
-      S.calDraft.push({ yaw: S.yawS, pitch: S.pitchS, tx: mark.x, ty: mark.y });
+      S.calDraft.push({ yaw: S.yawS, pitch: S.pitchS, px: S.posS.x, py: S.posS.y, tx: mark.x, ty: mark.y });
       S.calSizes.push(S.size);
       S.calIdx++; S.calFrom = null; S.calHold = 0;
+      S.calWait = true;
+      S.calAt = { x: S.posS.x, z: S.posS.y, y: S.yawS, p: S.pitchS };
       if (S.calIdx >= CAL_MARKS.length) {
         const size0 = S.calSizes.slice().sort((a, b) => a - b)[Math.floor(S.calSizes.length / 2)] || S.size;
         S.cal = fitCal(S.calDraft, size0); saveCal(S.cal);
@@ -438,7 +494,7 @@ function startPlay() {
   S.aimS = { x: S.aim.x, y: S.aim.y };
   resetTargets(); pitchHist.length = 0; S.snap = null;
   UI.center.style.opacity = '0';
-  UI.sub.textContent = t('playSub');
+  UI.sub.textContent = t(S.aimMode === 'pos' ? 'playSubPos' : 'playSub');
   UI.btnPlay.disabled = true;
 }
 function endRound() {
@@ -589,7 +645,7 @@ function statLine() {
 
 /* ---------------- 交互 ---------------- */
 function startCalib() {
-  S.mode = 'calib'; S.calIdx = 0; S.calHold = 0; S.calFrom = null;
+  S.mode = 'calib'; S.calIdx = 0; S.calHold = 0; S.calFrom = null; S.calWait = false; S.calAt = null;
   S.calDraft = []; S.calSizes = [];
   UI.big.textContent = t('calibBig');
   UI.sub.textContent = t('calibSub');
@@ -597,6 +653,15 @@ function startCalib() {
   UI.btnPlay.disabled = true;
 }
 UI.btnCal.onclick = () => startCalib();
+if (UI.btnMode) UI.btnMode.onclick = () => {
+  S.aimMode = S.aimMode === 'pos' ? 'ang' : 'pos';
+  try { localStorage.setItem('xg.gun2.aim', S.aimMode === 'ang' ? 'ang' : 'pos'); } catch (e) { }
+  angBuf.length = 0; posBuf.length = 0; pitchHist.length = 0; S.snap = null;
+  UI.btnMode.textContent = S.aimMode === 'pos' ? t('modePos') : t('modeAng');
+  UI.hint.textContent = t(S.aimMode === 'pos' ? 'hintPos' : 'hint');
+  UI.tagline.textContent = t(S.aimMode === 'pos' ? 'taglinePos' : 'tagline');
+  UI.sub.textContent = t(S.aimMode === 'pos' ? 'playSubPos' : 'playSub');
+};
 UI.btnPlay.onclick = () => {
   if (S.mode === 'play') return;
   if (!camReady || !landmarker) { UI.sub.textContent = t('loading'); return; }
@@ -617,8 +682,8 @@ function applyLang() {
   document.title = t('docTitle');
   const md = document.querySelector('meta[name="description"]');
   if (md) md.setAttribute('content', t('docDesc'));
-  UI.tagline.textContent = t('tagline');
-  UI.hint.textContent = t('hint');
+  UI.tagline.textContent = t(S.aimMode === 'pos' ? 'taglinePos' : 'tagline');
+  UI.hint.textContent = t(S.aimMode === 'pos' ? 'hintPos' : 'hint');
   UI.lblScore.textContent = t('lblScore');
   UI.lblTime.textContent = t('lblTime');
   UI.note.textContent = t('note');
@@ -626,6 +691,7 @@ function applyLang() {
   UI.btnCal.textContent = t('btnCal');
   UI.btnPlay.textContent = t('btnPlay');
   UI.btnStop.textContent = t('btnStop');
+  if (UI.btnMode) UI.btnMode.textContent = S.aimMode === 'pos' ? t('modePos') : t('modeAng');
   UI.btnLang.textContent = t('langBtn');
   UI.dev.textContent = t('dev', { kind: DEV.kind, w: DEV.w, h: DEV.h });
   if (S.mode === 'idle') toIdle();
@@ -633,14 +699,14 @@ function applyLang() {
   else if (S.mode === 'over') {
     UI.big.textContent = t('overBig');
     UI.sub.textContent = t('overSub', { h: S.hits, s: S.shots, b: S.best });
-  } else if (S.mode === 'play') { UI.sub.textContent = t('playSub'); }
+  } else if (S.mode === 'play') { UI.sub.textContent = t(S.aimMode === 'pos' ? 'playSubPos' : 'playSub'); }
 }
 
 /* ---------------- 调试 ---------------- */
 window.__G2 = {
   state: () => ({ mode: S.mode, time: S.time, score: S.score, hits: S.hits, shots: S.shots,
     aim: { x: +S.aimS.x.toFixed(3), y: +S.aimS.y.toFixed(3) },
-    yaw: +S.yawS.toFixed(2), pitch: +S.pitchS.toFixed(2), gun: S.gun, pf: +(S.pFire || 0).toFixed(1),
+    yaw: +S.yawS.toFixed(2), pitch: +S.pitchS.toFixed(2), gun: S.gun, pf: +(S.pFire || 0).toFixed(1), aimMode: S.aimMode, posS: { x: +S.posS.x.toFixed(4), y: +S.posS.y.toFixed(4) },
     snap: S.snap ? { s: +S.snap.start.toFixed(1), p: +S.snap.peak.toFixed(1) } : null, cool: +S.cool.toFixed(2),
     cal: S.cal, calIdx: S.calIdx, best: S.best,
     targets: S.targets.map(g => ({ x: +g.x.toFixed(3), y: +g.y.toFixed(3), r: +g.r.toFixed(3), hit: g.hit })) }),
@@ -651,7 +717,8 @@ window.__G2 = {
   clearTargets: () => { S.targets = []; },
   device: DEV,
   dbg: () => { const n = performance.now(); return { p0: pitchAt(n, 0), pa: pitchAt(n, 160), pb: pitchAt(n, 330), n: pitchHist.length, snap: S.snap }; },
-  lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; }
+  lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; },
+  setMode: (m) => { S.aimMode = m === 'ang' ? 'ang' : 'pos'; angBuf.length = 0; posBuf.length = 0; pitchHist.length = 0; S.snap = null; if (UI.btnMode) UI.btnMode.textContent = S.aimMode === 'pos' ? t('modePos') : t('modeAng'); return S.aimMode; }
 };
 
 /* ---------------- 启动 ---------------- */
