@@ -250,7 +250,7 @@
           }
         } else {
           var dv = noseOff - base;
-          turn = clamp((Math.abs(dv) < .11 ? 0 : (dv - Math.sign(dv) * .11)) / .22, -1, 1);
+          turn = clamp((Math.abs(dv) < .08 ? 0 : (dv - Math.sign(dv) * .08)) / .20, -1, 1);
         }
       }
       /* --- 手臂：两腕上下/左右来回摆 → 往前走 --- */
