@@ -882,7 +882,9 @@
   // Metres in the wall plane. Both the pose solver and the two-bone rig use these lengths.
   function limb(kind,side){
     const arm=kind==='hand';
-    return {kind,side,ox:side*(arm?.2:.13),oy:arm?.24:-.23,reach:arm?.76:.95,
+    /* 手根（肩关节）往外挪到 ±0.215，肩线才比原来的 ±0.20 宽一档，
+       手臂是从肩膀里长出来的，不是贴在胸侧 —— 光靠加粗三角肌补不出肩宽 */
+    return {kind,side,ox:side*(arm?.215:.13),oy:arm?.24:-.23,reach:arm?.76:.95,
       hold:null,drag:false,free:null,sp:{x:0,y:0}};
   }
   function socket(L,body=G.body){
