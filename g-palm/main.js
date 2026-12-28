@@ -46,6 +46,7 @@ const TXT = {
     next: 'Again — shake once, then hold still',
     errCam: "Can't open the camera: {e}<br><br>It needs HTTPS or localhost, and permission to use the camera.",
     errModel: "The hand model didn't load (CDN blocked?):<br>{e}<br><br>The game still runs — press <b>R / P / S</b> to throw with the keyboard.",
+    tagline: 'PALM DUEL · ROCK PAPER SCISSORS',
     langBtn: '中文'
   },
   zh: {
@@ -78,6 +79,7 @@ const TXT = {
     next: '再来——手抖一下再定住',
     errCam: '打不开摄像头：{e}<br><br>需要 HTTPS 或 localhost，并允许浏览器使用摄像头。',
     errModel: '手部识别模型没加载起来（可能是网络/CDN 被挡）：<br>{e}<br><br>游戏本身还在，可以用键盘 <b>R / P / S</b> 出拳先试流程。',
+    tagline: 'PALM DUEL · 石头剪刀布',
     langBtn: 'EN'
   }
 };
@@ -96,6 +98,8 @@ function applyLang() {
   document.title = t('docTitle');
   const md = document.querySelector('meta[name="description"]');
   if (md) md.setAttribute('content', t('docDesc'));
+  const tg = document.getElementById('tagline');
+  if (tg) tg.textContent = t('tagline');
   $('#hint').textContent = t('hint');
   $('#lblYou').textContent = t('you');
   $('#lblIt').textContent = t('it');
