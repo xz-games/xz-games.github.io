@@ -933,7 +933,7 @@
   }
   function trailClear() { trailN = 0; trailGeo.setDrawRange(0, 0); }
 
-  const PREV_MAX = 900;
+  const PREV_MAX = Math.ceil(20 / SUB) + 3; // 出膛、每个子步和终点均留有空间
   const prevGeo = new T.BufferGeometry();
   prevGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PREV_MAX * 3), 3));
   const prevLine = new T.Line(prevGeo, new T.LineBasicMaterial({ color: 0x9feaff, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending }));
@@ -1008,53 +1008,57 @@
   }
 
   /* ───────── 关卡 ───────── */
+  // 仅供关卡回归检查。用与面板相同的强度、半径，不给玩家预放天体。
+  function exampleCore(mu,p) {
+    return {kind:mu<0?'whitehole':'moon',mu,p,r:radiusFor(Math.abs(mu),mu<0)};
+  }
   const LEVELS = [
     {
       name: '01 · 引力绕行', hint: '炮口和初速都是定死的。摆一颗天体，让引力把球拐到靶子上。',
       turret: { p: [-36, -30, -36], dir: [0.78, 0.30, 0.55] },
-      target: [35.12, -6.83, 21.39], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -40, -24] },
+      target: [35.12, -6.83, 21.39], sol: exampleCore(1800, [-24, -40, -24]),
       bodies: [{ kind: 'planet', p: [0, 0, 0], mu: 1400 }]
     },
     {
       name: '02 · 双星', hint: '两颗星本来就在拉扯。再补一颗，让路线拐第二道弯。',
       turret: { p: [-38, -28, -38], dir: [0.592, 0.624, 0.51] },
-      target: [23.71, 5.98, 33.68], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -24, -24] },
+      target: [23.71, 5.98, 33.68], sol: exampleCore(3650, [-5, -9, -4]),
       bodies: [{ kind: 'planet', p: [-11, 3, 9], mu: 1250, r: 9 }, { kind: 'moon', p: [14, 8, -8], mu: 300 }]
     },
     {
       name: '03 · 巨行星与环', hint: '巨行星引力很凶，天体摆远一点，别让球被吞掉。',
       turret: { p: [0, -36, -40], dir: [0.604, 0.535, 0.59] },
-      target: [34.03, 20.44, 8.74], sol: { kind: "moon", r: 4.6, mu: 1800, p: [8, -8, -24] },
+      target: [34.03, 20.44, 8.74], sol: exampleCore(1800, [8, -8, -24]),
       bodies: [{ kind: 'gas', p: [0, 2, 0], mu: 2500 }]
     },
     {
       name: '04 · 恒星', hint: '碰到恒星就被烧掉。借它的引力，但保持距离。',
       turret: { p: [-34, -32, -34], dir: [0.86, 0.28, 0.44] },
-      target: [34.99, 19.86, 10.61], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, -8, -24] },
+      target: [34.99, 19.86, 10.61], sol: exampleCore(1800, [-8, -8, -24]),
       bodies: [{ kind: 'sun', p: [0, 0, 0], mu: 2700 }]
     },
     {
       name: '05 · 事件视界', hint: '掉进黑洞就没了。摆一颗天体，把球从视界边上拉回来。',
       turret: { p: [-38, -32, -22], dir: [0.72, 0.4, 0.56] },
-      target: [29.38, 10.07, 27.87], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, -24, 8] },
+      target: [29.38, 10.07, 27.87], sol: exampleCore(-1900, [-28, -17, -22]),
       bodies: [{ kind: 'blackhole', p: [0, 0, 0], mu: 3900 }]
     },
     {
       name: '06 · 黑与白', hint: '黑洞吸、白洞推。一吸一推，才能拐出这个弯。',
       turret: { p: [-40, -30, -30], dir: [0.635, 0.345, 0.691] },
-      target: [28.07, 2.38, 30.93], sol: { kind: "moon", r: 4.6, mu: 1800, p: [8, -8, 24] },
+      target: [28.07, 2.38, 30.93], sol: exampleCore(-2300, [-3, -9, -32]),
       bodies: [{ kind: 'blackhole', p: [8, -3, 3], mu: 3600 }, { kind: 'whitehole', p: [-14, 9, 0], mu: -1750 }]
     },
     {
       name: '07 · 中子星', hint: '中子星又小又狠。多试几个位置，差一点就万劫不复。',
       turret: { p: [-38, -32, -38], dir: [0.461, 0.433, 0.775] },
-      target: [-0.7, 33.54, 25.22], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-24, -8, -8] },
+      target: [-0.7, 33.54, 25.22], sol: exampleCore(3550, [-37, -9, -22]),
       bodies: [{ kind: 'neutron', p: [0, 0, 0], mu: 2900 }]
     },
     {
       name: '08 · 反弹墙', hint: '里面有反弹墙。撞一下换个方向，再靠引力收尾。',
       turret: { p: [-36, -20, -36], dir: [0.7, 0.455, 0.55] },
-      target: [28.11, 30.82, 4.54], sol: { kind: "moon", r: 4.6, mu: 1800, p: [-8, 8, -24] },
+      target: [28.11, 30.82, 4.54], sol: exampleCore(-2050, [-20, -21, -17]),
       bodies: [{ kind: 'planet', p: [6, -4, 6], mu: 1000, r: 9 }],
       bounces: [{ p: [0, 34, 0], size: [40, 4, 40] }]
     }
@@ -1085,7 +1089,7 @@
   function clearLevel() {
     while (bodyGroup.children.length) bodyGroup.remove(bodyGroup.children[0]);
     while (bounceGroup.children.length) bounceGroup.remove(bounceGroup.children[0]);
-    bodies = []; bounces = []; pvBody = null;
+    bodies = []; bounces = []; pvBody = null; pickMark.visible = false;
   }
 
   // 场地 = 关卡自带天体 + 玩家自己摆的天体
@@ -1117,11 +1121,12 @@
       state.placedObj.push(b);
     });
     for (const c of (curL.bounces || [])) bounces.push(makeBounce(c));
-    updatePreview(true);
+    updatePreview();
+    reportPlacement();
   }
 
   function applyLevel(L, custom) {
-    state.custom = !!custom;
+    state.custom = !!custom; state.hall = false;
     curL = L;
     lvBodies = (L.bodies || []).map(b => ({ kind: b.kind, r: b.r, mu: b.mu, p: b.p.slice() }));
     state.placed = [];
@@ -1160,55 +1165,112 @@
     el.over.classList.remove('on');
     buildField();
     seedPlacePoint();
+    drag=null;
+    P.add.textContent='放置';
+    if(panelMode==='play'){updateCamera();syncDepth();paintPlaneMark();}
     renderList();
     sel = -1; paintSel();
     if (typeof syncLevelBar === 'function') syncLevelBar();
   }
 
-  /* ───────── 预演：整条轨迹都给你看 ───────── */
-  const pst = { p: new V(), v: new V() };
-  /* 预演每帧都在算整条路线（720 步 RK4）—— 可瞄准期里炮口和天体大多没动，
-     算出来的线跟上一帧一模一样。记个指纹，没变就直接跳过，手机能省一大块 CPU。 */
-  let pvSig = null, pvSolves = 0;
-  function previewSig() {
-    let h = aimDir.x * 1310 + aimDir.y * 977 + aimDir.z * 953 + turret.position.x * 7.7;
-    for (let i = 0; i < bodies.length; i++) {
-      const b = bodies[i], o = b.obj.position;
-      h += b.mu * .0131 + o.x * .71 + o.y * .313 + o.z * .537 + b.r * 3.17;
-    }
-    return Math.round(h * 128);
+  /* 瞄准、试摆、调试和发射共用出膛与积分。只在场地发生变化时重算。 */
+  const routeLabel = document.getElementById('p-route');
+  const routeEnd = glowSprite(0xcceeff, 5, .95);
+  scene.add(routeEnd);
+  const turns = new T.BufferGeometry();
+  turns.setAttribute('position', new T.BufferAttribute(new Float32Array(PREV_MAX*3),3));
+  const impacts = new T.Points(turns, new T.PointsMaterial({
+    map:TEX.glow, color:0xffc575, size:6, depthWrite:false, transparent:true, blending:T.AdditiveBlending
+  }));
+  impacts.frustumCulled=false; scene.add(impacts);
+  let pvSolves = 0, lastRoute = null;
+  function launchState(t) {
+    t.p.copy(turret.position).addScaledVector(aimDir, 13);
+    t.v.copy(aimDir).multiplyScalar(VLAUNCH);
+    t.elapsed = 0;
+    return t;
   }
-  function updatePreview(force) {
-    const sig = previewSig();
-    if (!force && sig === pvSig) return;
-    pvSig = sig; pvSolves++;
-    pst.p.copy(turret.position).addScaledVector(aimDir, 13);
-    pst.v.copy(aimDir).multiplyScalar(VLAUNCH);
-    const a = prevGeo.attributes.position;
-    const d = dotGeo.attributes.position;
-    let n = 0, dn = 0; const dt = 1 / 120, steps = Math.round(6 / dt);
-    for (let i = 0; i < steps; i++) {
-      rk4(pst, dt);
-      const ev = judge(pst, false);
-      if (i % 2 === 0 && n < PREV_MAX) { a.setXYZ(n, pst.p.x, pst.p.y, pst.p.z); n++; }
-      if (i % 8 === 0 && dn < PREV_MAX) { d.setXYZ(dn, pst.p.x, pst.p.y, pst.p.z); dn++; }
-      if (ev) break;
-    }
-    a.needsUpdate = true; prevGeo.setDrawRange(0, n);
-    d.needsUpdate = true; dotGeo.setDrawRange(0, dn);
+  function flightStep(t) {
+    rk4(t, SUB);
+    t.elapsed += SUB;
+    const ev = judge(t, true);
+    if (ev && ev.type !== 'bounce') return ev;
+    return t.elapsed > 20 ? { type: 'timeout' } : ev;
   }
+  function trace(sample) {
+    const t = launchState({ p: new V(), v: new V() });
+    let nearest = t.p.distanceToSquared(target.pos), walls = 0;
+    if (sample) sample(t.p, 0, null);
+    for (let i = 1; ; i++) {
+      const ev = flightStep(t);
+      nearest = Math.min(nearest, t.p.distanceToSquared(target.pos));
+      if (sample) sample(t.p, i, ev);
+      if (!ev) continue;
+      if (ev.type === 'bounce') { walls++; continue; }
+      return { hit: ev.type, body: ev.body, walls, steps: i, time: t.elapsed,
+        gap: Math.max(0, Math.sqrt(nearest) - TARGET_R), p: t.p };
+    }
+  }
+
+  function updatePreview() {
+    if (state.phase !== 'aim') {
+      P.add.classList.toggle('pending', !!pvBody);
+      P.add.textContent = pvBody ? '确认放置' : sel>=0||lvSel>=0 ? '应用改动' : '放置';
+      return;
+    }
+    pvSolves++;
+    const a = prevGeo.attributes.position, d = dotGeo.attributes.position;
+    let n = 0, dn = 0, tn = 0;
+    // 临时天体只存在于本次预演。实弹和切换关卡都不受试摆影响。
+    if (pvBody) bodies.push(pvBody);
+    try {
+      lastRoute = trace((p, i, ev) => {
+        if (ev?.type==='bounce') turns.attributes.position.setXYZ(tn++,p.x,p.y,p.z);
+        if (ev || i % 4 === 0) a.setXYZ(n++, p.x, p.y, p.z);
+        if (ev || i % 16 === 0) d.setXYZ(dn++, p.x, p.y, p.z);
+      });
+    } finally {
+      if (pvBody) bodies.pop();
+    }
+    a.needsUpdate = d.needsUpdate = true;
+    turns.attributes.position.needsUpdate = true; turns.setDrawRange(0,tn);
+    prevGeo.setDrawRange(0, n); dotGeo.setDrawRange(0, dn);
+    const r = lastRoute, ok = r.hit === 'target';
+    const color = ok ? 0x7fffc0 : pvBody ? 0xffd58b : 0x9feaff;
+    prevLine.material.color.setHex(color);
+    prevDots.material.color.setHex(color);
+    routeEnd.position.copy(r.p);
+    routeEnd.material.color.setHex(ok ? 0x72ffb8 : 0xffab80);
+    routeEnd.visible = true;
+    const outcome = ok ? '命中' : r.hit === 'dead' ? '出界' : r.hit === 'timeout' ? '超时' :
+      '撞' + vistag(r.body);
+    const gap = r.gap < .1 ? '不足 0.1' : r.gap.toFixed(1);
+    const note = ok ? r.time.toFixed(2) + ' 秒' : '距靶最近 ' + gap + ' 格';
+    routeLabel.dataset.tone = ok ? 'hit' : pvBody ? 'draft' : 'base';
+    routeLabel.textContent = (pvBody ? '试摆' : '当前') + ' · ' +
+      (r.walls ? '反弹 ' + r.walls + ' 次 · ' : '') + outcome + ' · ' + note;
+    el.fire.textContent = pvBody ? '按原布局发射' : '按空格 · 发射';
+    el.fire.classList.toggle('original', !!pvBody);
+    P.add.classList.toggle('pending', !!pvBody);
+    P.add.textContent = pvBody ? '确认放置' : sel>=0||lvSel>=0 ? '应用改动' : '放置';
+  }
+
 
   /* ───────── 发射 / 结果 ───────── */
   function fire() {
-    if (state.mode === 'fly' || state.phase !== 'aim') return;
-    // 预览里的临时天体不参与实弹：发射前清掉（没点「放置」就没摆上）
-    if (pvBody) { paintPick(null); refreshPreview(); }
+    if (state.mode !== 'play' || state.phase !== 'aim') return;
+    if (liveQueued) { liveQueued = false; liveEdit(); }
+    // 保留按原布局发射的规则，关闭面板时撤掉试摆球。
+    closePanel();
+    routeEnd.visible = false; turns.setDrawRange(0,0);
+    routeLabel.dataset.tone='base';
+    routeLabel.textContent='飞行中 · 试摆不施力，放置后生效';
+    bucket = 0;
     /* 炮口一亮、炮管往后一顿，再慢慢退回原位 */
     recoil = 1; flashT = FLASH_MS;
     muzzleFlash.visible = true;
     muzzleFlash.position.copy(turret.position).addScaledVector(aimDir, 13.2);
-    st.p.copy(turret.position).addScaledVector(aimDir, 13);
-    st.v.copy(aimDir).multiplyScalar(VLAUNCH);
+    launchState(st);
     ball.position.copy(st.p); ball.visible = true;
     trailClear(); trailPush(st.p);
     state.phase = 'fly'; state.flight = 0;
@@ -1232,42 +1294,53 @@
 
   /* ───────── 输入 ───────── */
   let drag = null;
-  canvas.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) { drag=null; return; }
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, moved:0,
+      threshold:e.pointerType==='touch'?14:5, grip:grip(e)};
+    canvas.setPointerCapture(e.pointerId);
+  });
+  function dragPoint(e) {
+    const a=drag.grip, p=onPlane(e,a.plane);
+    if(!p)return;
+    putPoint(p.add(a.offset));syncDepth();
+  }
   canvas.addEventListener('pointermove', e => {
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
     drag.moved += Math.abs(dx) + Math.abs(dy);
-    cam.yaw -= dx * .0052;
-    cam.pitch = Math.max(-1.15, Math.min(1.15, cam.pitch + dy * .0042));
-  });
-  const endDrag = e => {
-    if (drag && drag.id === e.pointerId) {
-      if (drag.moved < 18 && state.mode === 'play') {     // 手指点按容易抖，容差放宽到 18px
-        const hit = bodyAt(e);
-        if (hit) {
-          // 点到任何一颗球（自己摆的 / 关卡自带的）都进它自己的设置，不是“放新球”
-          if (panelMode !== 'play') openPanel('play');
-          if (hit.own) selectBody(hit.idx); else selectLevelBody(hit.idx);
-        } else if (sel >= 0 || lvSel >= 0) {
-          /* 正在看某颗天体的设置时，点星球以外任何地方＝把这个面板整个关掉：
-             不留收起态、不留底部小窗，屏幕上什么都不剩 */
-          closePanel();
-          paintPick(null);
-        } else if (panelMode === 'play') {
-          // 已经点了「摆天体」进了放置态，这时候点空白才是落点
-          pickPoint(e);
-        } else {
-          closePanel();
-          paintPick(null);
-        }
-      }
-      drag = null;
+    if(drag.grip) {
+      if(drag.moved>drag.threshold)dragPoint(e);
+      return;
     }
-  };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(88, Math.min(280, cam.dist + e.deltaY * .09)); }, { passive: false });
+    if (drag.moved > drag.threshold) {
+      cam.yaw -= dx * .0052;
+      cam.pitch = Math.max(-1.15, Math.min(1.15, cam.pitch + dy * .0042));
+    }
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const d=drag;drag=null;
+    if (d.grip) { if(d.moved>d.threshold)syncDepth(); return; }
+    if (d.moved > d.threshold) {
+      if (panelMode==='play'){updateCamera();syncDepth();}
+      return;
+    }
+    if (state.mode !== 'play' || state.phase==='done') return;
+    const hit = bodyAt(e);
+    if (hit) {
+      if (panelMode !== 'play') openPanel('play');
+      if (hit.own) selectBody(hit.idx); else selectLevelBody(hit.idx);
+    } else if (sel >= 0 || lvSel >= 0) {
+      closePanel();
+    } else if (panelMode === 'play') pickPoint(e);
+  });
+  const stopDrag = e => {if(drag && e.pointerId===drag.id)drag=null;};
+  canvas.addEventListener('pointercancel',stopDrag);
+  canvas.addEventListener('lostpointercapture',stopDrag);
+
+  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(88, Math.min(280, cam.dist + e.deltaY * .09)); if(panelMode==="play"){ updateCamera();syncDepth(); } }, { passive: false });
   let pinch = null;
   canvas.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
   canvas.addEventListener('touchmove', e => {
@@ -1276,10 +1349,12 @@
       cam.dist = Math.max(88, Math.min(280, cam.dist * (pinch / d))); pinch = d;
     }
   }, { passive: true });
-  canvas.addEventListener('touchend', () => { pinch = null; });
+  canvas.addEventListener('touchend', () => { pinch = null; if(panelMode==='play'){ updateCamera();syncDepth(); } });
 
   el.fire.addEventListener('click', fire);
   window.addEventListener('keydown', e => {
+    if (e.target.closest?.('input,select,textarea,[contenteditable]')) return;
+    if(e.code==='Space' && e.target.closest?.('button:focus-visible'))return;
     if (e.code === 'Space') { e.preventDefault(); fire(); }
     if (e.code === 'KeyR') applyLevel(state.mode === 'edit' ? curL : LEVELS[state.level]);
   });
@@ -1311,6 +1386,7 @@
     pub: document.getElementById('p-pub'),
     lname: document.getElementById('p-lname'), lby: document.getElementById('p-lby')
   };
+  const coord = [P.x,P.y,P.z];
   const draft = {
     bodies: [{ kind: 'planet', p: [0, 0, 0], mu: 1400 }],
     target: [34, 26, 34],
@@ -1321,7 +1397,7 @@
 
   function maxCores() { return curL.maxCores === undefined ? 3 : curL.maxCores; }
 
-  // 默认放置点：炮口后方 12 格（想给球借力，就把排斥天体摆在这儿）
+  // 初始坐标取炮台与目标的中点。
   function seedPlacePoint() {
     const p = turret.position.clone().lerp(target.pos, .5);
     P.x.value = Math.round(p.x); P.y.value = Math.round(p.y); P.z.value = Math.round(p.z);
@@ -1345,7 +1421,7 @@
       del.textContent = '删';
       del.onclick = (ev) => {
         ev.stopPropagation();
-        sel = -1; paintSel();
+        sel = -1; lvSel = -1; P.add.textContent='放置'; paintSel();paintPlaneMark();
         if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
         else { state.placed.splice(i, 1); buildField(); renderList(); }
       };
@@ -1355,8 +1431,9 @@
         if (panelMode === 'edit') {
           P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
           P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
-          P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
           draft.bodies.splice(i, 1); renderList(); refreshDraft();
+          coord.forEach((c,i)=>{c.value=b.p[i];});
+          paintVisTag();paintPlaneMark();
           P.info.textContent = '取出来了，改完坐标点「放置」。';
           return;
         }
@@ -1385,12 +1462,12 @@
       name: '造关 · 试玩', hint: '这是你摆的场，初速固定 ' + VLAUNCH + '。拖动看，空格发射。',
       turret: { p: draft.turret.p.slice(), dir: draft.turret.dir.slice() },
       target: draft.target.slice(),
-      bodies: draft.bodies.map(b => ({ kind: b.kind, p: b.p.slice(), mu: b.mu })),
+      bodies: draft.bodies.map(b => ({ kind: b.kind, p: b.p.slice(), mu: b.mu, r:b.r })),
       bounces: []
     }, true);
   }
 
-  function readRadius(def) {
+  function readRadius() {
     return radiusFor(Math.abs(num(P.mu.value, 1400)), P.kind && P.kind.value === 'repel');
   }
 
@@ -1402,7 +1479,8 @@
     const muAbs = Math.abs(num(P.mu.value, 1400));
     const mu = (repel ? -1 : 1) * muAbs;
     P.vis.textContent = vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu });
-    if (P.rshow) P.rshow.textContent = radiusFor(muAbs, repel).toFixed(1);
+    const current = activeBody();
+    if (P.rshow) P.rshow.textContent = (current && current.mu===mu ? current.r : radiusFor(muAbs,repel)).toFixed(1);
   }
   function paintRead(b, idx, head) {
     paintVisTag();
@@ -1418,9 +1496,10 @@
   function addCore() {
     const repel = P.kind.value === 'repel';
     const muAbs = Math.abs(num(P.mu.value, 1400));
-    const r = readRadius(repel ? 3.4 : 4.6);
-    const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
-    for (let i = 0; i < 3; i++) p[i] = Math.max(-(HALF - 5), Math.min(HALF - 5, p[i]));
+    const current = activeBody();
+    const r = current && current.mu === (repel?-muAbs:muAbs) ? current.r : readRadius();
+    const p = fieldsPoint().toArray();
+    coord.forEach((c,i)=>{c.value=p[i];});
     const cfg = repel
       ? { kind: 'whitehole', r: r, mu: -muAbs, p: p }
       : { kind: 'moon', r: r, mu: muAbs, p: p };
@@ -1430,11 +1509,12 @@
     // 改“关卡自带”的那颗：只换强度/大小/坐标，星球长相保持本关原来的样子
     if (lvSel >= 0 && lvBodies[lvSel]) {
       const k = lvSel, old = lvBodies[k];
-      lvBodies[k] = { kind: old.kind, r: r, mu: (repel ? -1 : 1) * muAbs, p: p };
+      const kind = repel ? 'whitehole' : old.kind==='whitehole' ? 'moon' : old.kind;
+      lvBodies[k] = {kind, r, mu:cfg.mu, p};
       buildField();
       paintPick(null);
       selectLevelBody(k);
-      P.info.textContent = '已改关卡自带：' + vistag({ kind: old.kind, mu: (repel ? -1 : 1) * muAbs }) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
+      P.info.textContent = '已改关卡自带：' + vistag(lvBodies[k]) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
       return;
     }
     if (sel >= 0 && state.placed[sel]) {
@@ -1457,18 +1537,24 @@
   P.plane.addEventListener('change', () => {
     // 选到地面时镜头自己抬高一点，不然地面几乎和视线平行，点哪都跑到框边上
     if (P.plane.value === 'xz') cam.pitch = Math.max(cam.pitch, .62);
+    updateCamera(); syncDepth();
     paintPlaneMark();
   });
   // 面板标题不再做「收起 / 展开」：要么开着，要么点星球以外的地方直接关掉
   [P.x, P.y, P.z].forEach(i => i.addEventListener('input', () => { refreshPreview(); paintPlaneMark(); queueLive(); }));
+  coord.forEach(c=>c.addEventListener('change',()=>{c.value=bounded(num(c.value,0));syncDepth();paintPlaneMark();}));
   P.add.addEventListener('click', addCore);
+  document.getElementById('p-again').onclick=()=>{
+    if (panelMode!=='play')return;
+    deselect();paintPick(null);paintPlaneMark();syncDepth();reportPlacement();
+  };
   if (P.reset) P.reset.addEventListener('click', () => {
     // 一键把这一关的球恢复成原样（手机上没键盘按 R，所以给个按钮）
     applyLevel(LEVELS[state.level]);
   });
   P.clear.addEventListener('click', () => {
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
-    else { state.placed = []; buildField(); renderList(); }
+    else { state.placed = []; deselect(); buildField(); renderList(); paintPlaneMark(); }
   });
   const syncTarget = () => { draft.target = [num(P.tx.value, 0), num(P.ty.value, 0), num(P.tz.value, 0)]; renderList(); refreshDraft(); };
   [P.tx, P.ty, P.tz].forEach(i => i.addEventListener('change', syncTarget));
@@ -1484,11 +1570,17 @@
 
   function openPanel(m) {
     panelMode = m;
-    if (m === 'play') { sel = -1; paintSel(); }
+    if (m === 'play') { sel = lvSel = -1; paintSel(); }
     P.panel.style.display = 'block';
+    frameLayout();
+    P.panel.classList.toggle('playing',m==='play');
+    document.body.classList.add('placing');
+    depthRow.hidden=m!=='play';
+    placementHint.hidden=true;
+    if (m==='play') { syncDepth(); P.panel.scrollTop=0; reportPlacement(); }
     P.panel.classList.remove('mini');
     P.editOnly.style.display = m === 'edit' ? 'block' : 'none';
-    el.placeBtn.textContent = m === 'play' ? '摆天体' : '摆天体';
+    el.placeBtn.textContent = m === 'play' ? '收起面板' : '摆天体';
     if (m === 'edit') {
       P.tx.value = draft.target[0]; P.ty.value = draft.target[1]; P.tz.value = draft.target[2];
       P.ux.value = draft.turret.dir[0].toFixed(2); P.uy.value = draft.turret.dir[1].toFixed(2); P.uz.value = draft.turret.dir[2].toFixed(2);
@@ -1497,8 +1589,9 @@
     paintPlaneMark();
   }
   function closePanel() {
-    panelMode = null;
+    panelMode = null;drag=null;document.body.classList.remove('placing');
     P.panel.style.display = 'none';
+    frameLayout();
     P.panel.classList.remove('mini');
     el.placeBtn.textContent = '摆天体';
     sel = -1; lvSel = -1;
@@ -1514,7 +1607,7 @@
     state.mode = m;
     el.editBtn.textContent = m === 'edit' ? '返回试玩' : '造关';
     if (m === 'edit') {
-      openPanel('edit'); refreshDraft();
+      closePanel(); openPanel('edit'); refreshDraft();
     } else {
       closePanel();
       applyLevel(LEVELS[state.level]);
@@ -1522,7 +1615,7 @@
   }
   el.editBtn.addEventListener('click', () => setMode(state.mode === 'edit' ? 'play' : 'edit'));
   el.placeBtn.addEventListener('click', () => {
-    if (state.mode === 'edit') return;
+    if (state.mode === 'edit' || state.phase==='done') return;
     if (panelMode === 'play') closePanel(); else openPanel('play');
   });
 
@@ -1539,7 +1632,7 @@
       tp: draft.turret.p.map(v => Math.round(v)),
       td: draft.turret.dir.map(v => +(+v).toFixed(3)),
       tg: draft.target.map(v => Math.round(v)),
-      b: draft.bodies.map(b => ({ k: b.kind, m: Math.round(b.mu), p: b.p.map(v => Math.round(v)) }))
+      b: draft.bodies.map(b => ({ k: b.kind, m: Math.round(b.mu), p: b.p.map(v => Math.round(v)), r:b.r }))
     };
   }
   function unpack3D(o) {
@@ -1547,7 +1640,7 @@
       name: String(o.n || '没起名的关').slice(0, 30), hint: String(o.h || '').slice(0, 120),
       turret: { p: (o.tp || [-36, -30, -36]).slice(), dir: (o.td || [0.6, 0.4, 0.7]).slice() },
       target: (o.tg || [30, 20, 30]).slice(),
-      bodies: (o.b || []).map(x => ({ kind: x.k || 'planet', mu: +x.m || 1200, p: (x.p || [0, 0, 0]).map(Number) })),
+      bodies: (o.b || []).map(x => ({ kind: x.k || 'planet', mu: +x.m || 1200, r:Number.isFinite(x.r)&&x.r>=1.2&&x.r<=16 ? x.r : undefined, p: (x.p || [0, 0, 0]).map(Number) })),
       bounces: []
     };
   }
@@ -1649,7 +1742,7 @@
   function paintSelGuide(b) {
     if (!b) { selGuide.visible = false; axisGroup.visible = false; return; }
     selGuide.visible = true; axisGroup.visible = true;
-    const p = b.p, r = (b.r || 4.6);
+    const p = b.p, r = (b.r || activeBody()?.r || 4.6);
     coordLab.position.set(p[0], p[1] + r + 7.5, p[2]);
     coordLab.userData.set('(' + p.map(n => Math.round(n)).join(', ') + ')');
     const ax = [[p[0], 0, 0], [0, p[1], 0], [0, 0, p[2]]];
@@ -1670,11 +1763,12 @@
   function paintSel() {
     // 自己摆的（sel）或关卡自带的（lvSel）都能选中看它自己的设置
     const b = sel >= 0 ? state.placed[sel] : (lvSel >= 0 ? lvBodies[lvSel] : null);
+    document.getElementById('p-again').textContent=b?'另摆一颗':'取消试摆';
     paintSelGuide(b);
     if (!b) { selRing.visible = false; return; }
     selRing.visible = true;
     selRing.position.set(b.p[0], b.p[1], b.p[2]);
-    const r = (b.r || 4.6) * 1.45;
+    const r = (b.r || activeBody()?.r || 4.6) * 1.45;
     selRing.scale.setScalar(r);
   }
 
@@ -1697,23 +1791,20 @@
   let pvBody = null;
   function setPreviewCfg(cfg) {
     if (!cfg) {
-      if (pvBody) { const i = bodies.indexOf(pvBody); if (i >= 0) bodies.splice(i, 1); pvBody = null; }
-      updatePreview(true);
-      return;
+      if (pvBody) { pvBody = null; updatePreview(); }
+    } else {
+      if (!pvBody) pvBody = {pos:new V(),isPreview:true};
+      pvBody.kind=cfg.kind; pvBody.r=cfg.r; pvBody.mu=cfg.mu;
+      pvBody.pos.fromArray(cfg.p);
+      updatePreview();
     }
-    if (!pvBody) {
-      pvBody = { kind: cfg.kind, r: cfg.r, mu: cfg.mu, pos: new V(), obj: new T.Group(), isPreview: true };
-      bodies.push(pvBody);
-    }
-    pvBody.kind = cfg.kind; pvBody.r = cfg.r; pvBody.mu = cfg.mu;
-    pvBody.pos.set(cfg.p[0], cfg.p[1], cfg.p[2]);
-    updatePreview();
+    reportPlacement();
   }
 
   function paintPick(p) {
     if (!p) { pickMark.visible = false; setPreviewCfg(null); return; }
     const repel = P.kind.value === 'repel';
-    const r = readRadius(repel ? 3.4 : 4.6);
+    const r = readRadius();
     const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
     pickMark.visible = true;
     pickMark.position.set(p.x, p.y, p.z);
@@ -1733,8 +1824,9 @@
 
   // 改类型 / 强度 / 坐标时，预览跟着变（轨迹也重算）
   function refreshPreview() {
-    if (!pickMark.visible) return;
-    paintPick(new V(+P.x.value || 0, +P.y.value || 0, +P.z.value || 0));
+    if(panelMode!=='play'||state.phase==='done'||sel>=0||lvSel>=0)return;
+    paintPick(fieldsPoint());
+    syncDepth();
   }
 
   // 选中一颗天体时，拖「强度」或改坐标：场上那颗当场就变，不用先点「应用改动」
@@ -1747,9 +1839,10 @@
     const repel = P.kind.value === 'repel';
     const muAbs = Math.abs(num(P.mu.value, 1200));
     const vis = visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs });
-    const r = radiusFor(muAbs, repel);          // 半径跟着强度走，不再有自己的旋钮
     const mu = (repel ? -1 : 1) * muAbs;
-    const p = [num(P.x.value, 0), num(P.y.value, 0), num(P.z.value, 0)];
+    // 拖动位置不改变关卡自带球的特定半径。
+    const r = b && b.mu===mu ? b.r : radiusFor(muAbs,repel);
+    const p = fieldsPoint().toArray();
     cfg.r = r; cfg.mu = mu; cfg.p = p;
     if (P.rshow) P.rshow.textContent = r.toFixed(1);
     if (b) {
@@ -1758,7 +1851,7 @@
       const base = b.r0 || 4.6;
       b.obj.scale.setScalar(Math.max(.2, r / base));
     }
-    paintSel();
+    paintSel();updatePreview();reportPlacement();
     if (isLv) {
       paintRead(cfg, lvSel, '关卡自带 · ' + vistag(cfg));
     } else {
@@ -1769,20 +1862,20 @@
       const sp = row.querySelector('span');
       if (sp) sp.innerHTML = rowInner(sel, cfg);
     }
-    P.info.textContent = '实时改：' + (repel ? '排斥' : '吸引') + ' ' + Math.abs(mu) + ' · 半径 ' + r.toFixed(1) +
-      ' · (' + p.map(n => Math.round(n)).join(', ') + ') · 点「应用改动」换成' + vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu }) + '的样子';
+    P.info.textContent='坐标与引力已更新，点「应用改动」同步外观。';
   }
   function queueLive() {
     if (liveQueued) return;
     if (sel < 0 && lvSel < 0) return;
     liveQueued = true;
-    requestAnimationFrame(() => { liveQueued = false; liveEdit(); });
+    requestAnimationFrame(() => { if(!liveQueued)return; liveQueued = false; liveEdit();syncDepth(); });
   }
 
   function bodyAt(e) {
     const nx = (e.clientX / innerWidth) * 2 - 1;
     const ny = -(e.clientY / innerHeight) * 2 + 1;
     pickRay.setFromCamera({ x: nx, y: ny }, camera);
+    bodyGroup.updateMatrixWorld(true);
     const hits = pickRay.intersectObjects(bodyGroup.children, true);
     let proxy = null;
     for (const h of hits) {
@@ -1802,38 +1895,117 @@
     return proxy;
   }
 
-  // 点空白：按面板选的平面落点。
-  // XZ 地面 → 只改 X、Z（Y 用面板上现在的值）；XY 正面 → 只改 X、Y；YZ 侧面 → 只改 Y、Z；
-  // auto = 打进“过原点、正对相机”的平面，三个一起改（以前的行为）。
-  function pickPoint(e) {
-    const nx = (e.clientX / innerWidth) * 2 - 1;
-    const ny = -(e.clientY / innerHeight) * 2 + 1;
-    pickRay.setFromCamera({ x: nx, y: ny }, camera);
-    const mode = P.plane ? P.plane.value : 'auto';
-    const c = v => Math.round(Math.max(-(HALF - 5), Math.min(HALF - 5, v)));
-    const hit = new V();
-    if (mode === 'xz') {
-      const y0 = num(P.y.value, 0);
-      if (!pickRay.ray.intersectPlane(new T.Plane(new V(0, 1, 0), -y0), hit)) return;
-      P.x.value = c(hit.x); P.z.value = c(hit.z);
-    } else if (mode === 'xy') {
-      const z0 = num(P.z.value, 0);
-      if (!pickRay.ray.intersectPlane(new T.Plane(new V(0, 0, 1), -z0), hit)) return;
-      P.x.value = c(hit.x); P.y.value = c(hit.y);
-    } else if (mode === 'yz') {
-      const x0 = num(P.x.value, 0);
-      if (!pickRay.ray.intersectPlane(new T.Plane(new V(1, 0, 0), -x0), hit)) return;
-      P.y.value = c(hit.y); P.z.value = c(hit.z);
+  // 正对镜头时，沿穿过球心的视线调远近，切换固定平面时仅改法向坐标。
+  const LIMIT = HALF - 5;
+  const bounded = v => Math.min(LIMIT,Math.max(-LIMIT,v));
+  const fieldsPoint = () => new V(...coord.map(c => bounded(num(c.value,0))));
+  const normalAxis = () => ({xz:1,xy:2,yz:0})[P.plane.value];
+  const depth = document.getElementById('p-depth');
+  const depthTag = document.getElementById('depth-name');
+  const depthVal = document.getElementById('depth-value');
+  const placementHint = document.getElementById('p-warn');
+  const depthRow = document.getElementById('depth-row');
+  const activeBody = () => sel >= 0 ? state.placedObj?.[sel] : lvSel >= 0 ? state.lvObj?.[lvSel] : pvBody;
+  let depthRay = null;
+  function syncDepth() {
+    const k = normalAxis(), pos = fieldsPoint();
+    let lo = -LIMIT, hi = LIMIT, val;
+    if (k !== undefined) {
+      depthRay = null; val = pos.getComponent(k);
+      depthTag.textContent = 'XYZ'[k] + ' 轴';
     } else {
-      const n = new V(); camera.getWorldDirection(n);
-      const plane = new T.Plane().setFromNormalAndCoplanarPoint(n, new V(0, 0, 0));
-      if (!pickRay.ray.intersectPlane(plane, pickHit)) return;
-      P.x.value = c(pickHit.x); P.y.value = c(pickHit.y); P.z.value = c(pickHit.z);
+      const dir = pos.clone().sub(camera.position).normalize();
+      val = pos.dot(dir);
+      const base = pos.clone().addScaledVector(dir,-val);
+      lo = -Infinity; hi = Infinity;
+      for(let i=0;i<3;i++) {
+        const d = dir.getComponent(i), b = base.getComponent(i);
+        if(Math.abs(d)<1e-8) continue;
+        const u = (-LIMIT-b)/d, v = (LIMIT-b)/d;
+        lo = Math.max(lo, Math.min(u,v)); hi = Math.min(hi, Math.max(u,v));
+      }
+      depthRay = {base,dir};
+      depthTag.textContent = '近 ↔ 远';
     }
-    pickHit.x = +P.x.value; pickHit.y = +P.y.value; pickHit.z = +P.z.value;
-    paintPick(pickHit);
+    depth.min = Math.min(Math.ceil(lo),Math.round(val));
+    depth.max = Math.max(Math.floor(hi),Math.round(val));
+    depth.value = Math.round(val);
+    depthVal.textContent = depth.value;
+    depth.setAttribute('aria-label', k === undefined ? '沿视线调远近' : 'XYZ'[k]+' 轴坐标');
+  }
+  function reportPlacement() {
+    const obj = activeBody();
+    let msg = '';
+    if (obj) {
+      const {pos,r} = obj;
+      const muzzle = turret.position.clone().addScaledVector(aimDir,13);
+      if (pvBody && state.placed.length >= maxCores()) msg = '数量已满，先移除一颗再放置';
+      else if (pos.distanceTo(muzzle) < r+BR) msg = '挡住出膛位置，请移开一些';
+      else if (pos.distanceTo(target.pos) < r+TARGET_R) msg = '天体与靶区重叠';
+      else if (bodies.some(b=>b!==obj && b.pos.distanceTo(pos)<b.r+r)) msg = '两颗天体重叠，可调远近';
+      else if (bounces.some(w=>pos.clone().clamp(w.min,w.max).distanceTo(pos)<r)) msg = '天体与反弹墙重叠';
+    }
+    document.getElementById('p-again').hidden = !obj || panelMode!=='play';
+    placementHint.textContent = msg;
+    placementHint.hidden = !msg;
+  }
+  function putPoint(p) {
+    coord.forEach((c,i)=>{c.value = bounded(Math.round(p.getComponent(i)));});
+    if (sel >= 0 || lvSel >= 0) liveEdit();
+    else paintPick(fieldsPoint());
     paintPlaneMark();
   }
+  function moveDepth() {
+    if (panelMode !== 'play' || state.phase==='done') return;
+    const v = +depth.value;
+    depthVal.textContent = depth.value;
+    if (depthRay) putPoint(depthRay.base.clone().addScaledVector(depthRay.dir,v));
+    else {
+      coord[normalAxis()].value=v;
+      if(sel >= 0 || lvSel >= 0) liveEdit(); else paintPick(fieldsPoint());
+      paintPlaneMark();
+    }
+  }
+  depth.addEventListener('input', moveDepth);
+  for(const step of [-1,1]) {
+    document.getElementById(step<0?'depth-less':'depth-more').onclick = () => {
+      depth.value = +depth.value + step; moveDepth();
+    };
+  }
+
+  // 只拖动已选球和试摆球，拖其它区域依然转镜头。偏移量防止按住边缘时球心跳到指尖。
+  function rayFor(e) {
+    camera.updateMatrixWorld();
+    pickRay.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);
+    return pickRay.ray;
+  }
+  function planeAt(p) {
+    const k=normalAxis();
+    const n=k===undefined ? camera.getWorldDirection(new V()) : new V().setComponent(k,1);
+    return new T.Plane().setFromNormalAndCoplanarPoint(n,p);
+  }
+  function onPlane(e,plane) {
+    const ray = rayFor(e);
+    if(Math.abs(ray.direction.dot(plane.normal))<.025) return null;
+    return ray.intersectPlane(plane,new V());
+  }
+  function grip(e) {
+    if (panelMode !== 'play' || state.phase !== 'aim') return null;
+    const b=activeBody();
+    if(!b || !rayFor(e).intersectsSphere(new T.Sphere(b.pos,Math.max(3.5,b.r)))) return null;
+    const plane=planeAt(b.pos), at=onPlane(e,plane);
+    return at ? {plane,offset:b.pos.clone().sub(at)} : null;
+  }
+  function pickPoint(e) {
+    if (state.phase === 'done') return;
+    const k=normalAxis();
+    const pivot = k===undefined && !pvBody ? new V() : fieldsPoint();
+    const pt=onPlane(e,planeAt(pivot));
+    if(!pt){ P.info.textContent='平面正好侧对镜头，转一下视角再点。';return; }
+    putPoint(pt);
+    syncDepth();
+  }
+
 
   /* 点在哪张平面上的提示网格：选了 XZ/XY/YZ 就把那张面亮出来，钉在当前那个坐标上 */
   var planeGrids = null;                        // var 提升：早期调用 paintPlaneMark 也不会炸
@@ -1859,7 +2031,7 @@
     Object.keys(gs).forEach(k => { gs[k].visible = false; });
     const hint = document.getElementById('p-planehint');
     const TXT = {
-      auto: '点空处 → 打进正对镜头的面，X/Y/Z 一起改。',
+      auto: '点空白试摆，拖球移位。调远近后点「放置」生效。',
       xz: '点空处 → Y 不变，只改 X、Z（选地面时镜头会自己抬高一点）。',
       xy: '点空处 → Z 不变，只改 X、Y。',
       yz: '点空处 → X 不变，只改 Y、Z。'
@@ -1867,11 +2039,10 @@
     if (hint) {
       const picked = sel >= 0 || lvSel >= 0;
       hint.textContent = picked
-        ? '点星球以外的地方（包括面板外的空屏）→ 整个面板直接关掉，什么都不留。'
-        : (TXT[mode] || '');
+        ? '拖选中的球可移位，点空白关闭。位置实时生效。'
+        : panelMode==='edit' ? '输入下方天体的坐标和强度，点放置加入关卡。' : (TXT[mode] || '');
     }
     if (!panelMode || mode === 'auto') return;
-    if (sel >= 0 || lvSel >= 0) return;      // 正在看某颗星球的设置，不亮落点网格
     const g = gs[mode]; if (!g) return;
     if (mode === 'xz') g.position.set(0, +P.y.value || 0, 0);
     if (mode === 'xy') g.position.set(0, 0, +P.z.value || 0);
@@ -1888,13 +2059,13 @@
     P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
     if (P.rshow) P.rshow.textContent = (b.r || 4.6).toFixed(1);
-    P.x.value = Math.round(b.p[0]); P.y.value = Math.round(b.p[1]); P.z.value = Math.round(b.p[2]);
+    coord.forEach((c,i)=>{c.value=b.p[i];});
     P.ttl.textContent = '改第 ' + (idx + 1) + ' 颗天体';
     P.add.textContent = '应用改动';
     P.info.textContent = '改强度 / 坐标后点「应用改动」——半径会跟着强度自己变。要拆掉就在下面列表里点「删」。';
     paintRead(b, idx);
     paintPick(null);
-    paintSel();
+    paintSel(); syncDepth(); paintPlaneMark(); reportPlacement();
   }
   function deselect() {
     sel = -1;
@@ -1916,23 +2087,23 @@
     const cfg = lvBodies[idx];
     if (!cfg) return;
     lvSel = idx; sel = -1;
-    const r = cfg.r || ((KIND[cfg.kind] || {}).r) || 4.6;
+    const r = state.lvObj?.[idx]?.r || cfg.r || 4.6;
     const mu = cfg.mu || 0;
     lockFields(false);
     P.kind.value = mu >= 0 ? 'attract' : 'repel';
     P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
     if (P.rshow) P.rshow.textContent = r.toFixed(1);
-    P.x.value = Math.round(cfg.p[0]); P.y.value = Math.round(cfg.p[1]); P.z.value = Math.round(cfg.p[2]);
+    coord.forEach((c,i)=>{c.value=cfg.p[i];});
     P.ttl.textContent = '改关卡自带 · ' + vistag(cfg);   // 只改标题文字，别把标题里的收起按钮冲掉
     P.add.textContent = '应用改动';
     P.info.textContent = '这是这一关自带的' + vistag(cfg) + '，现在也能改强度 / 坐标，半径按强度自己算。按 R 恢复本关原样。';
     paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + vistag({ kind: cfg.kind, mu: mu }));
     paintPick(null);
-    paintSel();
+    paintSel(); syncDepth(); paintPlaneMark(); reportPlacement();
   }
 
   window.addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    frameLayout();
     renderer.setSize(innerWidth, innerHeight, false);
   });
 
@@ -1950,6 +2121,15 @@
     dprNow = v; renderer.setPixelRatio(v);
   }
 
+  function frameLayout() {
+    const w=innerWidth,h=innerHeight;
+    const bottom=w<=560 && h>=w;
+    const right=panelMode && !bottom ? P.panel.offsetWidth+20 : 0;
+    const top=panelMode && bottom ? Math.max(0,(h*.47-78)*.5) : 0;
+    camera.zoom=Math.min(1, (w-right)/h*(bottom ? 1.04 : 1.13));
+    camera.setViewOffset(w,h,right*.5,top,w,h);
+    camera.updateProjectionMatrix();
+  }
   function updateCamera() {
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     camera.position.set(
@@ -2024,23 +2204,23 @@
         bucket += dt;
         while (bucket >= SUB) {
           bucket -= SUB;
-          rk4(st, SUB);
-          const ev = judge(st, true);
-          state.flight += SUB;
+          const ev = flightStep(st);
+          state.flight = st.elapsed;
+          if(ev?.type === 'bounce') trailPush(st.p);
           if (ev) {
             if (ev.type === 'target') { finish(true); break; }
             if (ev.type === 'dead') { finish(false, '球撞上死墙——出界即死。'); break; }
             if (ev.type === 'body') {
-              const nm = { sun: '恒星', blackhole: '黑洞', planet: '行星', gas: '巨行星', moon: '卫星', neutron: '中子星', whitehole: '白洞' }[ev.body.kind] || '天体';
+              const nm = vistag(ev.body);
               finish(false, '球撞在' + nm + '上。'); break;
             }
           }
-          if (state.flight > 20) { finish(false, '球在场地里飞到头了。'); break; }
+          if (ev?.type === 'timeout') { finish(false, '球在场地里飞到头了。'); break; }
         }
         ball.position.copy(st.p);
         trailPush(st.p);
       } else bucket = 0;
-      if (state.phase === 'aim') updatePreview();
+      // 场地、试摆、面板事件才更新预测，转动镜头无需积分。
     }
 
     renderer.render(scene, camera);
@@ -2048,16 +2228,8 @@
 
   /* ───────── 调试钩子 ───────── */
   function simShot() {
-    const t = { p: turret.position.clone().addScaledVector(aimDir, 13), v: aimDir.clone().multiplyScalar(VLAUNCH) };
-    const dt = 1 / 240;
-    for (let i = 0; i < 240 * 20; i++) {
-      rk4(t, dt);
-      const ev = judge(t, true);
-      if (ev && ev.type === 'target') return { hit: 'target', t: +(i * dt).toFixed(2), p: t.p.clone() };
-      if (ev && ev.type === 'dead') return { hit: 'dead', t: +(i * dt).toFixed(2), p: t.p.clone() };
-      if (ev && ev.type === 'body') return { hit: 'body:' + ev.body.kind, t: +(i * dt).toFixed(2), p: t.p.clone() };
-    }
-    return { hit: 'timeout', p: t.p.clone() };
+    const r = trace();
+    return {hit:r.body ? 'body:'+r.body.kind : r.hit,t:+r.time.toFixed(4),p:r.p,walls:r.walls,steps:r.steps};
   }
   window.__G = {
     scene, camera, renderer, state, cam, LEVELS, bodies: () => bodies, draft,
@@ -2081,14 +2253,11 @@
     // 造关用：整条轨迹（每 every 步一个点）
     path(every) {
       every = every || 8;
-      const t = { p: turret.position.clone().addScaledVector(aimDir, 13), v: aimDir.clone().multiplyScalar(VLAUNCH) };
-      const dt = 1 / 240, pts = [];
-      for (let i = 0; i < 240 * 20; i++) {
-        rk4(t, dt);
-        const ev = judge(t, true);
-        if (i % every === 0) pts.push([+t.p.x.toFixed(2), +t.p.y.toFixed(2), +t.p.z.toFixed(2)]);
-        if (ev) { pts.push(['END', ev.type]); break; }
-      }
+      const pts = [];
+      const r = trace((p,i,ev)=>{
+        if(ev || i%every===0) pts.push(p.toArray().map(v=>+v.toFixed(3)));
+      });
+      pts.push(['END',r.hit]);
       return pts;
     },
     // 带一颗试摆天体的整条轨迹
@@ -2125,6 +2294,8 @@
       ? { kind: pvBody.kind, mu: pvBody.mu, p: [+pvBody.pos.x.toFixed(1), +pvBody.pos.y.toFixed(1), +pvBody.pos.z.toFixed(1)], mark: pickMark.visible, bodies: bodies.length }
       : { mark: pickMark.visible, bodies: bodies.length },
     pathLen: () => prevGeo.drawRange.count,
+    prediction: () => lastRoute && ({hit:lastRoute.hit,walls:lastRoute.walls,steps:lastRoute.steps,
+      gap:lastRoute.gap,p:lastRoute.p.clone(),draft:!!pvBody}),
     turn(rad) { cam.yaw += rad; },
     panelState: () => ({ mode: panelMode, list: state.placed.length, sel: sel, ring: selRing.visible }),
     selInfo: () => { const b = (state.placedObj || [])[sel]; return b ? { scale: +b.obj.scale.x.toFixed(2), r: +b.r.toFixed(1), p: [+b.obj.position.x.toFixed(1), +b.obj.position.y.toFixed(1), +b.obj.position.z.toFixed(1)], mu: b.mu } : null; },
@@ -2154,6 +2325,7 @@
     levelBtns.forEach((b, i) => b.classList.toggle('on', !state.custom && i === state.level));
   }
 
+  frameLayout();
   applyLevel(LEVELS[0]);
   syncLevelBar();
   animate();

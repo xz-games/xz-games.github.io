@@ -150,6 +150,89 @@
     background:rgba(20,36,56,.85);color:#cfe4ff;font-size:11.5px;font-family:inherit;letter-spacing:.08em}
   #hfoot{display:flex;gap:8px;justify-content:flex-end}
   #hempty{font-size:11.5px;line-height:1.8;color:#7f95ad;padding:10px 4px}
+  #p-title small{font:10px ui-monospace,monospace;color:#85a3bf;letter-spacing:0}
+  #p-route{font-size:12px;font-weight:500;letter-spacing:.01em;color:#b8e4ff;padding:8px 10px;
+    font-variant-numeric:tabular-nums;border-left:2px solid currentColor;border-radius:2px 8px 8px 2px;
+    background:rgba(97,184,249,.09);margin:0 0 10px}
+  #p-route[data-tone="hit"]{color:#8af4c5;background:rgba(65,221,165,.10)}
+  #p-route[data-tone="draft"]{color:#ffda93;background:rgba(246,190,99,.08)}
+  #p-warn{color:#ffb696;font-size:11px;margin:-3px 0 9px}
+  #depth-row:not([hidden]){display:flex;gap:6px;align-items:center;margin:4px 0 8px}
+  #depth-row input{width:0;min-width:0;flex:1;accent-color:#8fd7ff}
+  #depth-row label,#depth-value{color:#a4c4df;font-size:11px;white-space:nowrap}
+  #depth-value{min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
+  #depth-row button,#p-again{font:inherit;color:#b9dcfa;border:1px solid #385879;border-radius:8px;background:#142942;touch-action:manipulation}
+  #depth-row button{width:29px;height:29px;font-size:17px}
+  #p-again{padding:7px 10px;font-size:11.5px;border-radius:14px}
+  #depth-row button:active,#p-again:active{background:#29517a}
+  #p-add.pending{background:#ffdb9a;border-color:#ffdb9a;color:#152134;font-weight:600}
+  #p-add,#p-clear,#p-again{flex:1;white-space:nowrap;padding:8px 6px}
+  #p-planehint{color:#95b3d0;letter-spacing:0}
+  #p-info{color:#91adc8}
+  #p-mu{min-width:0;flex:1;height:5px;touch-action:pan-y}
+  #p-mu::-webkit-slider-thumb{width:16px;height:16px}
+  #p-vis{white-space:nowrap}
+  #p-read:empty,#p-hr{display:none}
+  #p-read{line-height:1.48}
+  #fire.original{font-size:13px;color:#ffdaa0}
+  #top{padding-right:264px}
+  #aimdir{font-size:11px;margin-top:4px;color:#8aa5bf}
+  @media(max-width:700px){
+    #top{padding:12px 10px 0;max-width:100%}
+    #topbar{top:10px;right:8px;gap:4px}
+    #topbar button{padding:7px 9px;letter-spacing:0}
+    #lv{font-size:13px;letter-spacing:.05em}
+    #hint{margin-top:17px;font-size:11px}
+    #tip,#legend{display:none}
+    #levels{bottom:94px;max-width:calc(100vw - 24px);gap:4px;left:12px}
+    #levels button{width:calc((100vw - 56px)/8);max-width:40px}
+  }
+  @media(max-width:560px) and (orientation:portrait){
+    #panel{max-height:47dvh}
+    #panel input[type=number]{font-size:14px}
+    #panel .erowline label{min-width:14px}
+  }
+  @media(orientation:landscape) and (max-height:640px) {
+    #panel{left:auto}
+    #levels{max-width:45vw}
+    #fire{height:40px;bottom:10px;width:154px}
+    #p-route{font-size:11px;margin-bottom:7px;padding:6px}
+    #panel .erowline{gap:5px;margin-bottom:5px}
+    #p-title{margin-bottom:7px}
+  }
+  #panel .erowline label{min-width:26px;white-space:nowrap}
+  #panel .erowline label:is([for="p-mu"]){min-width:26px}
+  #p-mu{height:20px;background:linear-gradient(90deg,#66c7eb,#496887) center/100% 4px no-repeat}
+  #p-warn{line-height:1.5}
+  .placing #legend{display:none}
+  @media(max-width:560px) and (orientation:portrait) {
+    #panel{height:47dvh}
+    .placing #levels,.placing #fire{display:none}
+    #panel .erowline{gap:6px;margin-bottom:6px}
+    #panel .erowline input[type=number]{padding:5px}
+    #p-title{margin-bottom:6px}
+    #p-route{padding:6px 9px;margin-bottom:7px}
+  }
+  @media(orientation:landscape) and (max-height:640px){
+    .placing #levels,.placing #tip,.placing #aimdir{display:none}
+    .placing #fire{left:26%}
+    .placing #hint{max-width:45vw}
+    #panel .erowline label{min-width:22px}
+  }
+  @media(orientation:landscape) and (max-height:640px){
+    #panel.playing #p-read{display:none}
+    #panel.playing input[type=number],#panel.playing select{padding:4px 6px;font-size:12px}
+    #panel.playing #p-planehint{font-size:10px;margin-bottom:4px}
+    #panel.playing #depth-row{margin:2px 0 4px}
+    #panel.playing .erowline{margin-bottom:4px}
+    #p-add,#p-again,#p-clear{padding:7px 4px}
+    .placing #topbar{top:8px;right:8px}
+  }
+  @media(max-height:365px),(max-width:560px) and (max-height:805px){
+    #panel.playing #p-actions{position:sticky;bottom:0;z-index:2;
+      background:#0c1421;box-shadow:0 5px 0 5px #0c1421;border-radius:8px}
+    #panel.playing #p-read{display:none}
+  }
 </style>
 </head>
 <body>
@@ -178,7 +261,9 @@
 </div></div>
 
 <div id="panel">
-  <div id="p-title"><span id="p-ttl">摆天体</span></div>
+  <div id="p-title"><span id="p-ttl">摆天体</span><small>3D v26</small></div>
+  <div id="p-route" role="status"></div>
+  <div id="p-warn" hidden></div>
   <div id="p-read"></div>
   <div class="erowline"><label>类型</label>
     <select id="p-kind">
@@ -191,20 +276,26 @@
     <label>Z</label><input id="p-z" type="number" step="1" value="0"></div>
   <div class="erowline"><label>平面</label>
     <select id="p-plane">
-      <option value="auto">正对镜头的面（三个都改）</option>
+      <option value="auto">跟随镜头 · 自由试摆</option>
       <option value="xz">XZ 地面（只改 X、Z）</option>
       <option value="xy">XY 正面（只改 X、Y）</option>
       <option value="yz">YZ 侧面（只改 Y、Z）</option>
     </select>
   </div>
+  <div id="depth-row" hidden>
+    <label for="p-depth" id="depth-name">近 ↔ 远</label>
+    <button type="button" id="depth-less" aria-label="深度减一格">−</button>
+    <input type="range" id="p-depth" min="-41" max="41" step="1" value="0">
+    <button type="button" id="depth-more" aria-label="深度加一格">+</button>
+    <output id="depth-value" for="p-depth">0</output>
+  </div>
   <div id="p-planehint"></div>
   <div class="erowline"><label>半径</label><span id="p-rshow" style="font-size:13px;color:#9fc4e2;font-variant-numeric:tabular-nums">4.6</span>
     <span style="font-size:10px;color:#5d7b95;margin-left:6px">由强度算出 · 不能单独改</span></div>
-  <div class="erowline"><label>强度</label></div>
-  <div class="erowline"><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
+  <div class="erowline"><label for="p-mu">强度</label><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
     <span id="p-muv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">1200</span><span id="p-vis" style="font-size:11px;color:#8fe0bd;margin-left:6px"></span></div>
-  <div class="erowline"><button class="ebtn" id="p-add">放置</button>
-    <button class="ebtn" id="p-clear">清空</button></div>
+  <div id="p-actions" class="erowline"><button class="ebtn" id="p-add">放置</button>
+    <button id="p-again" hidden>取消试摆</button><button class="ebtn" id="p-clear">清空</button></div>
   <div class="erowline"><button class="ebtn" id="p-reset">本关复原</button></div>
   <div id="p-list"></div>
   <div id="p-hr"></div>
@@ -233,8 +324,8 @@
   <div id="hfoot"><button class="ebtn" id="hclose">关掉</button></div>
 </div></div>
 
-<script src="lib/three.global.js"></script>
+<script src="lib/three.global.js?v=1"></script>
 <script src="../gwshare.js?v=1"></script>
-<script src="game.js?v=25"></script>
+<script src="game.js?v=26"></script>
 </body>
 </html>
