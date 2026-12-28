@@ -135,7 +135,7 @@ async function startCam() {
 }
 function stopCam() {
   try { if (stream) stream.getTracks().forEach(x => x.stop()); } catch (e) { }
-  stream = null; video.srcObject = null; camReady = false; hands = []; hist.length = 0;
+  stream = null; video.srcObject = null; camReady = false; hands = []; hist.length = 0; tipBuf.length = 0;
   UI.stat.textContent = t('camClosed');
   UI.btnStop.style.display = 'none';
   UI.camwrap.classList.add('off');
@@ -203,20 +203,46 @@ const S = {
 };
 try { S.best = parseInt(localStorage.getItem('xg.gun.best') || '0', 10) || 0; } catch (e) { }
 
-/* 指尖轨迹，用来识别“往上一抖” */
+/* 指尖轨迹（屏幕归一化坐标），用来识别“往上一抖” */
 const hist = [];
 function pushHist(now, p) {
   hist.push({ t: now, x: p.x, y: p.y });
-  while (hist.length && now - hist[0].t > 320) hist.shift();
+  while (hist.length && now - hist[0].t > 420) hist.shift();
 }
-function upVel(now) {
-  if (hist.length < 3) return 0;
+/* 抖一下 = 120ms 内往上冲够一段，而且冲之前那一小段是静的。
+   用平滑后的轨迹算，手停着时的检测噪声不会自己开枪。 */
+function flickUp(now) {
+  if (hist.length < 4) return false;
   const last = hist[hist.length - 1];
   let ref = null;
-  for (let i = hist.length - 1; i >= 0; i--) { if (last.t - hist[i].t >= 110) { ref = hist[i]; break; } }
-  if (!ref) return 0;
-  const dt = Math.max(0.05, (last.t - ref.t) / 1000);
-  return (last.y - ref.y) / dt;    /* 负数 = 往上 */
+  for (let i = hist.length - 1; i >= 0; i--) { if (last.t - hist[i].t >= 120) { ref = hist[i]; break; } }
+  if (!ref) return false;
+  const dt = Math.max(.06, (last.t - ref.t) / 1000);
+  const vy = (last.y - ref.y) / dt;                       /* 负数 = 往上 */
+  if (!(vy < -.42 && (last.y - ref.y) < -.038)) return false;
+  let lo = 9, hi = -9;
+  for (const h of hist) {
+    if (last.t - h.t >= 240 || last.t - h.t < 120) continue;
+    if (h.y < lo) lo = h.y;
+    if (h.y > hi) hi = h.y;
+  }
+  return (hi - lo) < .05;                                 /* 抬手前 120~240ms 基本没在动 */
+}
+
+/* ---- 抗抖：5 帧中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
+const tipBuf = [];
+function medOf(a) { const s = a.slice().sort((p, q) => p - q); return s[s.length >> 1]; }
+function smoothTip(cx, cy) {
+  tipBuf.push({ x: cx, y: cy });
+  while (tipBuf.length > 5) tipBuf.shift();
+  return { x: medOf(tipBuf.map(p => p.x)), y: medOf(tipBuf.map(p => p.y)) };
+}
+function followAim(m) {
+  const dx = m.x - S.aimS.x, dy = m.y - S.aimS.y;
+  const d = Math.hypot(dx, dy);
+  if (d < .0035) return;                                  /* 这点抖就是手在呼吸，准星不动 */
+  const k = Math.min(1, .16 + d * 4.5);
+  S.aimS.x += dx * k; S.aimS.y += dy * k;
 }
 
 /* ---------------- 目标 ---------------- */
@@ -291,29 +317,30 @@ function readHand(now) {
   const lm = window.__GUN && window.__GUN.fakeHand ? window.__GUN.fakeHand() : hands[0];
   const g = handGun(lm);
   S.gunOk = !!(g.ok);
-  if (!lm) { S.atEdge = false; hist.length = 0; return; }
+  if (!lm) { S.atEdge = false; hist.length = 0; tipBuf.length = 0; return; }
   const edge = g.tip.x < .03 || g.tip.x > .97 || g.tip.y < .03 || g.tip.y > .97;
   S.atEdge = edge;
-  const m = mapAim(g.tip.x, g.tip.y);
-  S.aim = m;
-  const lerp = S.gunOk ? .5 : .25;
-  S.aimS.x += (m.x - S.aimS.x) * lerp;
-  S.aimS.y += (m.y - S.aimS.y) * lerp;
-  pushHist(now, g.tip);
+
+  const tip = smoothTip(g.tip.x, g.tip.y);      /* 中值后的指尖（摄像头坐标） */
+  const m = mapAim(tip.x, tip.y);               /* 映射到屏幕 */
+  S.aimMed = m;
+  followAim(m);                                 /* 准星只跟着真实移动走 */
+  S.aim = { x: S.aimS.x, y: S.aimS.y };
+  pushHist(now, m);                             /* 开枪判定看的是这条平滑轨迹 */
 
   if (S.mode === 'calib' && S.calIdx < CAL_MARKS.length) {
     const mark = CAL_MARKS[S.calIdx];
-    const d = Math.hypot(g.tip.x - (S.calHoldFrom ? S.calHoldFrom.x : g.tip.x),
-      g.tip.y - (S.calHoldFrom ? S.calHoldFrom.y : g.tip.y));
-    if (!S.calHoldFrom) S.calHoldFrom = { x: g.tip.x, y: g.tip.y };
-    if (d > .02) { S.calHoldFrom = { x: g.tip.x, y: g.tip.y }; S.calHold = 0; }
+    const d = Math.hypot(tip.x - (S.calHoldFrom ? S.calHoldFrom.x : tip.x),
+      tip.y - (S.calHoldFrom ? S.calHoldFrom.y : tip.y));
+    if (!S.calHoldFrom) S.calHoldFrom = { x: tip.x, y: tip.y };
+    if (d > .02) { S.calHoldFrom = { x: tip.x, y: tip.y }; S.calHold = 0; }
     else S.calHold += 1 / 60;
     if (S.calHold >= .7) {
-      S.calDraft.push({ cx: g.tip.x, cy: g.tip.y, tx: mark.x, ty: mark.y });
+      S.calDraft.push({ cx: tip.x, cy: tip.y, tx: mark.x, ty: mark.y });
       S.calIdx++; S.calHold = 0; S.calHoldFrom = null;
       if (S.calIdx >= CAL_MARKS.length) {
         S.cal = fitCal(S.calDraft); saveCal(S.cal);
-        const a = mapAim(g.tip.x, g.tip.y);
+        const a = mapAim(tip.x, tip.y);
         S.aimS = { x: a.x, y: a.y };
         S.mode = 'idle'; toIdleText(); startPlay();
       }
@@ -321,11 +348,7 @@ function readHand(now) {
     return;
   }
 
-  if (S.mode === 'play' && S.gunOk) {
-    const vy = upVel(now);
-    const dy = hist.length > 1 ? (hist[hist.length - 1].y - hist[0].y) : 0;
-    if (S.cool <= 0 && vy < -.42 && dy < -.008) fire();
-  }
+  if (S.mode === 'play' && S.gunOk && S.cool <= 0 && flickUp(now)) fire();
 }
 
 /* ---------------- 轮次 ---------------- */
@@ -559,7 +582,7 @@ window.__GUN = {
   resize();
   applyLang();
   setInterval(tickStat, 200);
+  requestAnimationFrame(loop);      /* 先跑起来：模型慢/加载失败也不影响画面 */
   await startCam();
   await startModel();
-  requestAnimationFrame(loop);
 })();
