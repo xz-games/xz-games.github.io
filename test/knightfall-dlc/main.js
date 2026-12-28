@@ -877,9 +877,9 @@ const BOSS_SKILLS = [
     desc: '近战砍中即冰封 5 秒（Boss 1.5 秒）· 破冰再减速 10 秒（Boss 3 秒）',
     descEn: 'melee hits freeze 5s (boss 1.5s) · then slow 10s (boss 3s)' },
   { id: 'brood',    boss: 'brood',     name: '兽群', en: 'BROOD',      owner: '万魔之母',  ownerEn: 'BROODMOTHER',
-    rgb: '211,155,255', hex: '#d39bff',
-    desc: '常驻 2 只小狗随你打 · 死了 30 秒后重新长出来',
-    descEn: '2 hounds fight beside you · rebuild 30s after death' },
+    rgb: '211,155,255', hex: '#d39bff', mode: 'until',
+    desc: '点一下立刻召出 2 只猎犬随你打 · 没有时限 · 两只全死才进 20 秒冷却',
+    descEn: 'summons 2 hounds at once · no timer · cooldown starts when both die' },
   { id: 'abyss',    boss: 'boss',      name: '焚刑', en: 'EXECUTION',  owner: '深渊执刑者', ownerEn: 'ABYSS EXECUTIONER',
     rgb: '255,120,140', hex: '#ff788c',
     desc: '近战砍中 = 永久灼烧（10%，烧不死）+ 落 5 发小陨石',
@@ -898,38 +898,57 @@ function bsMod(id) {
   const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
   return m || null;
 }
-// ── v0.18：Boss 技从"常驻被动"改成"按按钮开的主动技" ─────────────
-// 按一下：立刻开这招，持续 BS_DUR 秒；时间到自动关闭并进 BS_CD 秒冷却。
+// ── v0.19：Boss 技按按钮主动开，两种形态 ───────────────────────────
+//  'window'（默认，6 招）：点一下开 BS_DUR 秒，时间到自动关并进 BS_CD 秒冷却。
+//  'until'（兽群）：点一下立刻召出两只狗，没有 10 秒时限；两只狗全死那一刻才进冷却。
 // 同一时间只能开一招。学会的招还在（player.bs 不变），成长加成 perkK 也不变。
-const BS_DUR = 10;      // 持续 10 秒
-const BS_CD = 20;       // 关闭后冷却 20 秒
-const bsState = { active: null, t: 0, cd: {} };
-function bsActiveOn() { return !!bsState.active && bsState.t > 0; }
+const BS_DUR = 10;      // 定时窗口：持续 10 秒
+const BS_CD = 20;       // 结束后的冷却秒数（两种形态共用）
+const bsState = { active: null, mode: 'window', t: 0, cd: {} };
+function bsMode(id) { const d = BOSS_BY_ID[id]; return (d && d.mode) || 'window'; }
+// 'until' 形态还剩几个活着（兽群 = 活着的狗数）
+function bsAlive(id) {
+  const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
+  if (!m || typeof m.alive !== 'function') return 0;
+  try { return m.alive() | 0; } catch (e) { return 0; }
+}
+function bsActiveOn() { return !!bsState.active; }
 function bsCdLeft(id) { return bsState.cd[id] || 0; }
+function bsEndNow() {
+  const id = bsState.active;
+  if (!id) return;
+  bsState.active = null; bsState.t = 0;
+  bsState.cd[id] = BS_CD;
+  const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
+  if (m && m.reset) { try { m.reset(); } catch (e) { } }   // 收工：把招留下的东西清掉
+}
 function bsActivate(id) {
   if (!bsHas(id)) return false;
-  if (bsState.active === id && bsState.t > 0) return false;
+  if (bsState.active === id) return false;
   if ((bsState.cd[id] || 0) > 0) return false;
-  const prev = bsState.active;
-  if (prev && prev !== id) bsState.cd[prev] = Math.max(bsState.cd[prev] || 0, BS_CD * .5);   // 中途换招，旧的吃半cd
-  bsState.active = id; bsState.t = BS_DUR;
+  if (bsState.active) {            // 中途换招：旧招立刻收，吃半 CD
+    const prev = bsState.active;
+    bsState.active = null; bsState.t = 0;
+    bsState.cd[prev] = BS_CD * .5;
+    const mp = window.BOSS_MODULES && window.BOSS_MODULES[prev];
+    if (mp && mp.reset) { try { mp.reset(); } catch (e) { } }
+  }
+  const mode = bsMode(id);
+  bsState.active = id; bsState.mode = mode;
+  bsState.t = mode === 'until' ? Infinity : BS_DUR;
   const m0 = window.BOSS_MODULES && window.BOSS_MODULES[id];
-  if (m0 && m0.reset) { try { m0.reset(); } catch (e) { } }
+  if (m0) { const f = m0.cast || m0.reset; if (f) { try { f(); } catch (e) { } } }
   bsToastId = id; bsToastT = 1.2;
   impact(.8);
   return true;
 }
 function bsClock(dt) {
-  if (bsState.t > 0) {
-    bsState.t -= dt;
-    if (bsState.t <= 0) {
-      const id = bsState.active;
-      bsState.active = null; bsState.t = 0;
-      if (id) {
-        bsState.cd[id] = BS_CD;
-        const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
-        if (m && m.reset) { try { m.reset(); } catch (e) { } }
-      }
+  if (bsState.active) {
+    if (bsState.mode === 'until') {
+      if (bsAlive(bsState.active) <= 0) bsEndNow();   // 狗全死光：这时候才开始冷却
+    } else {
+      bsState.t -= dt;
+      if (bsState.t <= 0) bsEndNow();
     }
   }
   for (const k in bsState.cd) {
@@ -938,7 +957,7 @@ function bsClock(dt) {
 }
 // 只有"正开着的那一招"生效；其余学会的招在冷却里躺着
 function bsEach(fn) {
-  if (!bsState.active || bsState.t <= 0) return;
+  if (!bsState.active) return;
   const m = bsMod(bsState.active);
   if (m) fn(m);
 }
@@ -990,9 +1009,12 @@ function bsTick(dt) { bsEach(m => { if (m.tick) m.tick(dt); }); }
 // 招式自己的画面（狗、岩浆柱、冻结冰壳…）画在玩家之后、主特效之前
 function bsDraw(c) { bsEach(m => { if (m.draw) m.draw(c || ctx); }); }
 function bsReset() {
-  bsEach(m => { if (m.reset) m.reset(); });
-  // 换关 / 重开：主动技状态清空，冷却也清掉
-  bsState.active = null; bsState.t = 0;
+  // 换关 / 重开：每招都收干净（不只是正开着的那招），再把状态与冷却清空
+  for (const id of player.bs) {
+    const m = window.BOSS_MODULES && window.BOSS_MODULES[id];
+    if (m && m.reset) { try { m.reset(); } catch (e) { } }
+  }
+  bsState.active = null; bsState.mode = 'window'; bsState.t = 0;
   for (const k in bsState.cd) delete bsState.cd[k];
 }
 function bsSave() { try { localStorage.setItem('knight2d.perks', JSON.stringify(player.bs)); } catch (e) { } }
@@ -6492,13 +6514,14 @@ function drawBossSkills() {
   const x1 = VW - 14, y0 = ipadMode() ? VH - 208 : VH - 54;   // iPad 模式往上挪一格，别被触控按钮压住
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(150,190,225,.6)'; ctx.font = '10px "Microsoft YaHei"';
-  ctx.fillText(T('Boss 技 · 点一下开 10 秒', 'BOSS SKILLS · TAP TO ARM 10s'), x1, y0 - 6);
+  ctx.fillText(T('Boss 技 · 点一下开始 · 铁誓等 10 秒 / 兽群打到狗全死', 'BOSS SKILLS · TAP TO ARM'), x1, y0 - 6);
   for (let i = 0; i < n; i++) {
     const d = BOSS_BY_ID[player.bs[i]];
     if (!d) continue;
     const bx = x1 - (i + 1) * (W + GAP) + GAP, by = y0;
-    const on = bsState.active === d.id && bsState.t > 0;
+    const on = bsState.active === d.id;
     const cd = bsCdLeft(d.id);
+    const until = bsMode(d.id) === 'until';
     const hot = bsToastT > 0 && bsToastId === d.id;
     // 底
     ctx.fillStyle = on ? 'rgba(' + d.rgb + ',.20)' : (cd > 0 ? 'rgba(8,11,18,.80)' : 'rgba(10,16,26,.66)');
@@ -6522,15 +6545,25 @@ function drawBossSkills() {
       fit(ow, W - 8, '', 9);
       ctx.fillText(ow, bx + W / 2, by + 28);
     }
-    // 开着：底部一条剩余时间条 + 中间读秒；冷却中：中间盖倒计时
+    // 开着：窗口类显示剩余时间条 + 读秒；不限时类显示还剩几只。冷却中：中间盖倒计时
     if (on) {
-      const p2 = clamp(bsState.t / BS_DUR, 0, 1);
-      ctx.fillStyle = 'rgba(' + d.rgb + ',.85)';
-      ctx.fillRect(bx + 2, by + H - 5, (W - 4) * p2, 3);
-      ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
-      ctx.fillText(T('生效中', 'ACTIVE'), bx + W / 2, by + 26);
-      ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.font = '11px "Microsoft YaHei"';
-      ctx.fillText(bsState.t.toFixed(1) + 's', bx + W / 2, by + 37);
+      if (until) {
+        const al = bsAlive(d.id);
+        ctx.fillStyle = 'rgba(' + d.rgb + ',.85)';
+        ctx.fillRect(bx + 2, by + H - 5, W - 4, 3);
+        ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
+        ctx.fillText(T('生效中', 'ACTIVE'), bx + W / 2, by + 26);
+        ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.font = '11px "Microsoft YaHei"';
+        ctx.fillText(T('猎犬 ' + al + ' 只', 'HOUNDS ' + al), bx + W / 2, by + 37);
+      } else {
+        const p2 = clamp(bsState.t / BS_DUR, 0, 1);
+        ctx.fillStyle = 'rgba(' + d.rgb + ',.85)';
+        ctx.fillRect(bx + 2, by + H - 5, (W - 4) * p2, 3);
+        ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
+        ctx.fillText(T('生效中', 'ACTIVE'), bx + W / 2, by + 26);
+        ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.font = '11px "Microsoft YaHei"';
+        ctx.fillText(Math.max(0, bsState.t).toFixed(1) + 's', bx + W / 2, by + 37);
+      }
     } else if (cd > 0) {
       ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.font = '8px "Microsoft YaHei"';
       ctx.fillText(T('冷却', 'COOLDOWN'), bx + W / 2, by + 26);
@@ -8747,8 +8780,7 @@ function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSk
     if (d.fxT > 0) d.fxT -= dt;
 
     if (d.state === 'dead') {
-      d.coolT -= dt;
-      if (d.coolT <= 0) { d.state = 'spawn'; d.respawnT = .6; spawnFx(d); }
+      // v0.19：不自动重生了。狗死了就躺着，等玩家再点一次「兽群」重新召（点了 reins 才回满血）
       return;
     }
     if (d.state === 'spawn') {
@@ -8791,13 +8823,19 @@ function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSk
   }
 
   function tick(dt) {
-    if (!dogs.length) initDogs();
-    if (run.level !== lastLevel) { initDogs(); return; }
+    if (run.level !== lastLevel) { initDogs(); return; }   // 换层：狗跟到新层（只在开着的时候才会 tick）
     if (run.phase === 'dead' || run.phase === 'win') return;   // 演出阶段不抢戏
     for (var i = 0; i < dogs.length; i++) updateDog(dogs[i], dt);
   }
 
-  function reset() { initDogs(); }
+  function reset() { dogs.length = 0; lastLevel = run.level; }   // 收工：狗全部撤掉（不重生）
+  function cast() { initDogs(); }                               // 点按钮：立刻召 2 只满血狗
+  function aliveCount() {
+    var n = 0;
+    for (var i = 0; i < dogs.length; i++) if (dogs[i].state !== 'dead') n++;
+    return n;
+  }
+  M5.aliveCount = aliveCount;
 
   // ── 绘制 ───────────────────────────────────────────────────────
   function drawDog(ctx, d) {
@@ -8810,14 +8848,7 @@ function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSk
       ctx.beginPath();
       ctx.ellipse(sx, sy - 3, 14, 5, 0, 0, TAU);
       ctx.fill();
-      // 冷却进度环
-      var k = 1 - Math.max(0, d.coolT) / DEATH_CD;
-      ctx.strokeStyle = C.glow; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(sx, sy - 22, 10, -Math.PI / 2, -Math.PI / 2 + TAU * k);
-      ctx.stroke();
-      ctx.fillStyle = C.glow;
-      ctx.beginPath(); ctx.arc(sx, sy - 22, 2.4, 0, TAU); ctx.fill();
+      // v0.19：不自动重生，所以不画冷却环，只留尸体
       return;
     }
 
@@ -8910,7 +8941,7 @@ function ensureStartedSkipTut() { if (!tut.done || tut.card || tut.active) tutSk
     for (var i = 0; i < dogs.length; i++) drawDog(ctx, dogs[i]);
   }
 
-  var MOD = { tick: tick, draw: draw, reset: reset };
+  var MOD = { tick: tick, draw: draw, reset: reset, cast: cast, alive: aliveCount, kill: M5.kill };
   (window.BOSS_MODULES = window.BOSS_MODULES || {})['brood'] = MOD;
 })();
 
