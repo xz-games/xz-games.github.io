@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Palm Duel · 掌心对决 — XSZ / XZ Games</title>
+<meta name="description" content="掌心对决 PALM DUEL —— 用摄像头玩的石头剪刀布：手在镜头前抖两下再定住，它每帧都在读你的手形，然后出克制你的那一手。（XSZ 小游戏 / XZ Games）">
+<meta name="keywords" content="掌心对决,Palm Duel,摄像头游戏,手势游戏,石头剪刀布,MediaPipe,XSZ,XZ Games,xz-games,小游戏,网页小游戏,浏览器游戏">
+<meta name="author" content="钟晓山（XSZ）">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://xz-games.github.io/game-palm.html">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="alternate" hreflang="zh-Hans" href="https://xz-games.github.io/game-palm.html">
+<link rel="alternate" hreflang="en" href="https://xz-games.github.io/game-palm.html">
+<link rel="alternate" hreflang="x-default" href="https://xz-games.github.io/game-palm.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="XSZ 小游戏 · XZ Games">
+<meta property="og:title" content="掌心对决 PALM DUEL — XSZ 小游戏 · XZ Games">
+<meta property="og:description" content="用摄像头玩的石头剪刀布：手在镜头前抖两下再定住，它每帧都在读你，然后出克制你的那一手。">
+<meta property="og:url" content="https://xz-games.github.io/game-palm.html">
+<meta property="og:image" content="https://xz-games.github.io/cover-palm.jpg">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="掌心对决 PALM DUEL — XSZ 小游戏 · XZ Games">
+<meta name="twitter:description" content="用摄像头玩的石头剪刀布：手在镜头前抖两下再定住，它每帧都在读你，然后出克制你的那一手。">
+<meta name="twitter:image" content="https://xz-games.github.io/cover-palm.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "掌心对决 PALM DUEL",
+  "alternateName": ["Palm Duel"],
+  "url": "https://xz-games.github.io/game-palm.html",
+  "image": "https://xz-games.github.io/cover-palm.jpg",
+  "description": "掌心对决 PALM DUEL —— 用摄像头玩的石头剪刀布：手在镜头前抖两下再定住，它每帧都在读你的手形，然后出克制你的那一手。（XSZ 小游戏 / XZ Games）",
+  "genre": ["摄像头","手势识别","实验"],
+  "gamePlatform": "Web browser",
+  "playMode": "SinglePlayer",
+  "inLanguage": ["zh-CN", "en"],
+  "author": { "@type": "Person", "name": "钟晓山", "alternateName": ["XSZ", "XZ Games"], "url": "https://xz-games.github.io/" },
+  "isPartOf": { "@type": "WebSite", "name": "XSZ 小游戏", "alternateName": ["XZ Games", "xz-games"], "url": "https://xz-games.github.io/" }
+}
+</script>
+
+<link rel="stylesheet" href="detail.css?v=4">
+<script>
+window.PAGE_TXT = {
+  en: {
+    title: 'Palm Duel · 掌心对决 — XSZ / XZ Games',
+    h1: 'Palm Duel · 掌心对决',
+    badge: 'EXPERIMENT',
+    sub: 'CAMERA · HAND TRACKING · YOU CANNOT WIN — by Xiaoshan Zhong',
+    about: 'Rock-paper-scissors played with your bare hand in front of the webcam. Shake your hand a couple of times, settle on a shape, and that is your throw — the game works out the moment on its own, no countdown to keep time with.<br><br>It reads your hand every frame: which fingers are straight, how far the tips sit from the palm. So it always throws the shape that beats yours. It is not a fair opponent — it is a demo of the direction I am going: the camera as a controller, and a program that actually watches what you do.<br><br>Nothing leaves your device: hand tracking runs in the browser (MediaPipe), the video is never uploaded. Your browser shows a camera indicator while it is in use, and there is a close-camera button in the game.',
+    textPh: 'Optional — did the tracking keep up with your hand?',
+    footer: 'Found a bug or something feels unfair? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">Report it here ▸</a><br>Part of <a href="./">XSZ Games</a> · made by Xiaoshan Zhong<br>Hand tracking runs locally in your browser.'
+  },
+  zh: {
+    title: '掌心对决 PALM DUEL — XSZ 小游戏 · XZ Games',
+    h1: '掌心对决',
+    badge: '实验作品',
+    sub: '摄像头 · 手势识别 · 你赢不了 — 作者 · 钟晓山',
+    about: '用摄像头玩的石头剪刀布。手在镜头前抖两下、定成一个手形，那一下就是你的“出”——它自己判断你什么时候出，不用你跟它一起数拍子。<br><br>它每一帧都在读你的手：哪几根手指是直的、指尖离掌心多远。所以它总能出克制你的那一手。它不是个公平的对手，它是个演示——给你看我要往哪走：把摄像头当手柄，让程序真的看懂你在干什么。<br><br>画面不出你的设备：手部识别在浏览器里跑（MediaPipe），视频不上传。用的时候浏览器会亮摄像头提示，游戏里也有「关闭摄像头」的按钮。',
+    textPh: '选填 —— 识别跟得上你的手吗？',
+    footer: '发现 bug 或者觉得哪里不对劲？<a href="https://docs.google.com/forms/d/e/1FAIpQLSdFYaBp4J1IRdUUibYcxaXORJH1CC8RiJa6UrJoMR8MqyFnLg/viewform">在这里反馈 ▸</a><br>属于 <a href="./">XSZ 小游戏 · XZ Games</a> · 作者 钟晓山<br>手势识别在你的浏览器里本地跑。'
+  }
+};
+</script>
+<script src="vote.js"></script>
+<script src="detail-lang.js?v=2"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="./" data-i18n="back">← XSZ GAMES</a>
+  </div>
+
+  <h1><span data-i18n="h1">Palm Duel · 掌心对决</span> <span class="newtag" data-i18n="badge">实验作品</span></h1>
+  <div class="sub" data-i18n="sub">摄像头 · 手势识别 · 你赢不了 — 作者 · 钟晓山</div>
+
+  <div class="hero">
+    <div class="video">
+      <img src="cover-palm.jpg" alt="Palm Duel" style="width:100%;display:block">
+    </div>
+    <div class="heroSide">
+      <a class="playbtn playbtn-big" href="g-palm/" data-i18n="play">▸ PLAY GAME</a>
+      <div class="hint" data-i18n="hint">Tap to play · runs in the browser, nothing to install.</div>
+      <div class="aboutBox">
+        <h2 data-i18n="aboutH">About</h2>
+        <p data-i18n="about">Rock-paper-scissors played with your bare hand in front of the webcam.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="rateH">Ratings &amp; Reviews</h2>
+    <div class="scoretop">
+      <div>
+        <div class="avg"><span id="ravg">—</span> <small>/ 5</small></div>
+        <div class="avgstars" id="ravgstars">☆☆☆☆☆</div>
+        <div class="avgmeta" id="ravgmeta">no ratings yet</div>
+      </div>
+      <div class="bars" id="rbars" style="flex:1;min-width:240px;margin-top:0"></div>
+    </div>
+
+    <div class="picker">
+      <div class="stars"></div>
+      <div class="pickval" id="rpick">Tap a star — left half = .5, right half = whole</div>
+    </div>
+
+    <form class="form">
+      <div class="row2">
+        <div>
+          <label for="rname" data-i18n="nameL">YOUR NAME</label>
+          <input id="rname" type="text" maxlength="24" placeholder="e.g. Leo" data-i18n-ph="namePh" autocomplete="off">
+        </div>
+        <div>
+          <label data-i18n="scoreL">HOW TO ADD YOUR SCORE</label>
+          <div class="hint" data-i18n="scoreHint">Pick stars above (0.5 – 5). Name + score are required; the comment is optional.</div>
+        </div>
+      </div>
+      <div>
+        <label for="rtext" data-i18n="textL">YOUR COMMENT</label>
+        <textarea id="rtext" maxlength="400" placeholder="Optional — did the tracking keep up with your hand?" data-i18n-ph="textPh"></textarea>
+      </div>
+      <button class="send" type="submit" data-i18n="send">POST REVIEW</button>
+      <div class="hint" data-i18n="formHint">Reviews are shared with everyone who visits this page.</div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2 data-i18n="commentsH">Player comments</h2>
+    <div class="list" id="rlist"></div>
+  </div>
+
+  <footer data-i18n="footer">Found a bug? Report it.</footer>
+</div>
+<script>window.GAME_ID = 'palm';</script>
+<script src="reviews.js?v=10"></script>
+<script>window.STATS_PAGE="palm";</script>
+<script src="stats.js"></script>
+</body>
+</html>
