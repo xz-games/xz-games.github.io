@@ -3050,7 +3050,7 @@ function buildSuit() {
         const scap=Math.exp(-(((Math.abs(x)-.082)/.046)**2));
         const erector=Math.exp(-(((Math.abs(x)-.042)/.030)**2));
         const glute=Math.exp(-(((y+.108)/.128)**2));
-        z+=ca*(.037*arch-.013*lumbar+.006*erector+.022*blade*scap
+        z+=ca*(.024*arch-.013*lumbar+.006*erector+.018*blade*scap
              -.009*groove*(.28+.72*arch)+.015*glute*scap);
         if(y>.2 && y<1) x*=1+.043*arch;
         if(y>.28&&y<.90) z+=ca*.0028*Math.sin(15*y+17*x);
@@ -3564,7 +3564,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v77';
+  d.textContent = '3D v78';
   document.body.appendChild(d);
   return d;
 })();
