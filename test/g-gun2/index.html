@@ -39,14 +39,21 @@
   button:disabled{opacity:.45}
   #hint{color:var(--dim);font-size:12px;max-width:27em}
   #note{color:var(--dim);font-size:11px;line-height:1.5;opacity:.8}
+  /* 窄屏：四个按钮别换行，把状态字藏掉，按钮收紧一点 */
+  @media (max-width:560px){
+    #row{gap:6px}
+    #row button{font-size:12.5px;padding:11px 11px;border-radius:9px}
+    #row #stat{display:none}
+    #note{font-size:10px}
+  }
   #camdot{position:fixed;right:14px;top:calc(14px + env(safe-area-inset-top));display:none}
   #err{position:fixed;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(26,22,18,.96);
     border:1px solid var(--line);border-radius:16px;padding:18px;display:none;font-size:14px;line-height:1.6;z-index:5}
   #err b{color:var(--accent)}
   /* 右下角摄像头小窗：让你看得见自己手在哪、做什么动作 */
-  #camBox{position:fixed;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));width:34vw;max-width:190px;
+  #camBox{position:fixed;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));width:30vw;max-width:150px;
     aspect-ratio:4/3;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;
-    box-shadow:0 8px 28px rgba(0,0,0,.5);display:none;z-index:4}
+    box-shadow:0 8px 28px rgba(0,0,0,.5);display:none;z-index:2}
   #camBox.on{display:block}
   #preview{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
   #camTag{position:absolute;left:6px;top:5px;font:9px/1 ui-monospace,monospace;letter-spacing:.12em;
@@ -78,6 +85,7 @@
     <div id="row">
       <button id="btnCal">Calibrate</button>
       <button id="btnPlay" class="ghost">Start round</button>
+      <button id="btnMode" class="ghost">Aim: finger</button>
       <button id="btnStop" class="ghost">Camera off</button>
       <span id="stat" class="tag">Getting ready</span>
     </div>
@@ -85,6 +93,6 @@
   </div>
 </div>
 <div id="err"></div>
-<script type="module" src="main.js?v=2"></script>
+<script type="module" src="main.js?v=3"></script>
 </body>
 </html>
