@@ -233,6 +233,73 @@
       background:#0c1421;box-shadow:0 5px 0 5px #0c1421;border-radius:8px}
     #panel.playing #p-read{display:none}
   }
+  /* 飞行辅助与录像 */
+  #vectors {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:hidden}
+  #vectors[hidden]{display:none}
+  #source-ring,#force-vector{filter:drop-shadow(0 1px 2px #000)}
+  #top{z-index:3}
+  #aids{margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  #aids button,#p-tools button,#transport button,#transport select,#result-tools button{
+    --ink:#c1def7;color:var(--ink);font-weight:500;line-height:1.3;font-family:inherit;font-size:12px;
+    padding:7px 11px;letter-spacing:.02em;border-radius:9px;cursor:pointer;touch-action:manipulation;
+    border:1px solid #344e69;background:#0b192aee;white-space:nowrap}
+  #aids button{pointer-events:auto;font-variant-numeric:tabular-nums}
+  #aids button:not([hidden]){display:inline-flex;align-items:center;gap:7px}
+  #aids i{display:block;width:22px}
+  #aids #compare{--ink:#d6b6ff;border-color:#8061a7}
+  #compare i{border-top:2px dashed currentColor}
+  #difference:empty{display:none}
+  #aids #forces{--ink:var(--source,#78e7ff);border-color:var(--source,#78e7ff)}
+  #forces i{width:17px;height:2px;background:currentColor;position:relative}
+  #forces i:after{content:"";position:absolute;right:0;top:-3px;width:6px;height:6px;transform:rotate(45deg);border-top:2px solid;border-right:2px solid}
+  #aids button[aria-pressed=false]{color:#8ea2b8!important;border-color:#344e69!important}
+  #p-title{letter-spacing:.03em;gap:4px;flex-wrap:wrap}
+  #p-tools{display:flex;gap:4px;margin-left:auto}
+  #p-tools button{padding:6px 8px;font-size:11.5px;background:#13263c}
+  #p-tools button[aria-pressed=true]{color:#94e8ff;border-color:#477f9d;background:#17374d}
+  #result-tools{margin:19px auto 0;display:flex;justify-content:center;gap:10px}
+  #result-tools button{padding:11px 17px;border-radius:20px;font-size:13px}
+  #result-tools #replay{--ink:#a5e8fc;border-color:#4586a3}
+  #obtn{margin-top:15px;cursor:pointer}
+  #transport{position:fixed;z-index:8;bottom:calc(env(safe-area-inset-bottom) + 18px);left:50%;
+    transform:translateX(-50%);width:min(484px,calc(100vw - 24px));background:#091729ed;
+    border:1px solid #38617e;border-radius:16px;box-shadow:0 10px 32px #020713aa;padding:10px 13px}
+  .playrow{display:flex;align-items:center;gap:12px;font-size:12px}
+  .playrow+.playrow{margin-top:6px}
+  .playrow b{color:#a3e9ff;font-weight:500;letter-spacing:.12em}
+  #stamp{font:12px ui-monospace,monospace;color:#b5cde2}
+  #transport #return-result{color:#b4d2ed;border:0;background:none;margin-left:auto;padding:6px}
+  #transport #pause{min-width:56px;background:#a7e9ff;color:#0d2840;font-weight:600}
+  #seek{flex:1;min-width:40px;accent-color:#83dfff;height:30px;touch-action:none}
+  .replaying :is(#topbar,#levels,#fire,#tip,#legend,#hint,#aimdir),.inflight #fire{display:none}
+  @media(max-width:700px),(max-height:640px){
+    #aids{margin-top:5px}
+    #aids button{font-size:11px;padding:6px 8px}
+    .replaying #top{padding:10px 12px 0}
+    .inflight #hint,.inflight #aimdir{display:none}
+    #transport{bottom:calc(env(safe-area-inset-bottom) + 8px);padding:6px 9px}
+    .playrow+.playrow{margin-top:1px}
+    .playrow{gap:7px}
+    #p-title{margin-bottom:5px}
+    #p-tools button{padding:5px 8px}
+  }
+  @media(max-width:700px){.inflight #aids{margin-top:18px}.placing #aimdir{display:none}}
+  @media(orientation:landscape) and (max-height:640px){
+    .placing #hint{display:none}
+    .placing #top{padding:10px 12px 0;max-width:50%;padding-right:0}
+    .placing #aids{margin-top:6px}
+    .placing #topbar{top:6px}
+    .placing #panel{top:44px;max-height:calc(100dvh - 50px)}
+    #panel.playing #p-actions{position:sticky;bottom:0;z-index:2;background:#0c1421;box-shadow:0 5px 0 5px #0c1421}
+    .replaying #top{display:flex;align-items:center;gap:14px}
+    .replaying #aids{margin-top:0}
+    .replaying #transport{bottom:6px}
+    .replaying .playrow{font-size:11px}
+    .replaying #transport button,.replaying #transport select{padding-block:4px}
+  }
+  @media(max-width:365px){#p-tools button{padding:6px}.playrow{font-size:11px}#stamp{font-size:11px}}
+
+  #build{font:10px ui-monospace,monospace;color:#859fba;display:block;margin-top:6px}
 </style>
 </head>
 <body>
@@ -242,6 +309,11 @@
   <div id="lv">01 · 引力绕行</div>
   <div id="hint"></div>
   <div id="aimdir"></div>
+<div id="aids">
+  <button id="compare" hidden aria-pressed="true" title="显示或隐藏上一发的虚线"><i></i>上一发<span id="difference"></span></button>
+  <button id="forces" hidden aria-pressed="true" title="显示或隐藏受力箭头"><i></i><span id="dominant">受力</span></button>
+</div>
+
 </div>
 <div id="topbar">
   <button id="placeBtn">摆天体</button>
@@ -254,14 +326,42 @@
 <div id="levels"></div>
 <div id="fire">按空格 · 发射</div>
 
+<svg id="vectors" aria-hidden="true" hidden>
+  <g id="force-lines"></g>
+  <circle id="source-ring" fill="none" stroke-width="1.6"/>
+  <path id="force-vector" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/>
+</svg>
+<div id="transport" hidden>
+  <div class="playrow">
+    <b>飞行回放</b><output id="stamp" for="seek"></output>
+    <button id="return-result">返回结果</button>
+  </div>
+  <div class="playrow">
+    <button id="pause">暂停</button>
+    <input type="range" aria-label="回放进度" id="seek" min="0" step="1" value="0">
+    <select id="speed" aria-label="回放速度">
+      <option value=".1">0.1×</option><option value=".25" selected>0.25×</option>
+      <option value=".5">0.5×</option><option value="1">1×</option>
+    </select>
+  </div>
+</div>
+
 <div id="over"><div id="obox">
   <div id="otitle">通过</div>
   <div id="osub"></div>
+  <div id="result-tools">
+    <button id="replay">慢动作回放</button>
+    <button id="adjust">继续调整</button>
+  </div>
   <div id="obtn">下一关</div>
 </div></div>
 
 <div id="panel">
-  <div id="p-title"><span id="p-ttl">摆天体</span><small>3D v26</small></div>
+  <div id="p-title"><span id="p-ttl">摆天体</span><span id="p-tools">
+    <button id="grid" aria-pressed="true" title="显示或隐藏定位网格">网格</button>
+    <button id="undo" title="撤销 Ctrl+Z" disabled>撤销</button>
+    <button id="redo" title="重做 Ctrl+Y" disabled>重做</button>
+  </span></div>
   <div id="p-route" role="status"></div>
   <div id="p-warn" hidden></div>
   <div id="p-read"></div>
@@ -314,7 +414,7 @@
     <div class="erowline"><button class="ebtn" id="p-play">试玩</button>
       <button class="ebtn" id="p-pub">发布到大厅</button></div>
   </div>
-  <div id="p-info"></div>
+  <div id="p-info"></div><small id="build">3D v27</small>
 </div>
 
 <div id="hall"><div id="hbox">
@@ -326,6 +426,6 @@
 
 <script src="lib/three.global.js?v=1"></script>
 <script src="../gwshare.js?v=1"></script>
-<script src="game.js?v=26"></script>
+<script src="game.js?v=27"></script>
 </body>
 </html>

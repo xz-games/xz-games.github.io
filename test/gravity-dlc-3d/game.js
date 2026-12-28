@@ -1087,8 +1087,14 @@
   };
 
   function clearLevel() {
-    while (bodyGroup.children.length) bodyGroup.remove(bodyGroup.children[0]);
-    while (bounceGroup.children.length) bounceGroup.remove(bounceGroup.children[0]);
+    for(const group of [bodyGroup,bounceGroup]){
+      group.traverse(o=>{
+        if(o.geometry && !o.isSprite)o.geometry.dispose();
+        // 贴图在缓存里共享，重建场地只回收材质和局部几何体。
+        if(o.material)o.material.dispose();
+      });
+      group.clear();
+    }
     bodies = []; bounces = []; pvBody = null; pickMark.visible = false;
   }
 
@@ -1096,6 +1102,7 @@
   // lvBodies 是这一关天体的“工作副本”：改它不会污染 LEVELS 原始数据，按 R / 重来就恢复原样
   let lvBodies = [];
   function buildField() {
+    dirtyBoard=true;
     clearLevel();
     state.lvObj = [];
     lvBodies.forEach((c, i) => {
@@ -1125,7 +1132,11 @@
     reportPlacement();
   }
 
-  function applyLevel(L, custom) {
+  function applyLevel(L, custom, preserve=false) {
+    liveQueued=false; drag=null;
+    if(!preserve)clearHistory();
+    resetFlightUI(preserve && state.mode==='play');
+    trail.visible=true;
     state.custom = !!custom; state.hall = false;
     curL = L;
     lvBodies = (L.bodies || []).map(b => ({ kind: b.kind, r: b.r, mu: b.mu, p: b.p.slice() }));
@@ -1235,6 +1246,7 @@
     a.needsUpdate = d.needsUpdate = true;
     turns.attributes.position.needsUpdate = true; turns.setDrawRange(0,tn);
     prevGeo.setDrawRange(0, n); dotGeo.setDrawRange(0, dn);
+    showComparison();
     const r = lastRoute, ok = r.hit === 'target';
     const color = ok ? 0x7fffc0 : pvBody ? 0xffd58b : 0x9feaff;
     prevLine.material.color.setHex(color);
@@ -1274,10 +1286,12 @@
     ball.position.copy(st.p); ball.visible = true;
     trailClear(); trailPush(st.p);
     state.phase = 'fly'; state.flight = 0;
+    startRecording();
     prevGeo.setDrawRange(0, 0); dotGeo.setDrawRange(0, 0);
   }
   function finish(ok, why) {
     state.phase = 'done';
+    liveQueued=false;drag=null;closePanel();sealRecording();
     ball.visible = false;
     /* 命中通过：靶心放一圈扩散的光环（纯表现，判定已经在上面算完了） */
     if (ok) { hitT = .75; hitFx.visible = true; hitFx.position.copy(target.pos); }
@@ -1327,7 +1341,7 @@
       if (panelMode==='play'){updateCamera();syncDepth();}
       return;
     }
-    if (state.mode !== 'play' || state.phase==='done') return;
+    if (state.mode !== 'play' || state.phase==='done'||state.phase==='replay') return;
     const hit = bodyAt(e);
     if (hit) {
       if (panelMode !== 'play') openPanel('play');
@@ -1353,17 +1367,22 @@
 
   el.fire.addEventListener('click', fire);
   window.addEventListener('keydown', e => {
+    if(state.phase==='replay'){
+      if(e.code==='Escape'){e.preventDefault();endReplay();}
+      if(e.code==='Space'&&!e.target.closest?.('select,button:focus-visible')){e.preventDefault();pauseBtn.click();}
+      return;
+    }
     if (e.target.closest?.('input,select,textarea,[contenteditable]')) return;
     if(e.code==='Space' && e.target.closest?.('button:focus-visible'))return;
     if (e.code === 'Space') { e.preventDefault(); fire(); }
-    if (e.code === 'KeyR') applyLevel(state.mode === 'edit' ? curL : LEVELS[state.level]);
+    if (e.code === 'KeyR'&&!e.ctrlKey&&!e.metaKey) resetBoard();
   });
   el.obtn.addEventListener('click', () => {
     if (state.hall) { openHall(); return; }
     if (state.custom) { refreshDraft(); return; }
     if (el.otitle.textContent === '通过' && state.level < LEVELS.length - 1) { state.level++; applyLevel(LEVELS[state.level]); }
     else if (el.otitle.textContent === '通过') { state.level = 0; applyLevel(LEVELS[0]); }
-    else applyLevel(LEVELS[state.level]);
+    else resetBoard();
     if (state.mode === 'edit') setMode('play');
   });
 
@@ -1420,7 +1439,7 @@
       const del = document.createElement('button');
       del.textContent = '删';
       del.onclick = (ev) => {
-        ev.stopPropagation();
+        ev.stopPropagation(); remember();
         sel = -1; lvSel = -1; P.add.textContent='放置'; paintSel();paintPlaneMark();
         if (panelMode === 'edit') { draft.bodies.splice(i, 1); renderList(); refreshDraft(); }
         else { state.placed.splice(i, 1); buildField(); renderList(); }
@@ -1431,7 +1450,7 @@
         if (panelMode === 'edit') {
           P.kind.value = b.mu >= 0 ? 'attract' : 'repel';
           P.mu.value = Math.abs(b.mu); P.muv.textContent = Math.abs(b.mu);
-          draft.bodies.splice(i, 1); renderList(); refreshDraft();
+          remember(); draft.bodies.splice(i, 1); renderList(); refreshDraft();
           coord.forEach((c,i)=>{c.value=b.p[i];});
           paintVisTag();paintPlaneMark();
           P.info.textContent = '取出来了，改完坐标点「放置」。';
@@ -1464,7 +1483,7 @@
       target: draft.target.slice(),
       bodies: draft.bodies.map(b => ({ kind: b.kind, p: b.p.slice(), mu: b.mu, r:b.r })),
       bounces: []
-    }, true);
+    }, true, state.mode==='edit');
   }
 
   function readRadius() {
@@ -1504,13 +1523,15 @@
       ? { kind: 'whitehole', r: r, mu: -muAbs, p: p }
       : { kind: 'moon', r: r, mu: muAbs, p: p };
     if (panelMode === 'edit') {
-      draft.bodies.push(cfg); renderList(); refreshDraft(); return;
+      remember();draft.bodies.push(cfg); renderList(); refreshDraft(); return;
     }
     // 改“关卡自带”的那颗：只换强度/大小/坐标，星球长相保持本关原来的样子
     if (lvSel >= 0 && lvBodies[lvSel]) {
       const k = lvSel, old = lvBodies[k];
       const kind = repel ? 'whitehole' : old.kind==='whitehole' ? 'moon' : old.kind;
-      lvBodies[k] = {kind, r, mu:cfg.mu, p};
+      const next={kind, r, mu:cfg.mu, p};
+      if(JSON.stringify(next)!==JSON.stringify(old))remember();
+      lvBodies[k] = next;
       buildField();
       paintPick(null);
       selectLevelBody(k);
@@ -1519,6 +1540,7 @@
     }
     if (sel >= 0 && state.placed[sel]) {
       const k = sel;
+      if(JSON.stringify(cfg)!==JSON.stringify(state.placed[k]))remember();
       state.placed[k] = cfg;
       buildField();
       paintPick(null);
@@ -1528,7 +1550,7 @@
       return;
     }
     if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
-    state.placed.push(cfg); buildField(); renderList(); paintPick(null);
+    remember(); state.placed.push(cfg); buildField(); renderList(); paintPick(null);
     selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
   }
 
@@ -1546,22 +1568,31 @@
   P.add.addEventListener('click', addCore);
   document.getElementById('p-again').onclick=()=>{
     if (panelMode!=='play')return;
+    if(pvBody)remember();
     deselect();paintPick(null);paintPlaneMark();syncDepth();reportPlacement();
   };
-  if (P.reset) P.reset.addEventListener('click', () => {
-    // 一键把这一关的球恢复成原样（手机上没键盘按 R，所以给个按钮）
-    applyLevel(LEVELS[state.level]);
-  });
+  function resetBoard() {
+    if (state.mode==='edit') { refreshDraft();return; }
+    if(state.phase==='replay')return;
+    if(state.placed.length || pvBody || lvBodies.some((b,i)=>{
+      const src=curL.bodies[i];
+      return !src || b.kind!==src.kind || b.r!==src.r || b.mu!==src.mu || b.p.some((x,k)=>x!==src.p[k]);
+    }))remember();
+    const hall=state.hall;
+    applyLevel(curL,state.custom,true);state.hall=hall;
+  }
+  if(P.reset)P.reset.onclick=resetBoard;
   P.clear.addEventListener('click', () => {
+    if(panelMode==='edit'?draft.bodies.length:(state.placed.length||pvBody))remember();
     if (panelMode === 'edit') { draft.bodies = []; renderList(); refreshDraft(); }
     else { state.placed = []; deselect(); buildField(); renderList(); paintPlaneMark(); }
   });
-  const syncTarget = () => { draft.target = [num(P.tx.value, 0), num(P.ty.value, 0), num(P.tz.value, 0)]; renderList(); refreshDraft(); };
+  const syncTarget = () => { remember(); draft.target = [num(P.tx.value, 0), num(P.ty.value, 0), num(P.tz.value, 0)]; renderList(); refreshDraft(); };
   [P.tx, P.ty, P.tz].forEach(i => i.addEventListener('change', syncTarget));
   const setDir = () => {
     const d = new V(num(P.ux.value, 0), num(P.uy.value, 0), num(P.uz.value, 1));
     if (d.lengthSq() < 1e-6) return;
-    draft.turret.dir = d.normalize().toArray(); refreshDraft();
+    remember();draft.turret.dir = d.normalize().toArray(); refreshDraft();
   };
   [P.ux, P.uy, P.uz].forEach(i => i.addEventListener('change', setDir));
   P.play.addEventListener('click', () => {
@@ -1572,6 +1603,7 @@
     panelMode = m;
     if (m === 'play') { sel = lvSel = -1; paintSel(); }
     P.panel.style.display = 'block';
+    P.reset.hidden=m==='edit';showHistory();
     frameLayout();
     P.panel.classList.toggle('playing',m==='play');
     document.body.classList.add('placing');
@@ -1604,6 +1636,7 @@
   }
 
   function setMode(m) {
+    clearHistory();resetFlightUI(false);
     state.mode = m;
     el.editBtn.textContent = m === 'edit' ? '返回试玩' : '造关';
     if (m === 'edit') {
@@ -1615,7 +1648,7 @@
   }
   el.editBtn.addEventListener('click', () => setMode(state.mode === 'edit' ? 'play' : 'edit'));
   el.placeBtn.addEventListener('click', () => {
-    if (state.mode === 'edit' || state.phase==='done') return;
+    if (state.mode === 'edit' || state.phase==='done'||state.phase==='replay') return;
     if (panelMode === 'play') closePanel(); else openPanel('play');
   });
 
@@ -1806,6 +1839,7 @@
     const repel = P.kind.value === 'repel';
     const r = readRadius();
     const mu = (repel ? -1 : 1) * Math.abs(num(P.mu.value, 1200));
+    if (!restoring && (!pvBody || pvBody.mu!==mu || !pvBody.pos.equals(p))) remember('ghost');
     pickMark.visible = true;
     pickMark.position.set(p.x, p.y, p.z);
     pickRing.position.set(0, 0, 0);
@@ -1843,6 +1877,9 @@
     // 拖动位置不改变关卡自带球的特定半径。
     const r = b && b.mu===mu ? b.r : radiusFor(muAbs,repel);
     const p = fieldsPoint().toArray();
+    if (cfg.mu!==mu || cfg.p.some((v,i)=>v!==p[i]) || b.r!==r) {
+      remember('live');dirtyBoard=true;
+    }
     cfg.r = r; cfg.mu = mu; cfg.p = p;
     if (P.rshow) P.rshow.textContent = r.toFixed(1);
     if (b) {
@@ -1956,7 +1993,7 @@
     paintPlaneMark();
   }
   function moveDepth() {
-    if (panelMode !== 'play' || state.phase==='done') return;
+    if (panelMode !== 'play' || state.phase==='done'||state.phase==='replay') return;
     const v = +depth.value;
     depthVal.textContent = depth.value;
     if (depthRay) putPoint(depthRay.base.clone().addScaledVector(depthRay.dir,v));
@@ -1969,7 +2006,7 @@
   depth.addEventListener('input', moveDepth);
   for(const step of [-1,1]) {
     document.getElementById(step<0?'depth-less':'depth-more').onclick = () => {
-      depth.value = +depth.value + step; moveDepth();
+      editGroup=null;depth.value = +depth.value + step; moveDepth();
     };
   }
 
@@ -2007,48 +2044,68 @@
   }
 
 
-  /* 点在哪张平面上的提示网格：选了 XZ/XY/YZ 就把那张面亮出来，钉在当前那个坐标上 */
-  var planeGrids = null;                        // var 提升：早期调用 paintPlaneMark 也不会炸
-  function ensurePlaneGrids() {
-    if (planeGrids) return planeGrids;
-    planeGrids = {
-      xz: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2),
-      xy: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2),
-      yz: new T.GridHelper(HALF * 2, 23, 0x9fe4ff, 0x4a7ea2)
-    };
-    planeGrids.xy.rotation.x = Math.PI / 2;     // 立起来 → XY 面
-    planeGrids.yz.rotation.z = Math.PI / 2;     // 转 90° → YZ 面
-    Object.keys(planeGrids).forEach(k => {
-      const g = planeGrids[k];
-      g.material.transparent = true; g.material.opacity = .22; g.material.depthWrite = false;
-      g.visible = false; scene.add(g);
-    });
-    return planeGrids;
+  // 主网格与框上的 5 格刻度同源，自由模式向底面投影，锁平面时随球心移动。
+  const gridBtn=byId('grid'),guide=new T.Group();
+  scene.add(guide);
+  const grids={};
+  function guideLines(parent,color,opacity,n) {
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(new Float32Array(n*6),3));
+    const lines=new T.LineSegments(geo,new T.LineBasicMaterial({
+      color,opacity,transparent:true,depthWrite:false
+    }));
+    lines.frustumCulled=false;
+    parent.add(lines);return geo.attributes.position;
   }
-  function paintPlaneMark() {
-    const gs = ensurePlaneGrids();
-    const mode = (panelMode && P.plane) ? P.plane.value : 'auto';
-    Object.keys(gs).forEach(k => { gs[k].visible = false; });
-    const hint = document.getElementById('p-planehint');
-    const TXT = {
-      auto: '点空白试摆，拖球移位。调远近后点「放置」生效。',
-      xz: '点空处 → Y 不变，只改 X、Z（选地面时镜头会自己抬高一点）。',
-      xy: '点空处 → Z 不变，只改 X、Y。',
-      yz: '点空处 → X 不变，只改 Y、Z。'
-    };
-    if (hint) {
-      const picked = sel >= 0 || lvSel >= 0;
-      hint.textContent = picked
-        ? '拖选中的球可移位，点空白关闭。位置实时生效。'
-        : panelMode==='edit' ? '输入下方天体的坐标和强度，点放置加入关卡。' : (TXT[mode] || '');
+  function ensureGrid(mode) {
+    if(grids[mode])return grids[mode];
+    const normal={xz:1,xy:2,yz:0}[mode], axes=[0,1,2].filter(i=>i!==normal);
+    const g=new T.Group();guide.add(g);
+    const cross=[];
+    for(const axis of axes) {
+      const other=axes.find(i=>i!==axis);
+      const lines=guideLines(g,AXC[axis],.22,19);
+      for(let k=-9;k<=9;k++){
+        const p=new V().setComponent(other,k*5);
+        p.setComponent(axis,-HALF).toArray(lines.array,(k+9)*6);
+        p.setComponent(axis,HALF).toArray(lines.array,(k+9)*6+3);
+      }
+      cross.push({axis,other,line:guideLines(g,AXC[axis],.91,1)});
     }
-    if (!panelMode || mode === 'auto') return;
-    const g = gs[mode]; if (!g) return;
-    if (mode === 'xz') g.position.set(0, +P.y.value || 0, 0);
-    if (mode === 'xy') g.position.set(0, 0, +P.z.value || 0);
-    if (mode === 'yz') g.position.set(+P.x.value || 0, 0, 0);
-    g.visible = true;
+    const foot=new T.Mesh(new T.RingGeometry(1.45,2,32),
+      new T.MeshBasicMaterial({color:0xffefbf,side:T.DoubleSide,transparent:true,opacity:.95,depthWrite:false}));
+    foot.quaternion.setFromUnitVectors(new V(0,0,1),new V().setComponent(normal,1));
+    g.add(foot);
+    return grids[mode]={g,cross,foot,normal};
   }
+  const plumb=guideLines(guide,AXC[1],.94,1);
+  function paintPlaneMark() {
+    const mode=P.plane.value,auto=mode==='auto';
+    const on=gridBtn.getAttribute('aria-pressed')==='true';
+    const hint=byId('p-planehint');
+    const picked=sel>=0||lvSel>=0;
+    const action=panelMode==='edit'?'输入坐标后点放置。':picked?'拖动天体，实时移位。':
+      auto?'点空白试摆，拖球后点放置。':'固定 '+ 'XYZ'[normalAxis()] +' 轴，拖球移位。';
+    hint.textContent=action+(on?(auto?'底面投影':'平面网格')+'每格 5 单位。':'');
+    guide.visible=!!panelMode&&on;
+    for(const {g} of Object.values(grids))g.visible=false;
+    for(const line of [...dashLines,...dashDots])line.visible=!guide.visible;
+    if(!guide.visible)return;
+    const {g,cross,foot,normal}=ensureGrid(auto?'xz':mode);
+    const pos=fieldsPoint(), base=auto?-HALF:pos.getComponent(normal);
+    g.visible=true;g.position.setComponent(normal,base);
+    const center=pos.clone().setComponent(normal,0);
+    foot.position.copy(center);
+    for(const {axis,line} of cross){
+      center.clone().setComponent(axis,-HALF).toArray(line.array,0);
+      center.clone().setComponent(axis,HALF).toArray(line.array,3);
+      line.needsUpdate=true;
+    }
+    pos.toArray(plumb.array,0);
+    if(auto)pos.y=base;
+    pos.toArray(plumb.array,3);plumb.needsUpdate=true;
+  }
+  gridBtn.onclick=()=>{toggle(gridBtn);paintPlaneMark();};
 
   // 点场上自己摆的天体：把它现在的设置读进面板，改完点「应用改动」
   function selectBody(idx) {
@@ -2103,9 +2160,295 @@
   }
 
   window.addEventListener('resize', () => {
-    frameLayout();
+    frameLayout();updateCamera();if(panelMode==='play')syncDepth();
     renderer.setSize(innerWidth, innerHeight, false);
   });
+
+  /* 布局历史只保存数据。拖动和连续输入在松手或离开输入框后才分成下一笔。 */
+  function byId(id){return document.getElementById(id);}
+  const past = [], future = [];
+  const undoBtn = byId('undo'), redoBtn = byId('redo');
+  let editGroup = null, restoring=false;
+  const boardJSON = () => JSON.stringify([lvBodies, state.placed]);
+  function snapshot() {
+    if (state.mode === 'edit') return {data:JSON.stringify(draft), edit:true,
+      fields:[P.kind.value,P.mu.value,...coord.map(c=>c.value)]};
+    const ghost = pvBody && {p:pvBody.pos.toArray(),mu:pvBody.mu};
+    return {data:JSON.stringify([lvBodies,state.placed,ghost]),sel,lvSel};
+  }
+  function showHistory() {
+    undoBtn.disabled = !past.length;
+    redoBtn.disabled = !future.length;
+  }
+  function clearHistory() {
+    past.length = future.length = 0;
+    editGroup = null;
+    showHistory();
+  }
+  function remember(key) {
+    if (key && editGroup === key) return;
+    editGroup = key || null;
+    const s = snapshot();
+    if (past[past.length-1]?.data !== s.data) past.push(s);
+    if (past.length > 60) past.shift();
+    future.length = 0;
+    showHistory();
+  }
+  function flushEdit() {
+    if (liveQueued) {liveQueued=false;liveEdit();}
+  }
+  function stepHistory(from, to) {
+    if (!panelMode || state.phase==='replay' || state.phase==='done') return;
+    flushEdit();
+    const cur=snapshot();
+    while(from.length && from[from.length-1].data===cur.data) from.pop();
+    const entry=from.pop();
+    editGroup=null;drag=null;
+    if (!entry) {showHistory();return;}
+    to.push(cur);
+    const value=JSON.parse(entry.data);
+    if (entry.edit) {
+      Object.assign(draft,value);
+      refreshDraft(); openPanel('edit');
+      [P.kind,P.mu,...coord].forEach((c,i)=>{c.value=entry.fields[i];});
+      P.muv.textContent=P.mu.value;paintVisTag();
+    } else {
+      const [fixed,placed,ghost]=value;
+      lvBodies=fixed; state.placed=placed; sel=lvSel=-1;
+      buildField();deselect();
+      if (ghost) {
+        P.kind.value=ghost.mu<0?'repel':'attract';
+        P.mu.value=Math.abs(ghost.mu);P.muv.textContent=P.mu.value;
+        coord.forEach((c,i)=>{c.value=ghost.p[i];});
+        restoring=true;try{paintPick(fieldsPoint());}finally{restoring=false;}paintVisTag();
+      } else if (entry.sel>=0) selectBody(entry.sel);
+      else if (entry.lvSel>=0) selectLevelBody(entry.lvSel);
+      else seedPlacePoint();
+      syncDepth();reportPlacement();
+    }
+    paintPlaneMark(); showHistory();
+  }
+  undoBtn.onclick=()=>stepHistory(past,future);
+  redoBtn.onclick=()=>stepHistory(future,past);
+  window.addEventListener('pointerdown',()=>{ flushEdit(); editGroup=null; },true);
+  window.addEventListener('pointerup',()=>{ flushEdit();editGroup=null; });
+  P.panel.addEventListener('focusout',()=>{ flushEdit();editGroup=null; });
+  P.panel.addEventListener('change',()=>{ flushEdit();editGroup=null; });
+  window.addEventListener('keydown', e=>{
+    if (e.target.closest?.('input,select,textarea,[contenteditable]') ||
+        el.hall.classList.contains('on') || !panelMode || !(e.ctrlKey||e.metaKey)) return;
+    if (e.code==='KeyZ'||e.code==='KeyY') {
+      e.preventDefault();
+      (e.code==='KeyY'||e.shiftKey?redoBtn:undoBtn).click();
+    }
+  });
+
+  /* 上一发的真实位置按物理步录制，只有场景改变才加一份天体布局。 */
+  const compareBtn=byId('compare'), difference=byId('difference');
+  const seek=byId('seek'),transport=byId('transport'),pauseBtn=byId('pause');
+  const tape=new Float64Array(PREV_MAX*3);
+  const echoGeo=new T.BufferGeometry();
+  echoGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(tape.length),3));
+  echoGeo.setAttribute('lineDistance',new T.BufferAttribute(new Float32Array(PREV_MAX),1));
+  const echo=new T.Line(echoGeo,new T.LineDashedMaterial({
+    color:0xcf9fff,dashSize:2.2,gapSize:1.35,transparent:true,opacity:.90,depthWrite:false
+  }));
+  echo.renderOrder=3;echo.frustumCulled=false;echo.visible=false;scene.add(echo);
+  const echoEnd=glowSprite(0xcda0ff,5,.85);
+  echoEnd.visible=false;scene.add(echoEnd);
+  const playback=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({
+    color:0x87e0ff,transparent:true,opacity:.87,depthWrite:false
+  }));
+  playback.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(tape.length),3));
+  playback.visible=false;playback.frustumCulled=false;scene.add(playback);
+  const layouts=[];
+  let count=0,nearest2=Infinity,dirtyBoard=true,previousGap=null;
+  let cursor=0,playing=false,boardIndex=-1,returnBoard='';
+  function rememberSample() {
+    if (dirtyBoard) {
+      const data=boardJSON();
+      if (data!==layouts[layouts.length-1]?.data) layouts.push({at:count,data});
+      dirtyBoard=false;
+    }
+    st.p.toArray(tape,3*count++);
+    nearest2=Math.min(nearest2,st.p.distanceToSquared(target.pos));
+  }
+  function startRecording() {
+    count=0;nearest2=Infinity;layouts.length=0;dirtyBoard=true;
+    rememberSample();
+    document.body.classList.add('inflight');
+    showComparison();
+  }
+  function sealRecording() {
+    previousGap=Math.max(0,Math.sqrt(nearest2)-TARGET_R);
+    const a=echoGeo.attributes.position,d=echoGeo.attributes.lineDistance;
+    let dist=0;
+    for(let i=0;i<count;i++){
+      const k=i*3;
+      a.setXYZ(i,tape[k],tape[k+1],tape[k+2]);
+      if(i)dist+=Math.hypot(tape[k]-tape[k-3],tape[k+1]-tape[k-2],tape[k+2]-tape[k-1]);
+      d.setX(i,dist);
+    }
+    a.needsUpdate=d.needsUpdate=true;echoGeo.setDrawRange(0,count);
+    echoEnd.position.copy(st.p);
+    const p=playback.geometry.attributes.position;
+    p.array.set(tape.subarray(0,count*3));p.needsUpdate=true;
+    document.body.classList.remove('inflight');
+    showComparison();
+  }
+  function showComparison() {
+    const show=previousGap!==null && state.mode==='play' &&
+      (state.phase==='aim'||state.phase==='fly');
+    compareBtn.hidden=!show;
+    echoEnd.visible=echo.visible=show&&compareBtn.getAttribute('aria-pressed')==='true';
+    difference.textContent='';
+    if(!echo.visible || state.phase!=='aim' || !lastRoute)return;
+    const delta=previousGap-lastRoute.gap;
+    const tag=lastRoute.hit==='target'?'预计命中':Math.abs(delta)<.05?'距离持平':
+      (delta>0?'更近':'更远')+' '+Math.abs(delta).toFixed(1)+' 格';
+    difference.textContent='· '+(pvBody?'试摆':'本次')+tag;
+  }
+  function toggle(btn) {
+    btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed')!=='true'));
+  }
+  compareBtn.onclick=()=>{toggle(compareBtn);showComparison();};
+  function resetFlightUI(keep) {
+    if(!keep){previousGap=null;count=0;layouts.length=0;}
+    playing=false;returnBoard='';boardIndex=-1;
+    transport.hidden=true;playback.visible=false;
+    document.body.classList.remove('replaying','inflight');
+    forceBtn.hidden=true;vectors.setAttribute('hidden','');
+  }
+  function useBoard(data) {
+    [lvBodies,state.placed]=JSON.parse(data);
+    buildField();
+  }
+  function setPlaying(value) {
+    playing=value;
+    pauseBtn.textContent=playing?'暂停':cursor>=count-1?'重播':'播放';
+  }
+  const nearPt=new V();
+  function scrub(step) {
+    cursor=Math.max(0,Math.min(count-1,step));
+    const i=Math.floor(cursor);
+    let next=Math.max(0,boardIndex);
+    while(next>0 && layouts[next].at>i)next--;
+    while(next+1<layouts.length && layouts[next+1].at<=i)next++;
+    if(next!==boardIndex){
+      if(boardIndex!==-1 || layouts[next].data!==returnBoard)useBoard(layouts[next].data);
+      boardIndex=next;
+    }
+    ball.position.fromArray(tape,3*i);
+    if (i<count-1)ball.position.lerp(nearPt.fromArray(tape,3*i+3),cursor-i);
+    playback.geometry.setDrawRange(0,i+1);
+    seek.value=i;
+    const time=(cursor*SUB).toFixed(2)+' / '+((count-1)*SUB).toFixed(2)+' 秒';
+    byId('stamp').textContent=time;
+    seek.setAttribute('aria-valuetext',time);
+    if(cursor>=count-1)setPlaying(false);
+  }
+  function startReplay(){
+    if(state.phase!=='done'||count<2)return;
+    closePanel();
+    returnBoard=boardJSON();boardIndex=-1;
+    state.phase='replay';drag=null;hitT=flashT=recoil=0;
+    hitFx.visible=muzzleFlash.visible=false;barrel.position.y=0;
+    trail.visible=false;playback.visible=ball.visible=true;
+    el.over.classList.remove('on');
+    document.body.classList.add('replaying');
+    transport.hidden=false;seek.max=count-1;
+    frameLayout();scrub(0);setPlaying(true);
+  }
+  function endReplay() {
+    if(state.phase!=='replay')return;
+    if(layouts[boardIndex].data!==returnBoard) useBoard(returnBoard);
+    resetFlightUI(true);state.phase='done';
+    ball.visible=false;trail.visible=true;
+    ball.position.copy(st.p);el.over.classList.add('on');
+    frameLayout();
+  }
+  byId('replay').onclick=startReplay;
+  byId('return-result').onclick=endReplay;
+  pauseBtn.onclick=()=>{
+    if(cursor>=count-1)scrub(0);
+    setPlaying(!playing);
+  };
+  seek.addEventListener('input',()=>{scrub(+seek.value);setPlaying(false);});
+  byId('adjust').onclick=()=>{
+    if(state.phase!=='done')return;
+    closePanel();resetFlightUI(true);
+    state.phase='aim';state.flight=0;hitT=0;hitFx.visible=false;trailClear();
+    el.over.classList.remove('on');
+    updatePreview();openPanel('play');
+    if(state.placed.length) selectBody(state.placed.length-1);
+    else {seedPlacePoint();syncDepth();paintPlaneMark();}
+  };
+
+  /* 把各天体对球的力投影到屏幕。箭头示方向，圈出 |μ|/r² 最大的来源。 */
+  const vectors=byId('vectors'),forceBtn=byId('forces'),sourceRing=byId('source-ring');
+  const forcePaths=[], ballScreen=new V(), sourceScreen=new V();
+  forceBtn.onclick=()=>{toggle(forceBtn);drawForces();};
+  const setAttr=(el,key,val)=>el.setAttribute(key,val);
+  function drawForces() {
+    const show=state.phase==='fly'||state.phase==='replay';
+    forceBtn.hidden=!show;
+    if(!show){if(!vectors.hasAttribute('hidden'))vectors.setAttribute('hidden','');return;}
+    if(forceBtn.getAttribute('aria-pressed')!=='true'){
+      vectors.setAttribute('hidden','');byId('dominant').textContent='显示受力';return;
+    }
+    let best=-1,peak=0;
+    const p=ball.position;
+    for (let i=0;i<bodies.length;i++) {
+      const b=bodies[i],d2=p.distanceToSquared(b.pos);
+      const amount=d2<1e-4?0:Math.abs(b.mu)/d2;
+      if(amount>peak){peak=amount;best=i;}
+    }
+    vectors.toggleAttribute('hidden',best===-1);
+    if(best===-1){byId('dominant').textContent='暂无受力';return;}
+    const source=bodies[best];
+    const tint=b=>b.mu<0?'#ffb465':'#62eaff';
+    const name=best<lvBodies.length?'预设 '+(best+1):'已放 '+(best-lvBodies.length+1);
+    const text=(bodies.length>1?'最强':'')+(source.mu<0?'排斥':'吸引')+' · '+name+' · '+vistag(source);
+    if(byId('dominant').textContent!==text) byId('dominant').textContent=text;
+    if(forceBtn.style.getPropertyValue('--source')!==tint(source))forceBtn.style.setProperty('--source',tint(source));
+    const w=innerWidth/2,h=innerHeight/2,f=h*camera.projectionMatrix.elements[5];
+    ballScreen.copy(p).project(camera);
+    const x=w*(1+ballScreen.x),y=h*(1-ballScreen.y);
+    const offset=2+BR*f/Math.max(1,-nearPt.copy(p).applyMatrix4(camera.matrixWorldInverse).z);
+    for (let i=0;i<Math.max(bodies.length,forcePaths.length);i++) {
+      if(!forcePaths[i]){
+        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+        setAttr(path,'fill','none');setAttr(path,'stroke-linecap','round');
+        byId('force-lines').appendChild(path);forcePaths.push(path);
+      }
+      const path=forcePaths[i], b=bodies[i];
+      if(!b || !b.mu || b.pos.distanceToSquared(p)<1e-4){setAttr(path,'d','');continue;}
+      const strong=i===best, color=tint(b);
+      sourceScreen.copy(b.pos).project(camera);
+      const cx=w*(1+sourceScreen.x),cy=h*(1-sourceScreen.y);
+      const depth=-nearPt.copy(b.pos).applyMatrix4(camera.matrixWorldInverse).z;
+      const R=Math.max(8,f*b.r/Math.max(1,depth)+4);
+      const dist=Math.hypot(cx-x,cy-y), s=b.mu<0?-1:1;
+      const ux=(cx-x)/(dist||1),uy=(cy-y)/(dist||1);
+      const ax=x+offset*ux,ay=y+offset*uy;
+      setAttr(path,'stroke',color);
+      setAttr(path,'opacity',strong ? .82 : .36);setAttr(path,'stroke-width',strong?1.6:1);
+      setAttr(path,'stroke-dasharray',strong?'3 4':'2 6');
+      setAttr(path,'d',dist>offset+R?'M'+ax+' '+ay+' L'+(cx-R*ux)+' '+(cy-R*uy):'');
+      if(!strong)continue;
+      setAttr(sourceRing,'cx',cx);setAttr(sourceRing,'cy',cy);setAttr(sourceRing,'r',R);
+      setAttr(sourceRing,'stroke',color);
+      const arrow=byId('force-vector');
+      setAttr(arrow,'stroke',color);
+      if(dist<2){setAttr(arrow,'d','');continue;}
+      const length=Math.min(62,Math.max(20,dist*.5)), a=Math.min(9,length*.32);
+      const X=x+s*ux*(offset+length),Y=y+s*uy*(offset+length);
+      const rx=X-s*ux*a,ry=Y-s*uy*a;
+      setAttr(arrow,'d','M'+(x+s*ux*offset)+' '+(y+s*uy*offset)+' L'+X+' '+Y+
+        ' M'+(rx-uy*a*.65)+' '+(ry+ux*a*.65)+' L'+X+' '+Y+' L'+(rx+uy*a*.65)+' '+(ry-ux*a*.65));
+    }
+  }
+
 
   /* ───────── 主循环 ───────── */
   const clock = new T.Clock();
@@ -2127,7 +2470,9 @@
     const right=panelMode && !bottom ? P.panel.offsetWidth+20 : 0;
     const top=panelMode && bottom ? Math.max(0,(h*.47-78)*.5) : 0;
     camera.zoom=Math.min(1, (w-right)/h*(bottom ? 1.04 : 1.13));
-    camera.setViewOffset(w,h,right*.5,top,w,h);
+    const replay=state.phase==='replay';
+    if(replay && h<500)camera.zoom*=.83;
+    camera.setViewOffset(w,h,right*.5,replay?(h<500?20:26):top,w,h);
     camera.updateProjectionMatrix();
   }
   function updateCamera() {
@@ -2205,6 +2550,7 @@
         while (bucket >= SUB) {
           bucket -= SUB;
           const ev = flightStep(st);
+          rememberSample();
           state.flight = st.elapsed;
           if(ev?.type === 'bounce') trailPush(st.p);
           if (ev) {
@@ -2223,6 +2569,9 @@
       // 场地、试摆、面板事件才更新预测，转动镜头无需积分。
     }
 
+    if (state.phase==='replay' && playing) scrub(cursor+dt*(+byId('speed').value)/SUB);
+    if (state.phase==='fly'||state.phase==='replay')camera.updateMatrixWorld();
+    drawForces();
     renderer.render(scene, camera);
   }
 
