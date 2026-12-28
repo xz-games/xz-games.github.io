@@ -36,6 +36,9 @@ const TXT = {
     calibHold: 'Hold it still…',
     calibDone: 'Calibrated — now it knows your camera',
     calibNone: 'Not calibrated yet: the dot works, but it may sit a little off on your screen',
+    startT: 'START',
+    againT: 'PLAY AGAIN',
+    startHint: 'aim here · flick your hand up to fire',
     overBig: 'Time!',
     overSub: 'Hits {h} · shots {s} · best {b}',
     missAll: 'No hits yet — aim at a target and flick your hand up',
@@ -64,6 +67,9 @@ const TXT = {
     calibHold: '别动，正在收…',
     calibDone: '校准好了——它现在认识你的摄像头了',
     calibNone: '还没校准：红点能打，但在你的屏幕上可能偏一点',
+    startT: '开始',
+    againT: '再来一轮',
+    startHint: '对准这里，手往上抖一下',
     overBig: '时间到',
     overSub: '命中 {h} · 开枪 {s} · 最好 {b}',
     missAll: '一发没中——先对准目标，再把手往上抖',
@@ -285,6 +291,35 @@ function fire() {
   return !!hit;
 }
 
+/* ---------------- 屏幕上的「开始」靶 ---------------- */
+/* 开始不用按按钮：屏幕上有个靶，对着它开一枪（或者点它）就开一轮 */
+const START = { x: .5, y: .69, r: .11 };   /* r 相对 min(W,H) */
+function startCircle() {
+  const r = Math.max(58, Math.min(118, Math.min(W, H) * START.r));
+  return { x: START.x * W, y: START.y * H, r: r };
+}
+function hitStart(ax, ay) {
+  const c = startCircle();
+  return Math.hypot(ax * W - c.x, ay * H - c.y) <= c.r + 14;
+}
+/* 抬枪开枪时准星已经往上飞了一截，所以按「抬枪之前」的准星位置判命中 */
+function aimBack(ms) {
+  if (!hist.length) return { x: S.aimS.x, y: S.aimS.y };
+  const last = hist[hist.length - 1];
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (last.t - hist[i].t >= ms) return { x: hist[i].x, y: hist[i].y };
+  }
+  return { x: hist[0].x, y: hist[0].y };
+}
+function shootStart(px, py) {
+  const ax = (px == null) ? aimBack(170) : { x: px, y: py };
+  const hit = hitStart(ax.x, ax.y);
+  S.flash = .12;
+  if (hit) { S.shootAt = { x: ax.x, y: ax.y, t: 0, hit: true }; startPlay(); }
+  else S.shootAt = { x: ax.x, y: ax.y, t: 0, hit: false };
+  return hit;
+}
+
 /* ---------------- 主循环 ---------------- */
 let last = performance.now();
 function loop(now) {
@@ -348,7 +383,9 @@ function readHand(now) {
     return;
   }
 
-  if (S.mode === 'play' && S.gunOk && S.cool <= 0 && flickUp(now)) fire();
+  if (S.mode === 'play' && S.gunOk && S.cool <= 0 && flickUp(now)) { fire(); return; }
+  /* 待机 / 一轮结束：对着屏幕上的「开始」靶开一枪就开打 */
+  if ((S.mode === 'idle' || S.mode === 'over') && S.gunOk && S.cool <= 0 && flickUp(now)) shootStart();
 }
 
 /* ---------------- 轮次 ---------------- */
@@ -400,7 +437,8 @@ function draw(dt) {
 
   if (S.mode === 'play' || S.mode === 'over') drawTargets();
   if (S.mode === 'calib') drawCalib();
-  if (S.mode === 'play' || S.mode === 'calib' || S.mode === 'idle') drawAim();
+  if (S.mode === 'idle' || S.mode === 'over') drawStartTarget();
+  drawAim();
 
   if (S.shootAt) {
     S.shootAt.t += dt;
@@ -434,6 +472,45 @@ function drawTargets() {
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke();
     ctx.restore();
   }
+}
+
+function drawStartTarget() {
+  const c = startCircle();
+  const pulse = .5 + .5 * Math.sin(performance.now() / 1000 * 2.6);
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  const g = ctx.createRadialGradient(0, 0, c.r * .2, 0, 0, c.r * 1.7);
+  g.addColorStop(0, 'rgba(255,179,71,' + (.16 + .12 * pulse).toFixed(3) + ')');
+  g.addColorStop(1, 'rgba(255,179,71,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, c.r * 1.7, 0, 6.283); ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,214,170,.85)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 6.283); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,95,77,.62)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, c.r * .78, 0, 6.283); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, c.r * .55, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,95,77,' + (.45 + .4 * pulse).toFixed(3) + ')';
+  ctx.beginPath(); ctx.arc(0, 0, c.r * .2, 0, 6.283); ctx.fill();
+
+  /* 四条刻度，看着像靶纸 */
+  ctx.strokeStyle = 'rgba(255,214,170,.5)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * (c.r + 5), Math.sin(a) * (c.r + 5));
+    ctx.lineTo(Math.cos(a) * (c.r + 15), Math.sin(a) * (c.r + 15));
+    ctx.stroke();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,236,214,.96)';
+  ctx.font = '700 15px ui-monospace,monospace';
+  ctx.fillText(S.mode === 'over' ? t('againT') : t('startT'), 0, c.r + 30);
+  ctx.fillStyle = 'rgba(255,179,71,.8)';
+  ctx.font = '600 11px ui-monospace,monospace';
+  ctx.fillText(t('startHint'), 0, c.r + 49);
+  ctx.restore();
 }
 
 function drawAim() {
@@ -521,11 +598,15 @@ $('#langBtn').onclick = () => {
   applyLang();
 };
 cv.addEventListener('pointerdown', (e) => {
+  const p = { x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight };
   if (S.mode === 'play') {
     /* 没摄像头/没手时也能玩：点哪打哪 */
-    S.aimS = { x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight };
+    S.aimS = p;
     fire();
+    return;
   }
+  /* 待机 / 结束：点屏幕上的「开始」靶就开始（没摄像头也能点） */
+  if (S.mode === 'idle' || S.mode === 'over') { S.aimS = p; shootStart(p.x, p.y); }
 });
 
 function applyLang() {
@@ -572,6 +653,9 @@ window.__GUN = {
   start: startPlay, calibrate: startCalib, fire,
   setHand: (fn) => { window.__GUN.fakeHand = fn; },
   spawnAt: (x, y, r) => { S.targets.push({ x, y, vx: 0, vy: 0, r: r || .05, pop: 0, hit: false, born: performance.now() }); },
+  startCircle: () => startCircle(),
+  shootStart: (x, y) => shootStart(x, y),
+  aimAt: (x, y) => { S.aimS = { x, y }; },
   clearTargets: () => { S.targets = []; },
   setTime: (v) => { S.time = v; },
   lang: (v) => { LANG = v === 'zh' ? 'zh' : 'en'; applyLang(); return LANG; }
