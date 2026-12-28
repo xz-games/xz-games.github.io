@@ -65,7 +65,7 @@ sun.shadow.radius = 1.4;
 scene.add(sun);
 const hemi = new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72);
 scene.add(hemi);
-const fill = new THREE.DirectionalLight(0xc7d2e0, 1.16);
+const fill = new THREE.DirectionalLight(0xc7d2e0, 0.58);
 /* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
 const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
 scene.add(rim);
@@ -3175,8 +3175,11 @@ function superPt(a, rx, rz, n) {
   return [Math.sign(c) * Math.pow(Math.abs(c), pw) * rx,
     Math.sign(s) * Math.pow(Math.abs(s), pw) * rz];
 }
-/* 沿 y 放样：secs = [{y, rx, rz, cx, cz, n}]，y 单调递增 */
+/* 沿 y 放样：secs = [{y, rx, rz, cx, cz, n, rzf, rzb}]，y 单调递增
+   rzf / rzb = 前半（-z，胸腹面）/ 后半（+z，背面）各自的进深，
+   让人体不是一根对称的香肠：胸往前鼓、背往后鼓、腰腹收、臀往后坐 */
 function loftGeo(secs, radial, sub, capA, capB) {
+  for (const s of secs) { if (s.rzf == null) s.rzf = s.rz; if (s.rzb == null) s.rzb = s.rz; }
   const m = secs.length, R = radial;
   const P = i => secs[Math.max(0, Math.min(m - 1, i))];
   const rings = [];
@@ -3192,11 +3195,17 @@ function loftGeo(secs, radial, sub, capA, capB) {
     }
   }
   rings.push({ y: secs[m - 1].y, rx: secs[m - 1].rx, rz: secs[m - 1].rz, cx: secs[m - 1].cx || 0, cz: secs[m - 1].cz || 0, n: Math.max(2, secs[m - 1].n || 2) });
+  const spt = (s, a) => {
+    const c = Math.cos(a), sn = Math.sin(a), pw = 2 / (s.n || 2);
+    const rz = sn >= 0 ? (s.rzb == null ? s.rz : s.rzb) : (s.rzf == null ? s.rz : s.rzf);
+    return [Math.sign(c) * Math.pow(Math.abs(c), pw) * s.rx,
+      Math.sign(sn) * Math.pow(Math.abs(sn), pw) * rz];
+  };
   const pos = [], uv = [], idx = [], NR = rings.length;
   for (let i = 0; i < NR; i++) {
     const s = rings[i];
     for (let j = 0; j <= R; j++) {
-      const p = superPt(j / R * Math.PI * 2, s.rx, s.rz, s.n);
+      const p = spt(s, j / R * Math.PI * 2);
       pos.push(p[0] + s.cx, s.y, p[1] + s.cz); uv.push(j / R, i / (NR - 1));
     }
   }
@@ -3208,7 +3217,7 @@ function loftGeo(secs, radial, sub, capA, capB) {
     const base = pos.length / 3;
     pos.push(s.cx, s.y, s.cz); uv.push(.5, flip ? 0 : 1);
     for (let j = 0; j <= R; j++) {
-      const p = superPt(j / R * Math.PI * 2, s.rx, s.rz, s.n);
+      const p = spt(s, j / R * Math.PI * 2);
       pos.push(p[0] + s.cx, s.y, p[1] + s.cz); uv.push(j / R, flip ? 0 : 1);
     }
     for (let j = 0; j < R; j++) {
@@ -3230,40 +3239,67 @@ function loftGeo(secs, radial, sub, capA, capB) {
    背面朝镜头，所以背阔的展开、肩胛的隆起、脊柱那道浅沟都要做出来。
    y 以“肩-胯距”为单位（0 = 胯，1 = 肩），半径是真实米数（按 0.55m 肩胯距） */
 const BODY_G = (function () {
+  /* rzf = 前面（胸腹，-z）进深，rzb = 后面（背、臀，+z）进深。
+     胸往前鼓、肩胛和臀往后鼓、腰腹收，截面不再是左右对称的椭圆。 */
   const g = loftGeo([
-    { y: -0.175, rx: 0.088, rz: 0.068, cz: 0.012, n: 2.6 },   /* 裆底 */
-    { y: -0.105, rx: 0.146, rz: 0.101, cz: 0.014, n: 2.5 },   /* 臀 */
-    { y: -0.020, rx: 0.168, rz: 0.107, cz: 0.010, n: 2.4 },   /* 大转子（最宽） */
-    { y: 0.100, rx: 0.160, rz: 0.103, cz: 0.004, n: 2.3 },
-    { y: 0.220, rx: 0.146, rz: 0.096, cz: 0.000, n: 2.3 },    /* 腰最细 */
-    { y: 0.340, rx: 0.150, rz: 0.100, cz: -0.004, n: 2.35 },
-    { y: 0.460, rx: 0.157, rz: 0.108, cz: -0.008, n: 2.45 },  /* 下肋 */
-    { y: 0.580, rx: 0.166, rz: 0.115, cz: -0.010, n: 2.55 },  /* 背阔最宽 */
-    { y: 0.700, rx: 0.180, rz: 0.119, cz: -0.010, n: 2.6 },   /* 胸 */
-    { y: 0.820, rx: 0.206, rz: 0.118, cz: -0.008, n: 2.7 },   /* 肩胛（肩线要比胸宽出一截，手臂才有肩头可插） */
-    { y: 0.920, rx: 0.200, rz: 0.109, cz: -0.004, n: 2.7 },   /* 锁骨 */
-    { y: 1.000, rx: 0.170, rz: 0.095, cz: 0.002, n: 2.5 },    /* 肩峰 / 斜方 */
-    { y: 1.060, rx: 0.116, rz: 0.078, cz: 0.006, n: 2.3 },
-    { y: 1.120, rx: 0.072, rz: 0.060, cz: 0.008, n: 2.2 }     /* 颈根 */
-  ], 26, 3, true, false);
-  /* 背面雕刻：脊柱浅沟、两侧竖脊肌、肩胛骨、臀部中缝 */
-  const p = g.attributes.position;
+    { y: -0.175, rx: 0.092, rzf: 0.064, rzb: 0.072, cz: 0.012, n: 2.6 },   /* 裆底 */
+    { y: -0.105, rx: 0.150, rzf: 0.092, rzb: 0.124, cz: 0.010, n: 2.5 },   /* 臀（往后坐） */
+    { y: -0.020, rx: 0.170, rzf: 0.098, rzb: 0.114, cz: 0.008, n: 2.4 },   /* 大转子（最宽） */
+    { y: 0.100, rx: 0.162, rzf: 0.094, rzb: 0.106, cz: 0.004, n: 2.3 },
+    { y: 0.220, rx: 0.139, rzf: 0.092, rzb: 0.098, cz: 0.000, n: 2.3 },    /* 腰最细 */
+    { y: 0.340, rx: 0.148, rzf: 0.098, rzb: 0.104, cz: -0.002, n: 2.35 },
+    { y: 0.460, rx: 0.164, rzf: 0.110, rzb: 0.112, cz: -0.004, n: 2.45 },  /* 下肋 */
+    { y: 0.580, rx: 0.180, rzf: 0.114, rzb: 0.122, cz: -0.004, n: 2.55 },  /* 背阔最宽 */
+    { y: 0.700, rx: 0.190, rzf: 0.138, rzb: 0.112, cz: -0.004, n: 2.6 },   /* 胸（前凸最多） */
+    { y: 0.820, rx: 0.206, rzf: 0.120, rzb: 0.126, cz: -0.002, n: 2.7 },   /* 肩胛（后凸） */
+    { y: 0.920, rx: 0.200, rzf: 0.100, rzb: 0.114, cz: 0.000, n: 2.7 },    /* 锁骨 */
+    { y: 1.000, rx: 0.170, rzf: 0.082, rzb: 0.096, cz: 0.004, n: 2.5 },    /* 肩峰 / 斜方 */
+    { y: 1.060, rx: 0.116, rzf: 0.068, rzb: 0.078, cz: 0.008, n: 2.3 },
+    { y: 1.120, rx: 0.072, rzf: 0.058, rzb: 0.062, cz: 0.010, n: 2.2 }     /* 颈根 */
+  ], 30, 3, true, false);
+  /* 表面雕刻：后面（脊柱沟、竖脊肌、肩胛、臀沟），前面（胸肌、胸骨沟、腹肌、腹沟）。
+     同时把这些凹处压暗一点顶点色，做出"肉不是一块板"的体积感 */
+  const p = g.attributes.position, col = g.attributes.color;
+  const G2 = (a, b) => Math.exp(-Math.pow(a / b, 2));
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (z <= 0.02) continue;
-    const bx = Math.abs(x);
-    /* 脊柱沟：只在脊柱两侧各 2.6cm 内压进去，深 9mm */
-    const furrow = Math.exp(-Math.pow(bx / 0.030, 2)) * Math.exp(-Math.pow((y - 0.55) / 0.34, 2));
-    /* 竖脊肌：脊柱两侧各一条纵向隆起 */
-    const erector = Math.exp(-Math.pow((bx - 0.052) / 0.032, 2)) * Math.exp(-Math.pow((y - 0.50) / 0.30, 2));
-    /* 肩胛：偏上、偏外的一块平缓隆起 */
-    const scap = Math.exp(-Math.pow((bx - 0.086) / 0.055, 2)) * Math.exp(-Math.pow((y - 0.790) / 0.075, 2));
-    /* 臀沟 */
-    const crease = Math.exp(-Math.pow(x / 0.026, 2)) * Math.exp(-Math.pow((y + 0.045) / 0.075, 2));
-    let dz = -0.009 * furrow + 0.006 * erector + 0.007 * scap - 0.010 * crease;
-    p.setZ(i, z + dz * (z > 0.05 ? 1 : z / 0.05));
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), bx = Math.abs(x);
+    let shade = 1;
+    if (z > 0.02) {
+      /* 背面 */
+      const furrow = G2(bx, 0.030) * Math.exp(-Math.pow((y - 0.55) / 0.34, 2));          /* 脊柱沟 */
+      const erector = G2(bx - 0.052, 0.032) * Math.exp(-Math.pow((y - 0.50) / 0.30, 2)); /* 竖脊肌 */
+      const lat = G2(bx - 0.118, 0.045) * Math.exp(-Math.pow((y - 0.500) / 0.115, 2));   /* 背阔外沿 */
+      const scap = G2(bx - 0.086, 0.055) * Math.exp(-Math.pow((y - 0.790) / 0.075, 2));  /* 肩胛 */
+      const spineTop = G2(bx, 0.028) * Math.exp(-Math.pow((y - 0.93) / 0.09, 2));        /* 颈后沟 */
+      const glute = G2(bx - 0.058, 0.050) * Math.exp(-Math.pow((y + 0.095) / 0.070, 2)); /* 臀部两瓣 */
+      const crease = G2(x, 0.026) * Math.exp(-Math.pow((y + 0.045) / 0.075, 2));         /* 臀沟 */
+      const dz = -0.014 * furrow + 0.009 * erector + 0.009 * lat + 0.013 * scap
+        - 0.007 * spineTop + 0.013 * glute - 0.013 * crease;
+      p.setZ(i, z + dz * (z > 0.05 ? 1 : z / 0.05));
+      shade = 1 - 0.40 * furrow - 0.34 * spineTop - 0.40 * crease;
+    } else if (z < -0.02) {
+      /* 正面（胸腹）：z 越负越朝前，凸起就是 z 更负 */
+      const pec = G2(bx - 0.064, 0.048) * Math.exp(-Math.pow((y - 0.722) / 0.068, 2));   /* 胸肌 */
+      const pecLow = G2(bx - 0.058, 0.050) * Math.exp(-Math.pow((y - 0.655) / 0.045, 2));/* 胸肌下缘饱满 */
+      const sternum = G2(bx, 0.017) * Math.exp(-Math.pow((y - 0.745) / 0.115, 2));        /* 胸骨沟 */
+      const absU = G2(bx - 0.036, 0.032) * Math.exp(-Math.pow((y - 0.360) / 0.058, 2));  /* 上腹 */
+      const absL = G2(bx - 0.038, 0.034) * Math.exp(-Math.pow((y - 0.235) / 0.050, 2));  /* 下腹 */
+      const linea = G2(bx, 0.014) * Math.exp(-Math.pow((y - 0.300) / 0.150, 2));          /* 腹白线 */
+      const obl = G2(bx - 0.108, 0.040) * Math.exp(-Math.pow((y - 0.290) / 0.120, 2));    /* 腹外斜 */
+      const ribs = G2(bx - 0.090, 0.055) * Math.exp(-Math.pow((y - 0.480) / 0.075, 2));   /* 下部肋骨 */
+      const dz = 0.014 * pec + 0.008 * pecLow - 0.006 * sternum + 0.007 * absU
+        + 0.005 * absL - 0.005 * linea + 0.005 * obl + 0.004 * ribs;
+      p.setZ(i, z - dz * (z < -0.05 ? 1 : -z / 0.05));
+      shade = 1 - 0.34 * sternum - 0.30 * linea;
+    }
+    /* 越靠侧面的地方压暗一点，背才不是一块平涂的板 */
+    const rxHere = 0.10 + 0.10 * Math.min(1, Math.max(0, (y + 0.18) / 1.0));
+    const sideT = Math.min(1, Math.pow(bx / rxHere, 3));
+    shade *= 1 - 0.16 * sideT;
+    if (col) { const c = col.getX(i) * shade; col.setXYZ(i, c, c, c); }
   }
   p.needsUpdate = true;
+  if (col) col.needsUpdate = true;
   g.computeVertexNormals();
   return g;
 })();
@@ -3842,8 +3878,8 @@ function syncClimber(G) {
     {
       const sgnA = (A.x > b.x ? 1 : -1);
       if (hand) {
-        ball(shoulderRoot.clone().addScaledVector(side, -sgnA * 0.004 * BS),
-          0.050 * BS, MAT.jacket, 1.02, 1.06, 0.98);
+        ball(shoulderRoot.clone().addScaledVector(side, -sgnA * 0.012 * BS).addScaledVector(up, 0.006 * BS),
+          0.058 * BS, MAT.jacket, 1.10, 1.02, 1.00);
       } else {
         const anchor = pelvisP.clone().addScaledVector(side, sgnA * 0.030 * BS);
         seg(anchor, A, 0.078 * BS, MAT.pants, torch);
@@ -3986,7 +4022,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v73';
+  d.textContent = '3D v74';
   document.body.appendChild(d);
   return d;
 })();
