@@ -93,6 +93,14 @@ function t(k, v) {
 }
 function G(g) { return g === 'unknown' ? '—' : t(g); }
 
+/* 开始按钮的可用状态：摄像头和识别模型都好了才放开。
+   摄像头 / 模型是异步来的，所以每次它们就绪都要回来同步一次，否则按钮会一直灰着。 */
+function syncStart() {
+  if (S.state !== 'idle') return;
+  UI.btnStart.disabled = !(camReady && landmarker);
+  UI.btnStart.textContent = t('btnStart');
+}
+
 function applyLang() {
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
   document.title = t('docTitle');
@@ -112,8 +120,7 @@ function applyLang() {
   if (S.state === 'idle') {
     UI.big.textContent = t('bigIdle');
     UI.sub.textContent = t('subIdle');
-    UI.btnStart.disabled = !(camReady && landmarker);
-    UI.btnStart.textContent = t('btnStart');
+    syncStart();
     UI.stat.textContent = !camReady ? t('camOff') : (!landmarker ? t('loading') : (hands.length ? t('see') : t('noHand')));
   } else if (S.state === 'result') {
     UI.btnStart.textContent = t('watching');
@@ -200,6 +207,7 @@ async function startCam() {
     UI.btnCam.style.display = 'none';
     UI.btnStop.style.display = '';
     UI.camwrap.classList.remove('off');
+    syncStart();
   } catch (e) {
     showErr(t('errCam', { e: (e && e.message ? e.message : e) }));
   }
@@ -235,6 +243,7 @@ async function startModel() {
     });
     UI.stat.textContent = camReady ? t('idle') : t('camOff');
     if (S.state === 'idle') UI.sub.textContent = t('subIdle');
+    syncStart();
   } catch (e) {
     UI.stat.textContent = t('modelFail');
     showErr(t('errModel', { e: String(e && e.message || e).slice(0, 200) }));
@@ -284,8 +293,7 @@ function motionNow(now) {
 
 function toIdle() {
   S.state = 'idle';
-  UI.btnStart.disabled = false;
-  UI.btnStart.textContent = t('btnStart');
+  syncStart();
   UI.bar.style.width = '0%';
 }
 
