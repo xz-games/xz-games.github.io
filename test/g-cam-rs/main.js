@@ -1,19 +1,20 @@
 /* 掌心对决 PALM DUEL —— 摄像头读手的石头剪刀布
-   思路：MediaPipe HandLandmarker 给 21 个手部关键点 → 算每根手指伸直度 → 判拳/掌/剪；
-   出拳前（倒数 3 秒）持续采样，用它猜你「要出什么」，再决定我出什么。
-   v1 */
+   玩法：手跟着往下点三下（像真的数 1 2 3），我在旁边跟你一起数；
+   数到三就出，我在你出手的同一帧读完你的手形，然后出克制你的那一手 —— 100%，不掷骰子。
+   v2 */
 const $ = (s) => document.querySelector(s);
 const cv = $('#stage'), ctx = cv.getContext('2d');
 const video = $('#cam');
 const UI = {
   big: $('#big'), sub: $('#sub'), taunt: $('#taunt'), stat: $('#stat'),
   sYou: $('#sYou'), sAi: $('#sAi'), bar: $('#bar > i'), hud: $('#hud'),
-  btnStart: $('#btnStart'), btnCam: $('#btnCam'), err: $('#err'), hint: $('#hint')
+  btnStart: $('#btnStart'), btnCam: $('#btnCam'), err: $('#err'), hint: $('#hint'),
+  beats: $('#beats')
 };
 
 const GEST = { rock: '石头', paper: '布', scissors: '剪刀', unknown: '—' };
-const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };   // key 赢 value
-const COUNTER = { rock: 'paper', paper: 'scissors', scissors: 'rock' };
+const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };   /* key 赢 value */
+const COUNTER = { rock: 'paper', paper: 'scissors', scissors: 'rock' }; /* 克 key 的 */
 
 /* ---------------- 画布 ---------------- */
 let W = 0, H = 0, DPR = 1;
@@ -39,7 +40,7 @@ function fingerExtended(lm, name) {
   return dTip > dPip * 1.06 && dTip > dMcp * 1.22;
 }
 
-/* 返回 {g, conf, fingers:[bool x5], openness} */
+/* 返回 {g, conf, fingers:[bool x4], thumb, openness} */
 function classify(lm) {
   if (!lm || lm.length < 21) return { g: 'unknown', conf: 0, fingers: [], openness: 0 };
   const f = {
@@ -54,8 +55,7 @@ function classify(lm) {
   const palm = d2(lm[0], lm[9]) || 1e-6;
   const openness = Math.min(1.5, n + (f.thumb ? .5 : 0)) / 4.5;
   let g = 'unknown', conf = 0;
-  if (n === 0 && !f.thumb) g = 'rock';
-  else if (n === 0 && f.thumb) g = 'rock';
+  if (n === 0) g = 'rock';
   else if (n >= 4) g = 'paper';
   else if (n === 2 && f.index && f.middle) g = 'scissors';
   else if (n === 2 && f.ring && f.pinky) g = 'scissors';   /* 手背朝镜头时 */
@@ -74,6 +74,34 @@ function openMargin(lm, palm, g) {
   let s = 0;
   for (const t of tips) s += d2(c, lm[t]) / palm;
   return Math.min(1, (s / tips.length) / 1.7);
+}
+
+/* ---------------- 数拍：手腕上下点 ---------------- */
+/* 手腕（和中指根）的纵向位置，取最近 0.9 秒的最高/最低当摆幅，中间值做中位线。
+   这样手在画面上下哪个位置都行，只认“来回点”的动作，静静举着不会误报。 */
+function makeBob() { return { ybuf: [], down: false, beats: 0, last: -1e9, amp: 0, base: 0, span: 0 }; }
+function bobReset(b) { b.ybuf.length = 0; b.down = false; b.beats = 0; b.last = -1e9; b.amp = 0; b.base = 0; b.span = 0; }
+function bobFeed(b, lm, now) {
+  const palm = d2(lm[0], lm[9]);
+  if (!(palm > 0.012)) return 0;
+  const y = (lm[0].y * 0.6 + lm[9].y * 0.4);
+  b.ybuf.push({ t: now, y });
+  while (b.ybuf.length && now - b.ybuf[0].t > 900) b.ybuf.shift();
+  let mn = 1e9, mx = -1e9;
+  for (const o of b.ybuf) { if (o.y < mn) mn = o.y; if (o.y > mx) mx = o.y; }
+  b.span = mx - mn;
+  b.base = (mn + mx) / 2;
+  /* 摆幅太小（手静静举着、或只是轻微抖）不算数 */
+  if (b.span < 0.022) { b.down = false; b.amp = 0; return 0; }
+  const h = Math.max(0.006, b.span * 0.16);
+  b.amp = (y - b.base) / b.span;
+  let beat = 0;
+  if (!b.down && y > b.base + h) b.down = true;
+  else if (b.down && y < b.base - h) {
+    b.down = false;
+    if (now - b.last > 130) { b.last = now; b.beats++; beat = 1; }
+  }
+  return beat;
 }
 
 /* ---------------- 摄像头 + 识别 ---------------- */
@@ -111,6 +139,7 @@ async function startModel() {
       runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minTrackingConfidence: .5
     });
     UI.stat.textContent = camReady ? '待机' : '摄像头未开';
+    if (S.state === 'idle') UI.sub.textContent = IDLE_SUB;
   } catch (e) {
     modelErr = e;
     UI.stat.textContent = '识别模型加载失败';
@@ -124,13 +153,15 @@ function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'
 
 /* ---------------- 游戏状态 ---------------- */
 const S = {
-  state: 'idle',              // idle | count | shoot | result
+  state: 'idle',              /* idle | sync | throw | result */
   t: 0, round: 0, you: 0, ai: 0,
-  samples: [],                // 倒数期间的采样 {t,g,conf}
+  samples: [],                /* 倒数/出拳期间采样 {t,g,conf} */
   pred: null, predConf: 0,
-  youG: null, aiG: null, verdict: '', locked: false,
+  youG: null, aiG: null, verdict: '',
   history: []
 };
+const BOB = makeBob();
+const IDLE_SUB = '手跟着往下点三下，数到三就出。你出的那一下我全看得见——所以我总能出克你的。';
 
 function gestureNow() {
   if (window.__CAM && window.__CAM.fakeGesture) return window.__CAM.fakeGesture;
@@ -147,33 +178,50 @@ function dominant(list) {
   return best ? { g: best, share: n / tot } : null;
 }
 
-function startRound() {
-  if (S.state === 'count' || S.state === 'shoot') return;
-  S.state = 'count'; S.t = 0; S.t0 = performance.now(); S.samples = []; S.pred = null; S.predConf = 0;
-  S.youG = null; S.aiG = null; S.verdict = '';
-  UI.btnStart.disabled = true;
-  UI.big.textContent = '3';
-  UI.sub.textContent = '举手、别急着变——我在看你手腕怎么沉';
-  UI.taunt.textContent = '';
-  UI.bar.style.width = '0%';
+function setBeats(n) {
+  const dots = UI.beats ? UI.beats.querySelectorAll('i') : [];
+  dots.forEach((d, i) => d.classList.toggle('on', (i % 3) < n));
 }
 
-function decideAI() {
-  const pred = dominant(S.samples);
-  const readIt = pred && Math.random() < 0.62;
-  let ai;
-  if (readIt) ai = COUNTER[pred.g];
-  else ai = ['rock', 'paper', 'scissors'][(Math.random() * 3) | 0];
-  S.pred = pred ? pred.g : null;
-  S.predConf = pred ? pred.share : 0;
-  S.readIt = !!readIt;
-  return ai;
+function startRound() {
+  if (S.state === 'sync' || S.state === 'throw') { toThrow(); return; }
+  if (!camReady || !landmarker) { UI.sub.textContent = '等摄像头和识别模型准备好再开始…'; return; }
+  if (S.state === 'result') return;
+  S.state = 'sync'; S.t = 0; S.t0 = performance.now();
+  S.samples = []; S.pred = null; S.predConf = 0;
+  S.youG = null; S.aiG = null; S.verdict = '';
+  bobReset(BOB);
+  UI.btnStart.disabled = true;
+  UI.btnStart.textContent = '直接出';
+  UI.big.textContent = '3';
+  UI.sub.textContent = '手跟着往下点三下：一、二、三，数到三就出';
+  UI.taunt.textContent = '';
+  UI.bar.style.width = '0%';
+  UI.beats.style.opacity = '1';
+  S.beats = 0;
+  setBeats(0);
+}
+
+function toThrow() {
+  if (S.state === 'throw' || S.state === 'result') return;
+  S.state = 'throw'; S.t = 0; S.t0 = performance.now(); S.samples = [];
+  UI.big.textContent = '出！';
+  UI.sub.textContent = '';
+  UI.taunt.textContent = '';
+  setBeats(3);
+}
+
+/* 我这一手：100% 克制你 */
+function decideAI(youG) {
+  if (!youG || youG === 'unknown') return ['rock', 'paper', 'scissors'][(Math.random() * 3) | 0];
+  return COUNTER[youG];
 }
 
 function resolve() {
   const win = dominant(S.samples.filter(s => s.g !== 'unknown'));
   S.youG = win ? win.g : 'unknown';
-  S.aiG = decideAI();
+  S.aiG = decideAI(S.youG);
+  S.pred = S.youG;
   S.state = 'result'; S.t = 0; S.t0 = performance.now();
   if (S.youG === 'unknown') {
     S.verdict = 'none';
@@ -181,27 +229,28 @@ function resolve() {
   else if (BEATS[S.youG] === S.aiG) { S.verdict = 'win'; S.you++; }
   else { S.verdict = 'lose'; S.ai++; }
   UI.sYou.textContent = S.you; UI.sAi.textContent = S.ai;
-  if (S.pred) {
-    UI.taunt.textContent = (S.readIt ? '我读到你要出「' + GEST[S.pred] + '」（' +
-      Math.round(S.predConf * 100) + '% 把握），所以出「' + GEST[S.aiG] + '」' :
-      '你手上没露底，我就随便出「' + GEST[S.aiG] + '」');
+  if (S.youG === 'unknown') {
+    UI.taunt.textContent = '没看清你的手，这一把不算';
   } else {
-    UI.taunt.textContent = '没读到你蓄拳的样子，随便出「' + GEST[S.aiG] + '」';
+    UI.taunt.textContent = '我看你出「' + GEST[S.youG] + '」，就出「' + GEST[S.aiG] + '」——这一手克制你';
   }
   if (S.verdict === 'win') { UI.big.textContent = '你赢'; UI.sub.textContent = '我出 ' + GEST[S.aiG] + '，你出 ' + GEST[S.youG]; }
   else if (S.verdict === 'lose') { UI.big.textContent = '我赢'; UI.sub.textContent = '我出 ' + GEST[S.aiG] + '，你出 ' + GEST[S.youG]; }
   else if (S.verdict === 'draw') { UI.big.textContent = '平'; UI.sub.textContent = '都是 ' + GEST[S.aiG]; }
   else { UI.big.textContent = '没看清'; UI.sub.textContent = '手要在画面里、五指分开一点'; }
   UI.bar.style.width = '100%';
+  UI.beats.style.opacity = '0';
+  S.beats = 0;
+  setBeats(0);
 }
 
-/* 键盘兜底（模型挂了也能试流程） */
+/* 键盘兜底（模型挂了也能试流程）：按一下直接出 */
 const KEYS = { KeyR: 'rock', KeyP: 'paper', KeyS: 'scissors' };
 window.addEventListener('keydown', (e) => {
   if (KEYS[e.code]) {
     window.__CAM = window.__CAM || {};
     window.__CAM.fakeGesture = { g: KEYS[e.code], conf: 1, openness: 1 };
-    if (S.state === 'idle') startRound();
+    if (S.state === 'idle') { startRound(); toThrow(); }
   }
   if (e.code === 'Space' && S.state === 'idle') startRound();
 });
@@ -226,13 +275,12 @@ function loop(now) {
     } catch (e) { }
   }
   draw(now);
-  tick(dt);
+  tick(dt, now);
   requestAnimationFrame(loop);
 }
 
 function draw(now) {
   ctx.clearRect(0, 0, W, H);
-  /* 背景：镜头画面铺满，左右镜像 */
   const vw = video.videoWidth, vh = video.videoHeight;
   if (camReady && vw) {
     const scale = Math.max(W / vw, H / vh);
@@ -242,7 +290,6 @@ function draw(now) {
     ctx.globalAlpha = .55;
     ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
     ctx.restore();
-    /* 压暗，让文字看得清 */
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgba(8,12,16,.72)');
     g.addColorStop(.5, 'rgba(8,12,16,.35)');
@@ -251,11 +298,8 @@ function draw(now) {
   } else {
     ctx.fillStyle = '#0a0f14'; ctx.fillRect(0, 0, W, H);
   }
-  /* 手骨架：只在待机/倒数/出拳时显示，结果页让位给文字 */
   const lm = window.__CAM && window.__CAM.fakeGesture ? null : hands[0];
   if (lm && S.state !== 'result' && !(window.__CAM && window.__CAM.hideSkel)) drawHand(lm, vw, vh);
-  /* 倒数进度条 */
-  if (S.state === 'count' || S.state === 'shoot') UI.bar.style.width = Math.min(100, (S.t / 3) * 100) + '%';
 }
 
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
@@ -265,11 +309,10 @@ function drawHand(lm, vw, vh) {
   let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
   for (const p of lm) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const bw = Math.max(1e-3, x1 - x0), bh = Math.max(1e-3, y1 - y0);
-  const boxW = Math.min(W * 0.62, H * 0.36), boxH = boxW * 1.15;
+  const boxW = Math.min(W * 0.62, H * 0.30), boxH = boxW * 1.15;
   const k = Math.min(boxW / bw, boxH / bh);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const tx = W / 2, ty = H * 0.68;
-  /* 归一化坐标 → 屏幕（横向镜像） */
   const sx = (p) => tx - (p.x - cx) * k, sy = (p) => ty + (p.y - cy) * k;
   const cur = classify(lm);
   ctx.lineWidth = 4; ctx.lineCap = 'round';
@@ -284,7 +327,6 @@ function drawHand(lm, vw, vh) {
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(240,255,252,.92)';
   for (const p of lm) { ctx.beginPath(); ctx.arc(sx(p), sy(p), 4, 0, 6.283); ctx.fill(); }
-  /* 手势标签贴在掌心旁边 */
   if (cur.g !== 'unknown') {
     const p = lm[9];
     ctx.font = '600 17px system-ui,PingFang SC';
@@ -294,40 +336,49 @@ function drawHand(lm, vw, vh) {
   }
 }
 
-function tick(dt) {
+function tick(dt, now) {
   if (S.state === 'idle') {
     const seen = hands.length && performance.now() - handSeenAt < 600;
     if (!camReady) { UI.stat.textContent = '摄像头未开'; return; }
     if (!landmarker) return;
     UI.stat.textContent = seen ? '看见手了' : '没看到手';
-    if (S.you || S.ai) {
-      UI.hint.textContent = '再来一局？点「开始一局」或按空格';
-    }
+    if (S.you || S.ai) UI.hint.textContent = '再来一局？点「开始一局」或按空格';
     return;
   }
-  if (S.state === 'count') {
-    const prev = S.t; S.t = (performance.now() - S.t0) / 1000;
-    const g = gestureNow();
-    S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
-    const n = Math.ceil(3 - S.t);
-    if (n !== Math.ceil(3 - prev) && n > 0) {
-      UI.big.textContent = String(n);
-      if (n === 2) UI.sub.textContent = '别抖了，我已经在读了';
-      if (n === 1) UI.sub.textContent = '……要出了';
-    }
-    /* 随读随显示（不剧透最终判定，只给压力） */
-    const d = dominant(S.samples.filter(s => s.t > 1.2));
-    if (d && d.share > .45 && S.t > 1.4) {
-      UI.taunt.textContent = '读到手形：' + GEST[d.g] + '（' + Math.round(d.share * 100) + '%…我再看看）';
-    }
-    if (S.t >= 3) { S.state = 'shoot'; S.t = 0; S.t0 = performance.now(); UI.big.textContent = '出！'; UI.sub.textContent = ''; UI.taunt.textContent = ''; }
-    return;
-  }
-  if (S.state === 'shoot') {
+  if (S.state === 'sync') {
     S.t = (performance.now() - S.t0) / 1000;
     const g = gestureNow();
-    S.samples.push({ t: 3 + S.t, g: g.g, conf: g.conf || 0 });
-    if (S.t >= 0.55) resolve();
+    const lm = hands[0];
+    if (lm) bobFeed(BOB, lm, now);
+    const nBeats = BOB.beats;
+    if (nBeats !== S.beats) {
+      S.beats = nBeats;
+      setBeats(Math.min(3, nBeats));
+      tweakBeatPulse();
+      UI.big.textContent = String(Math.min(3, nBeats));
+      UI.sub.textContent = nBeats >= 3 ? '出！' : '跟着点，还差 ' + (3 - nBeats) + ' 下';
+      if (nBeats >= 3) { toThrow(); return; }
+    }
+    /* 随读随显示 */
+    const d = dominant(S.samples.slice(-22));
+    if (g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
+    if (S.samples.length > 60) S.samples.splice(0, S.samples.length - 60);
+    if (d && d.share > .4) {
+      UI.taunt.textContent = '我在读你的手：' + GEST[d.g] + '（' + Math.round(d.share * 100) + '%），出什么我都接得住';
+    }
+    if (S.t > 5 && BOB.beats === 0) UI.sub.textContent = '手跟着往下点三下就行；不想数就再点一下按钮直接出';
+    return;
+  }
+  if (S.state === 'throw') {
+    S.t = (performance.now() - S.t0) / 1000;
+    const g = gestureNow();
+    if (g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
+    if (S.t >= 0.85) {
+      /* 前 0.22 秒还在挥手，丢掉，只看定住的那一段 */
+      const steady = S.samples.filter(s => s.t > 0.22);
+      if (steady.length >= 3) S.samples = steady;
+      resolve();
+    }
     return;
   }
   if (S.state === 'result') {
@@ -335,6 +386,7 @@ function tick(dt) {
     if (S.t >= 1.9) {
       S.state = 'idle';
       UI.btnStart.disabled = false;
+      UI.btnStart.textContent = '开始一局';
       UI.big.textContent = (S.you > S.ai ? '你领先' : S.you < S.ai ? '我领先' : '咬得很紧');
       UI.sub.textContent = '比分 ' + S.you + ' : ' + S.ai + ' · 点「开始一局」继续';
       UI.bar.style.width = '0%';
@@ -342,12 +394,21 @@ function tick(dt) {
   }
 }
 
+/* 打拍时界面抖一下 */
+function tweakBeatPulse() {
+  UI.big.animate([{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(6px) scale(1.06)' }, { transform: 'translateY(0) scale(1)' }],
+    { duration: 180, easing: 'ease-out' });
+}
+
 /* 调试口：没有摄像头也能灌关键点/手势 */
 window.__CAM = window.__CAM || {};
 window.__CAM.classify = classify;
 window.__CAM.feed = (lm) => { hands = [lm]; handSeenAt = performance.now(); };
-window.__CAM.state = () => ({ ...S, hands: hands.length });
+window.__CAM.state = () => ({ ...S, hands: hands.length, bob: { beats: BOB.beats, amp: BOB.amp, down: BOB.down } });
 window.__CAM.start = startRound;
+window.__CAM.ready = () => { const ok = !!(camReady && landmarker); return ok; };
+window.__CAM.throw = toThrow;
+window.__CAM.bob = { reset: () => bobReset(BOB), feed: (lm, t) => bobFeed(BOB, lm, t === undefined ? performance.now() : t) };
 
 /* 启动 */
 (async function boot() {
