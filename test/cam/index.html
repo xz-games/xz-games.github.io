@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>测试 · TEST</title>
+<style>
+  :root{
+    --ink:#2b3340; --ink2:#4a5568; --red:#b3372c; --redSoft:#c4665a;
+    --paper:#f2e9d5; --paper2:#f7f0e0; --rule:rgba(90,120,160,.10); --pencil:#6d6252;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    background-color:var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, var(--rule) 0 1px, transparent 1px 27px),
+      repeating-linear-gradient(90deg, rgba(90,120,160,.075) 0 1px, transparent 1px 27px),
+      radial-gradient(520px 340px at 12% 10%, rgba(122,92,48,.07), transparent 62%),
+      radial-gradient(620px 420px at 88% 92%, rgba(122,92,48,.08), transparent 66%);
+    color:var(--ink);
+    font-family:"Songti SC","STSong","SimSun","Times New Roman",serif;
+    padding:clamp(16px,3.4vh,40px) clamp(14px,3.6vw,46px) clamp(30px,6vh,64px);
+    -webkit-text-size-adjust:100%;
+  }
+  .sheet{ position:relative; width:min(1040px,100%); margin:0 auto; }
+  header{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+  .brand{ font-family:"Kaiti SC","KaiTi","STKaiti","Songti SC",serif;
+    font-size:clamp(32px,5.6vw,50px); font-weight:700; letter-spacing:.06em; line-height:1; position:relative; }
+  .brand::after{ content:""; position:absolute; left:-2px; right:8%; bottom:-8px; height:3px; background:var(--red); opacity:.5; border-radius:3px; transform:rotate(-.5deg); }
+  .brand small{ display:block; margin-top:10px; font-size:clamp(12px,1.5vw,15px); letter-spacing:.16em; color:var(--pencil); font-weight:400; }
+  .hbtns{ display:flex; gap:10px; align-items:center; }
+  .back,.langbtn{ font-family:"Kaiti SC","KaiTi",serif; font-size:14px; color:var(--red); background:none; cursor:pointer;
+    text-decoration:none; border:0; border-bottom:1px solid rgba(179,55,44,.35); padding-bottom:2px; }
+  .back:hover,.langbtn:hover{ border-bottom-color:var(--red); }
+
+  .lead{ margin:clamp(22px,3.4vh,34px) 0 0; max-width:70ch; font-size:15px; line-height:1.9; color:var(--ink2); }
+  .lead b{ color:var(--ink); border-bottom:2px solid rgba(179,55,44,.35); }
+
+  .cards{ margin-top:clamp(20px,3vh,28px); display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:clamp(18px,2.6vw,26px); }
+  a.card{ display:flex; flex-direction:column; text-decoration:none; color:inherit; position:relative;
+    background:var(--paper2); border:1.7px solid var(--ink); border-radius:3px 9px 4px 10px;
+    box-shadow:4px 5px 0 rgba(43,51,64,.14); transition:transform .16s ease, box-shadow .16s ease; }
+  a.card:hover{ transform:translateY(-4px); box-shadow:6px 9px 0 rgba(43,51,64,.18); }
+  a.card::before{ content:""; position:absolute; top:-9px; left:50%; margin-left:-34px; width:68px; height:18px;
+    background:rgba(206,186,142,.6); border:1px solid rgba(160,140,100,.32); transform:rotate(-1.6deg); z-index:2; }
+  .shot{ position:relative; aspect-ratio:16/10; overflow:hidden; border-bottom:1.4px solid rgba(43,51,64,.55); background:#e7dcc4; }
+  .shot img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .stamp{ position:absolute; top:10px; left:10px; font-family:"Kaiti SC","KaiTi",serif; font-size:11.5px; letter-spacing:.12em;
+    padding:3px 8px; background:rgba(247,240,224,.92); color:var(--red); border:1.3px solid var(--redSoft); border-radius:3px 6px 4px 5px; transform:rotate(-1.4deg); }
+  .txt{ padding:15px 17px 18px; flex:1; display:flex; flex-direction:column; }
+  .txt h3{ font-family:"Kaiti SC","KaiTi",serif; font-size:21px; line-height:1.35; }
+  .txt p{ margin:9px 0 14px; font-size:13.5px; line-height:1.78; color:#5b5344; }
+  .go{ display:inline-block; margin-top:auto; padding:11px 15px; align-self:flex-start; font-family:"Kaiti SC","KaiTi",serif;
+    font-size:14px; letter-spacing:.06em; color:var(--red); border:1.5px solid var(--redSoft); border-radius:5px 9px 6px 10px; background:rgba(255,255,255,.35); }
+  a.card:hover .go{ background:rgba(179,55,44,.09); }
+
+  .road{ margin-top:clamp(26px,4vh,40px); position:relative; border:1.7px solid var(--ink);
+    background:linear-gradient(180deg,#fbf5e7,#f5ecda); padding:clamp(16px,2.4vw,24px) clamp(16px,2.6vw,26px); }
+  .road::before{ content:""; position:absolute; left:-1px; top:-1px; width:58px; height:5px; background:var(--red); }
+  .road-k{ font-size:11.5px; letter-spacing:.14em; color:var(--red); }
+  .road h2{ margin-top:8px; font-family:"Kaiti SC","KaiTi",serif; font-size:clamp(20px,2.7vw,25px); letter-spacing:.03em; }
+  .road p{ margin-top:9px; font-size:14px; line-height:1.85; color:var(--ink2); max-width:70ch; }
+  .road p b{ color:var(--ink); border-bottom:2px solid rgba(179,55,44,.35); }
+  .road-ideas{ margin-top:14px; display:flex; flex-wrap:wrap; gap:8px; }
+  .road-ideas a{ font-size:12.5px; line-height:1.2; color:var(--ink); text-decoration:none;
+    background:var(--paper2); border:1.4px solid rgba(43,51,64,.45); border-radius:999px; padding:6px 13px; transition:background .15s,border-color .15s; }
+  .road-ideas a:hover{ background:#fffdf6; border-color:var(--red); }
+  .road-go{ display:inline-block; margin-top:14px; font-size:13px; color:var(--red); text-decoration:none;
+    border-bottom:1.5px solid rgba(179,55,44,.4); padding-bottom:2px; }
+  footer{ margin-top:clamp(28px,5vh,50px); padding-top:16px; border-top:1.4px dashed rgba(43,51,64,.35);
+    font-size:12.5px; line-height:1.95; color:var(--pencil); }
+  footer a{ color:var(--red); text-decoration:none; border-bottom:1px solid rgba(179,55,44,.35); }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div class="brand">测试 · TEST<small data-i18n="sub"></small></div>
+    <div class="hbtns">
+      <button class="langbtn" id="langBtn" type="button">中文</button>
+      <a class="back" href="../../" data-i18n="back"></a>
+    </div>
+  </header>
+
+  <p class="lead" data-i18n="lead"></p>
+
+  <div class="cards">
+    <a class="card" href="../../game-palm.html">
+      <div class="shot"><span class="stamp" data-i18n="s1"></span><img src="../../cover-palm.jpg" alt="Palm Duel"></div>
+      <div class="txt">
+        <h3 data-i18n="t1"></h3>
+        <p data-i18n="d1"></p>
+        <span class="go" data-i18n="go"></span>
+      </div>
+    </a>
+    <a class="card" href="../g-gun/?v=11">
+      <div class="shot"><span class="stamp" data-i18n="s2"></span><img src="../shot-g-gun.jpg" alt="Hand Gun"></div>
+      <div class="txt">
+        <h3 data-i18n="t2"></h3>
+        <p data-i18n="d2"></p>
+        <span class="go" data-i18n="go"></span>
+      </div>
+    </a>
+  </div>
+
+  <section class="road">
+    <div class="road-k" data-i18n="rdK"></div>
+    <h2 data-i18n="rdH"></h2>
+    <p data-i18n="rdP"></p>
+    <div class="road-ideas">
+      <a href="../../#talk" data-i18n="rd1"></a>
+      <a href="../../#talk" data-i18n="rd2"></a>
+      <a href="../../#talk" data-i18n="rd3"></a>
+      <a href="../../#talk" data-i18n="rd4"></a>
+      <a href="../../#talk" data-i18n="rd5"></a>
+    </div>
+    <a class="road-go" href="../../#talk" data-i18n="rdGo"></a>
+  </section>
+
+  <footer data-i18n="foot"></footer>
+</div>
+<script>
+var TXT = {
+  zh: {
+    sub: '摄像头 · 两个还在调的试验',
+    back: '回首页 ▸',
+    lead: '这两个都是用<b>摄像头</b>玩的：不用手柄、不用点屏幕，摄像头看着你，<b>手就是控制器</b>。都在调手感和识别，随时会变，别当正式版玩。',
+    s1: '石头剪刀布', t1: '掌心对决 · PALM DUEL',
+    d1: '把手伸到镜头前，跟着往下点三下数到三就出。它每一帧都在读你出的是什么，然后出克制你的那一手——百分百猜中，你赢不了它。这是给你看方向的演示。',
+    s2: '打靶', t2: '指尖手枪 · HAND GUN',
+    d2: '手比成手枪，指尖指到屏幕哪儿，红点就在哪儿。手腕不用动，把枪口往上抬就是开枪（往左往右转不算）。三十秒一轮，打会飘的靶。',
+    go: '进去玩 ▸',
+    rdK: '方向 · 接下来做什么',
+    rdH: '摄像头这条线，是我接下来要走的方向',
+    rdP: '这两个不是终点，是给方向做的样本。接下来做什么，我想听玩过的你来说——想玩什么、哪里别扭、哪个想法更值得做，都行。点下面的想法就跳到首页的留言框。',
+    rd1: '手势切水果', rd2: '隔空打乒乓', rd3: '用手接住掉下来的东西', rd4: '用身体躲障碍', rd5: '手势弹琴 / 打鼓',
+    rdGo: '去首页留言，说你想玩什么 ▸',
+    foot: '页面里只有摄像头画面在你自己设备上算，不上传。都还在做，会变。'
+  },
+  en: {
+    sub: 'CAMERA · TWO EXPERIMENTS IN PROGRESS',
+    back: 'HOME ▸',
+    lead: 'Both of these are played with the <b>camera</b>: no controller, no tapping the screen. The camera watches you and <b>your hand is the controller</b>. Feel and tracking are still being tuned — expect changes.',
+    s1: 'ROCK PAPER SCISSORS', t1: 'Palm Duel',
+    d1: 'Hold your hand up, count to three, throw. It reads your hand every frame and answers with the move that beats yours — 100%, you cannot win. It is a demo of the direction.',
+    s2: 'SHOOTING RANGE', t2: 'Hand Gun',
+    d2: 'Make a finger gun and the red dot sits where your fingertip points. Keep your wrist still and swing the muzzle up to fire (turning left or right does not count). Thirty seconds, moving targets.',
+    go: 'PLAY ▸',
+    rdK: 'DIRECTION · WHAT COMES NEXT',
+    rdH: 'The camera is where I am heading next',
+    rdP: 'These two are not the destination, they are samples of the direction. What should come next is something I want to hear from people who played them — what you want to play, what felt off, which idea is worth the time. Tap an idea to jump to the comment box on the home page.',
+    rd1: 'Fruit ninja with your hand', rd2: 'Air ping-pong', rd3: 'Catch falling things', rd4: 'Dodge with your body', rd5: 'Hand piano / drums',
+    rdGo: 'Leave a note on the home page ▸',
+    foot: 'The camera video never leaves your device — it is computed locally. Everything here is still being built and will change.'
+  }
+};
+var LANG = 'en';
+try { var s = localStorage.getItem('xzLang2'); if (s === 'zh' || s === 'en') LANG = s; } catch (e) { }
+function applyLang() {
+  var d = TXT[LANG] || TXT.en;
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  document.title = LANG === 'zh' ? '测试 · 用摄像头玩的东西' : 'Test · camera experiments';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+    var k = el.getAttribute('data-i18n');
+    if (d[k] != null) el.innerHTML = d[k];
+  });
+  document.getElementById('langBtn').textContent = LANG === 'zh' ? 'EN' : '中文';
+  try { localStorage.setItem('xzLang2', LANG); } catch (e) { }
+}
+document.getElementById('langBtn').addEventListener('click', function () {
+  LANG = LANG === 'zh' ? 'en' : 'zh';
+  applyLang();
+});
+applyLang();
+</script>
+</body>
+</html>
