@@ -228,25 +228,29 @@ function pushHist(now, p) {
   while (hist.length && now - hist[0].t > 420) hist.shift();
 }
 /* ---------------- 开枪判定 ----------------
-   三条路任意一条成立就开火，都是「想开枪」的自然动作：
-   ① 抬手：一帧之内指尖往上一跳（1.8% 屏高以上）—— 最快、跟帧率无关；
-   ② 抬手：250ms 内整体抬了 2.2% 屏高，而且方向是往上不是横扫；
-   ③ 扣扳机：食指快速弯下去（指尖到手腕的距离相对食指根缩短 30%）。
-   判定用没平滑过的原始指尖，不然轻轻一抖会被中值+平滑吃掉。 */
+   规则（照用户说的）：**手腕的位置不用动，手绕着手腕这一圈往上转（枪口抬起）才算开枪。**
+   所以判定的是「手的朝向转了多少度」，不是「位置移动了多少」：
+   取「手腕 lm[0] → 食指根 lm[5]」这条轴（用食指根不用指尖，手指屈伸不会晃到它），
+   比较两个时刻这条轴的夹角 Δθ。判据：
+     ① 230ms 内转过 10°（转得多的话给到 420ms / 20°）；
+     ② 转速 ≥ 40°/秒（慢慢把手转过去不算，免得瞄准的时候自己开枪）；
+     ③ 是往上转的（朝上的程度不能变差，防止手往下压也开枪）。
+   整只手平移上去：手腕和食指根一起动，Δθ≈0 → 不会误开火。
+   另外一条路：扣扳机（食指快速弯下去）。
+   判定用没平滑过的原始数据，不然轻轻一抖会被中值+平滑吃掉。 */
 const rawHist = [], restHist = [];
 /* 识别偶尔会「跳点」：指尖突然跑到别处，再一帧跳回真指尖。
    跳回来的那一下是往上的，以前就被当成「抬枪」→ 误开火。
    所以先做一次合理性闸：一帧移动超过 16% 屏宽 = 不可能是手在动，直接丢掉这一帧，
    并在 200ms 内不许开火，等它稳回真指尖。 */
 let lastGoodRaw = null, glitchUntil = 0;
-/* 开枪判定看的是**手腕**（lm[0]）在屏幕上的位置，不是指尖。
-   原因：手侧着的时候，手腕只要稍微转一下，指尖在画面里就会跑出很大一段（指尖离手腕远），
-   以前就把这种「转手」当成「抬手」了。手腕是转轴，转手时它几乎不动，
-   而真要抬手（整只手往上冲）手腕一定跟着上去。 */
-function pushRaw(now, tip, wrist, q) {
+/* 开枪判定看的是**手腕到食指根这条轴的朝向**，不是任何点的位置。
+   手腕转一下轴就转，整只手平移轴不动——正好对上用户要的手感。 */
+function pushRaw(now, tip, wrist, q, ax, ay) {
   if (lastGoodRaw) {
-    const d = Math.max(Math.hypot(tip.x - lastGoodRaw.x, tip.y - lastGoodRaw.y),
-      Math.hypot(wrist.x - lastGoodRaw.wx, wrist.y - lastGoodRaw.wy));
+    /* 跳点闸只看手腕：整只手突然跳到别处才算跳点。
+       指尖不参与——扣扳机时指尖本来就会跑一大段，那是正常动作。 */
+    const d = Math.hypot(wrist.x - lastGoodRaw.wx, wrist.y - lastGoodRaw.wy);
     if (d > .16) {
       glitchUntil = now + 220;
       lastGoodRaw = null;          /* 重新锚定，下一帧当新的起点 */
@@ -254,7 +258,9 @@ function pushRaw(now, tip, wrist, q) {
     }
   }
   lastGoodRaw = { t: now, x: tip.x, y: tip.y, wx: wrist.x, wy: wrist.y };
-  rawHist.push({ t: now, x: tip.x, y: tip.y, wx: wrist.x, wy: wrist.y, q });
+  const an = Math.hypot(ax, ay);
+  const ang = Math.atan2(-ay, ax);      /* 轴在画面里的朝向（y 朝上为正） */
+  rawHist.push({ t: now, x: tip.x, y: tip.y, wx: wrist.x, wy: wrist.y, q, ax, ay, an, ang });
   restHist.push({ t: now, x: wrist.x, y: wrist.y });
   while (rawHist.length && now - rawHist[0].t > 420) rawHist.shift();
   while (restHist.length && now - restHist[0].t > 900) restHist.shift();
@@ -262,63 +268,49 @@ function pushRaw(now, tip, wrist, q) {
 let noFlickUntil = 0;   /* 扣扳机开完枪后，把「食指伸直回位」那一下屏蔽掉 */
 function resetRaw() { rawHist.length = 0; restHist.length = 0; lastGoodRaw = null; glitchUntil = 0; }
 function medOf2(arr) { const s = arr.slice().sort((a, b) => a - b); return s[s.length >> 1]; }
-/* 抬手 = 从「手停着的地方」往上抬一截。
-   关键是「起点必须是手真正停留的位置」：最近 0.8 秒里手停在哪（中位数），
-   跟这次抬起来的起点差不多，才算真的抬手。
-   识别跳点再跳回原位时，起点是那个错点，而手停着的地方是真指尖，两者差很远 → 不开火。 */
+function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+/* 转手腕 = 手绕手腕转角度。
+   两条路：
+     ① 抖一下：230ms 内转过 11°，转速过 85°/秒（抬枪口一下通常是 20~40°、200~300°/秒）；
+     ② 转得多：420ms 内转过 20°，转速过 60°/秒。
+   慢慢把手腕转过去（30°/秒 这种，瞄准时随手动）两条都不满足 → 不开枪。 */
+const FLICK_DEG = 11, FLICK_RATE = 85;
+const FLICK_DEG_BIG = 20, FLICK_RATE_BIG = 60;
 function flickUp(now) {
   if (now < noFlickUntil) return false;
   if (rawHist.length < 4) return false;
-  const n = rawHist.length;
-  const last = rawHist[n - 1];
-  /* 找这次抬枪的起点：最近 230ms 里、比当前位置低（y 更大）至少 2.2% 的那个点。
-     时间窗故意短：慢慢抬手 1 秒才升 2% 这种情况，230ms 内只升了 0.5% → 不算开枪。
-     真要开枪（抖一下）2% 以上基本都在 100ms 内完成。 */
-  const lastY = last.wy;
-  let from = null;
-  for (let i = n - 1; i >= 0; i--) {
-    const b = rawHist[i];
-    if (now - b.t > 230) break;
-    if (b.wy - lastY >= .022) { from = b; break; }
-  }
-  if (!from) {
-    /* 幅度够大（5%）的抬升，给到 420ms 也算 */
+  const n = rawHist.length, last = rawHist[n - 1];
+  if (!(last.an > .03)) return false;      /* 手背对镜头时轴被压得太短，角度不可信 */
+  const deg = Math.PI / 180;
+  const find = (winMs, minDeg) => {
     for (let i = n - 1; i >= 0; i--) {
       const b = rawHist[i];
-      if (now - b.t > 420) break;
-      if (b.wy - lastY >= .05) { from = b; break; }
+      if (now - b.t > winMs) break;
+      if (!(b.an > .03)) continue;
+      const d = angDiff(last.ang, b.ang) / deg;
+      if (Math.abs(d) >= minDeg) return { b, d };
     }
-  }
-  if (!from) return false;
-  /* 速度也要够：抬升速度得快过 11.5% 屏高/秒（慢慢把手抬起来不在这个量级） */
+    return null;
+  };
+  let hit = find(230, FLICK_DEG);
+  let rate = FLICK_RATE;
+  if (!hit) { hit = find(420, FLICK_DEG_BIG); rate = FLICK_RATE_BIG; }
+  if (!hit) return false;
+  const from = hit.b;
+  /* 转速要够：慢慢把手转过去（瞄准时顺手一动）不该开枪 */
   const dtf = Math.max(.05, (last.t - from.t) / 1000);
-  if ((last.wy - from.wy) / dtf > -.115) return false;
-  /* 起点得是「刚才手停着的地方」 */
-  const ys = [], xs = [];
-  for (const b of restHist) {
-    if (now - b.t > 800) continue;
-    ys.push(b.y); xs.push(b.x);
-  }
-  if (ys.length < 6) return false;
-  if (Math.abs(from.wy - medOf2(ys)) > .016) return false;
-  /* 抬枪前那一瞬间手得是停住的：不然「手指从弯变直」这种回位动作会被当成抬手 */
+  if (Math.abs(hit.d) / dtf < rate) return false;
+  /* 得是往上转：朝上的程度不能变差（往下压手、横甩都不算） */
+  const uF = -from.ay / from.an, uL = -last.ay / last.an;
+  if (uL - uF < -.06) return false;
+  /* 转之前手得是稳的：角度没在乱跳（排除识别跳点） */
   const pre = [];
-  for (const b of restHist) { const d = from.t - b.t; if (d >= 0 && d <= 260) pre.push(b.y); }
-  if (pre.length >= 4 && (Math.max.apply(null, pre) - Math.min.apply(null, pre)) > .012) return false;
-  /* 手指在屈伸的时候（比如扣完扳机把食指伸直）指尖也会往上走，但那不是「抬手」 */
-  let qLo = 9, qHi = 0;
-  for (const b of rawHist) {
-    if (now - b.t > 420) continue;
-    if (b.q < qLo) qLo = b.q;
-    if (b.q > qHi) qHi = b.q;
+  for (const b of rawHist) { const d = from.t - b.t; if (d >= 0 && d <= 320 && b.an > .03) pre.push(b.ang); }
+  if (pre.length >= 4) {
+    let lo = 9, hi = -9;
+    for (const a of pre) { if (a < lo) lo = a; if (a > hi) hi = a; }
+    if (hi - lo > 35 * deg) return false;
   }
-  if (qHi - qLo > .5) return false;
-  let qOld = null;
-  for (let i = n - 1; i >= 0; i--) { if (now - rawHist[i].t >= 190) { qOld = rawHist[i].q; break; } }
-  if (qOld != null && Math.abs(last.q - qOld) > .6) return false;
-  /* 是往上，不是横扫 */
-  const restX = medOf2(xs);
-  if (Math.abs(last.wx - restX) > Math.abs(last.wy - from.wy) * 1.7) return false;
   return true;
 }
 /* 扣扳机：跟 0.2 秒前比，食指「一下子」弯了才算（慢慢把手指收起来不算） */
@@ -462,7 +454,8 @@ function readHand(now) {
   const rawW = mapAim(w0.x, w0.y);
   const dw = Math.max(1e-4, Math.hypot(m5.x - w0.x, m5.y - w0.y));
   const q = Math.hypot(t8.x - w0.x, t8.y - w0.y) / dw;   /* 食指伸得越直越大；扣下去就变小 */
-  pushRaw(now, rawM, rawW, q);
+  /* 手腕→食指根这条轴（摄像头坐标）：开枪判定只看它的朝向转了多少度 */
+  pushRaw(now, rawM, rawW, q, m5.x - w0.x, m5.y - w0.y);
 
   const tip = smoothTip(g.tip.x, g.tip.y);      /* 中值后的指尖（摄像头坐标） */
   const m = mapAim(tip.x, tip.y);               /* 映射到屏幕 */
