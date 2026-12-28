@@ -1133,7 +1133,7 @@
   }
 
   function applyLevel(L, custom, preserve=false) {
-    liveQueued=false; drag=null;
+    liveQueued=false; stopAll(); endHold();
     if(!preserve)clearHistory();
     resetFlightUI(preserve && state.mode==='play');
     trail.visible=true;
@@ -1178,7 +1178,7 @@
     seedPlacePoint();
     drag=null;
     P.add.textContent='放置';
-    if(panelMode==='play'){updateCamera();syncDepth();paintPlaneMark();}
+    if(panelMode==='play'){panelScroll.scrollTop=0;updateCamera();syncDepth();paintPlaneMark();}
     renderList();
     sel = -1; paintSel();
     if (typeof syncLevelBar === 'function') syncLevelBar();
@@ -1261,7 +1261,7 @@
     routeLabel.dataset.tone = ok ? 'hit' : pvBody ? 'draft' : 'base';
     routeLabel.textContent = (pvBody ? '试摆' : '当前') + ' · ' +
       (r.walls ? '反弹 ' + r.walls + ' 次 · ' : '') + outcome + ' · ' + note;
-    el.fire.textContent = pvBody ? '按原布局发射' : '按空格 · 发射';
+    el.fire.textContent = pvBody ? '按原布局发射' : touchUI()?'发射':'按空格 · 发射';
     el.fire.classList.toggle('original', !!pvBody);
     P.add.classList.toggle('pending', !!pvBody);
     P.add.textContent = pvBody ? '确认放置' : sel>=0||lvSel>=0 ? '应用改动' : '放置';
@@ -1307,63 +1307,122 @@
   }
 
   /* ───────── 输入 ───────── */
-  let drag = null;
-  canvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0) { drag=null; return; }
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, moved:0,
-      threshold:e.pointerType==='touch'?14:5, grip:grip(e)};
-    canvas.setPointerCapture(e.pointerId);
-  });
-  function dragPoint(e) {
-    const a=drag.grip, p=onPlane(e,a.plane);
-    if(!p)return;
-    putPoint(p.add(a.offset));syncDepth();
+  /* 单指手势只在离开按下点一定距离后才启动。双指接管后等手指全部离开。 */
+  const fingers=new Map();
+  let drag=null,pinch=null,pendingDrag=null,dragFrame=0;
+  const lens=document.getElementById('touch-pos');
+  const touchUI=()=>document.body.classList.contains('touch-ui');
+  function stopGesture(){
+    drag=null;pendingDrag=null;lens.hidden=true;
+    if(dragFrame)cancelAnimationFrame(dragFrame);
+    dragFrame=0;
   }
-  canvas.addEventListener('pointermove', e => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    drag.x = e.clientX; drag.y = e.clientY;
-    drag.moved += Math.abs(dx) + Math.abs(dy);
-    if(drag.grip) {
-      if(drag.moved>drag.threshold)dragPoint(e);
+  function stopAll(){
+    stopGesture();fingers.clear();pinch=null;
+  }
+  function fingerSpan(){
+    const [a,b]=fingers.values();
+    return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+  }
+  function zoomTo(dist){
+    cam.dist=Math.max(88,Math.min(280,dist));
+    updateCamera();
+    if(panelMode==='play')syncDepth();
+  }
+  function moveBody(e){
+    const a=drag.grip,p=onPlane(e,a.plane);
+    if(!p)return;
+    if(a.pick!==undefined){selectBody(a.pick);delete a.pick;}
+    const position=p.add(a.offset);
+    const next=position.toArray().map(v=>bounded(Math.round(v)));
+    if(coord.some((field,i)=>+field.value!==next[i])){putPoint(position);syncDepth();}
+    if(!drag.touch)return;
+    lens.textContent='X '+next[0]+'   Y '+next[1]+'   Z '+next[2];
+    lens.hidden=false;
+    const maxX=sidePanel()?P.panel.getBoundingClientRect().left:innerWidth;
+    const maxY=bottomPanel()?P.panel.getBoundingClientRect().top:innerHeight;
+    const left=Math.max(4,Math.min(maxX-lens.offsetWidth-4,e.clientX-lens.offsetWidth/2));
+    const top=e.clientY<76?e.clientY+44:e.clientY-74;
+    lens.style.transform='translate('+Math.round(left)+'px,'+Math.round(Math.min(maxY-38,top))+'px)';
+  }
+  function flushDrag(){
+    dragFrame=0;
+    if(drag?.grip&&pendingDrag)moveBody(pendingDrag);
+    pendingDrag=null;
+  }
+  canvas.addEventListener('pointerdown',e=>{
+    const touch=e.pointerType==='touch';
+    if(e.button!==0)return;
+    const x=e.clientX,y=e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+    if(touch){
+      fingers.set(e.pointerId,{x,y});
+      if(fingers.size>1 || !e.isPrimary){
+        stopGesture();
+        if(fingers.size===2)pinch={span:fingerSpan(),dist:cam.dist};
+        return;
+      }
+    }else if(fingers.size)return;
+    const hit=touch&&state.mode==='play'&&state.phase!=='replay'?touchAt(e):null;
+    drag={id:e.pointerId,x,y,sx:x,sy:y,touch,hit,moved:false,grip:grip(e,hit)};
+  });
+  canvas.addEventListener('pointermove',e=>{
+    const x=e.clientX,y=e.clientY;
+    if(fingers.has(e.pointerId)){
+      fingers.set(e.pointerId,{x,y});
+      if(pinch){
+        if(fingers.size===2)zoomTo(pinch.dist*pinch.span/fingerSpan());
+        return;
+      }
+    }
+    if(!drag||e.pointerId!==drag.id)return;
+    if(!drag.moved && Math.hypot(x-drag.sx,y-drag.sy)<(drag.touch?9:5))return;
+    drag.moved=true;
+    if(drag.grip){
+      if(drag.touch){
+        pendingDrag={clientX:x,clientY:y};
+        if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);
+      } else moveBody(e);
+    }else{
+      cam.yaw-=(x-drag.x)*.0052;
+      cam.pitch=Math.max(-1.15,Math.min(1.15,cam.pitch+(y-drag.y)*.0042));
+    }
+    drag.x=x;drag.y=y;
+  });
+  function releaseFinger(e) {
+    if(!fingers.delete(e.pointerId))return;
+    if(!fingers.size)pinch=null;
+    else if(fingers.size===2)pinch={span:fingerSpan(),dist:cam.dist};
+  }
+  canvas.addEventListener('pointerup',e=>{
+    releaseFinger(e);
+    if(!drag||e.pointerId!==drag.id)return;
+    const d=drag;
+    if(dragFrame)cancelAnimationFrame(dragFrame);
+    flushDrag();stopGesture();
+    if(d.moved){
+      if(panelMode==='play'){updateCamera();syncDepth();}
       return;
     }
-    if (drag.moved > drag.threshold) {
-      cam.yaw -= dx * .0052;
-      cam.pitch = Math.max(-1.15, Math.min(1.15, cam.pitch + dy * .0042));
-    }
+    if(state.mode!=='play'||state.phase==='done'||state.phase==='replay')return;
+    if(d.grip&&d.grip.pick===undefined)return;
+    const hit=d.touch?d.hit:bodyAt(e);
+    if(hit){
+      if(panelMode!=='play')openPanel('play');
+      if(hit.own)selectBody(hit.idx);else selectLevelBody(hit.idx);
+    }else if(sel>=0||lvSel>=0)closePanel();
+    else if(panelMode==='play')pickPoint(d.touch?{clientX:d.sx,clientY:d.sy}:e);
   });
-  canvas.addEventListener('pointerup', e => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const d=drag;drag=null;
-    if (d.grip) { if(d.moved>d.threshold)syncDepth(); return; }
-    if (d.moved > d.threshold) {
-      if (panelMode==='play'){updateCamera();syncDepth();}
-      return;
-    }
-    if (state.mode !== 'play' || state.phase==='done'||state.phase==='replay') return;
-    const hit = bodyAt(e);
-    if (hit) {
-      if (panelMode !== 'play') openPanel('play');
-      if (hit.own) selectBody(hit.idx); else selectLevelBody(hit.idx);
-    } else if (sel >= 0 || lvSel >= 0) {
-      closePanel();
-    } else if (panelMode === 'play') pickPoint(e);
-  });
-  const stopDrag = e => {if(drag && e.pointerId===drag.id)drag=null;};
-  canvas.addEventListener('pointercancel',stopDrag);
-  canvas.addEventListener('lostpointercapture',stopDrag);
+  function cancelPointer(e){
+    releaseFinger(e);
+    if(drag?.id===e.pointerId)stopGesture();
+  }
+  canvas.addEventListener('pointercancel',cancelPointer);
+  canvas.addEventListener('lostpointercapture',cancelPointer);
+  window.addEventListener('blur',stopAll);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoomTo(cam.dist+e.deltaY*.09);},{passive:false});
 
-  canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(88, Math.min(280, cam.dist + e.deltaY * .09)); if(panelMode==="play"){ updateCamera();syncDepth(); } }, { passive: false });
-  let pinch = null;
-  canvas.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
-  canvas.addEventListener('touchmove', e => {
-    if (e.touches.length === 2 && pinch) {
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      cam.dist = Math.max(88, Math.min(280, cam.dist * (pinch / d))); pinch = d;
-    }
-  }, { passive: true });
-  canvas.addEventListener('touchend', () => { pinch = null; if(panelMode==='play'){ updateCamera();syncDepth(); } });
 
   el.fire.addEventListener('click', fire);
   window.addEventListener('keydown', e => {
@@ -1468,7 +1527,7 @@
     } else {
       P.ttl.textContent = sel >= 0
         ? '改第 ' + (sel + 1) + ' 颗天体'
-        : '摆天体 · 还剩 ' + Math.max(0, maxCores() - state.placed.length) + ' 颗';
+        : (touchUI()?'剩余 ':'摆天体 · 还剩 ') + Math.max(0, maxCores() - state.placed.length) + ' 颗';
       P.info.textContent = sel >= 0
         ? '改强度 / 坐标后点「应用改动」——半径会跟着强度自己变。要拆掉就在下面列表里点「删」。'
         : '初速固定 ' + VLAUNCH + '，改不了。想让球更有劲，就把排斥天体摆在炮口后面。';
@@ -1600,13 +1659,15 @@
   });
 
   function openPanel(m) {
+    if(wantsTouch)enableTouchUI();
     panelMode = m;
     if (m === 'play') { sel = lvSel = -1; paintSel(); }
     P.panel.style.display = 'block';
     P.reset.hidden=m==='edit';showHistory();
-    frameLayout();
     P.panel.classList.toggle('playing',m==='play');
     document.body.classList.add('placing');
+    panelScroll.scrollTop=0;
+    frameLayout();updateCamera();
     depthRow.hidden=m!=='play';
     placementHint.hidden=true;
     if (m==='play') { syncDepth(); P.panel.scrollTop=0; reportPlacement(); }
@@ -1621,7 +1682,7 @@
     paintPlaneMark();
   }
   function closePanel() {
-    panelMode = null;drag=null;document.body.classList.remove('placing');
+    panelMode = null;stopGesture();endHold();document.body.classList.remove('placing');
     P.panel.style.display = 'none';
     frameLayout();
     P.panel.classList.remove('mini');
@@ -1971,6 +2032,7 @@
     depth.setAttribute('aria-label', k === undefined ? '沿视线调远近' : 'XYZ'[k]+' 轴坐标');
   }
   function reportPlacement() {
+    quickFire.disabled=!!pvBody||state.phase!=='aim';
     const obj = activeBody();
     let msg = '';
     if (obj) {
@@ -2004,13 +2066,8 @@
     }
   }
   depth.addEventListener('input', moveDepth);
-  for(const step of [-1,1]) {
-    document.getElementById(step<0?'depth-less':'depth-more').onclick = () => {
-      editGroup=null;depth.value = +depth.value + step; moveDepth();
-    };
-  }
 
-  // 只拖动已选球和试摆球，拖其它区域依然转镜头。偏移量防止按住边缘时球心跳到指尖。
+  // 按下时保留偏移，拖动边缘时球心不会跳到手指下面。
   function rayFor(e) {
     camera.updateMatrixWorld();
     pickRay.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);
@@ -2026,13 +2083,49 @@
     if(Math.abs(ray.direction.dot(plane.normal))<.025) return null;
     return ray.intersectPlane(plane,new V());
   }
-  function grip(e) {
-    if (panelMode !== 'play' || state.phase !== 'aim') return null;
-    const b=activeBody();
-    if(!b || !rayFor(e).intersectsSphere(new T.Sphere(b.pos,Math.max(3.5,b.r)))) return null;
-    const plane=planeAt(b.pos), at=onPlane(e,plane);
-    return at ? {plane,offset:b.pos.clone().sub(at)} : null;
+  // 真正的球面优先。只有点在空白处，才扩展小天体的可触区域。
+  function touchAt(e){
+    const ray=rayFor(e);
+    const focal=innerHeight*camera.projectionMatrix.elements[5]/2;
+    let best=null,score=Infinity;
+    const center=new V(),sphere=new T.Sphere(),point=new V();
+    for(const b of bodies){
+      const depth=-center.copy(b.pos).applyMatrix4(camera.matrixWorldInverse).z;
+      if(depth<=0)continue;
+      sphere.set(b.pos,b.r);
+      const onSurface=ray.intersectSphere(sphere,point);
+      center.copy(b.pos).project(camera);
+      const dist=Math.hypot((center.x+1)*innerWidth/2-e.clientX,(1-center.y)*innerHeight/2-e.clientY);
+      if(!onSurface&&dist>Math.max(22,focal*b.r/depth+3))continue;
+      const priority=onSurface?point.distanceTo(camera.position):10000+dist;
+      if(priority<score){
+        const {placedIndex,lvIndex}=b.obj.userData;
+        score=priority;best={own:placedIndex!==undefined,idx:placedIndex??lvIndex,body:b,solid:!!onSurface};
+      }
+    }
+    return best;
   }
+  function grip(e,hit){
+    if(panelMode!=='play'||state.phase!=='aim')return null;
+    const touch=e.pointerType==='touch';
+    let b=activeBody(),pick;
+    if(touch && hit?.own && !pvBody && hit.body!==b && (hit.solid||!b)){
+      b=hit.body;pick=hit.idx;
+    }
+    if(!b)return null;
+    const ray=rayFor(e);
+    let r=Math.max(3.5,b.r);
+    if(touch){
+      const depth=-b.pos.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      r=Math.max(b.r,44*depth/(innerHeight*camera.projectionMatrix.elements[5]));
+      if(hit?.solid&&hit.body!==b&&!b.isPreview)return null;
+    }
+    if(!ray.intersectsSphere(new T.Sphere(b.pos,r)))return null;
+    const plane=planeAt(b.pos),at=onPlane(e,plane);
+    return at?{plane,offset:b.pos.clone().sub(at),pick}:null;
+  }
+
+
   function pickPoint(e) {
     if (state.phase === 'done') return;
     const k=normalAxis();
@@ -2087,6 +2180,8 @@
     const action=panelMode==='edit'?'输入坐标后点放置。':picked?'拖动天体，实时移位。':
       auto?'点空白试摆，拖球后点放置。':'固定 '+ 'XYZ'[normalAxis()] +' 轴，拖球移位。';
     hint.textContent=action+(on?(auto?'底面投影':'平面网格')+'每格 5 单位。':'');
+    byId('touch-tip').textContent=panelMode==='edit'?'输入坐标放置天体 · 双指缩放':pvBody?'拖动试摆球 · 确认放置后生效':
+      picked?'拖动已选天体 · 双指缩放':'点空白试摆 · 拖动调视角 · 双指缩放';
     guide.visible=!!panelMode&&on;
     for(const {g} of Object.values(grids))g.visible=false;
     for(const line of [...dashLines,...dashDots])line.visible=!guide.visible;
@@ -2151,7 +2246,7 @@
     P.mu.value = Math.min(4000, Math.abs(mu)); P.muv.textContent = Math.abs(mu);
     if (P.rshow) P.rshow.textContent = r.toFixed(1);
     coord.forEach((c,i)=>{c.value=cfg.p[i];});
-    P.ttl.textContent = '改关卡自带 · ' + vistag(cfg);   // 只改标题文字，别把标题里的收起按钮冲掉
+    P.ttl.textContent = (touchUI()?'预设 · ':'改关卡自带 · ') + vistag(cfg);   // 只改标题文字，别把标题里的收起按钮冲掉
     P.add.textContent = '应用改动';
     P.info.textContent = '这是这一关自带的' + vistag(cfg) + '，现在也能改强度 / 坐标，半径按强度自己算。按 R 恢复本关原样。';
     paintRead({ kind: cfg.kind, mu: mu, r: r, p: cfg.p }, idx, '关卡自带 · ' + vistag({ kind: cfg.kind, mu: mu }));
@@ -2160,7 +2255,7 @@
   }
 
   window.addEventListener('resize', () => {
-    frameLayout();updateCamera();if(panelMode==='play')syncDepth();
+    stopAll();endHold();frameLayout();updateCamera();if(panelMode==='play')syncDepth();
     renderer.setSize(innerWidth, innerHeight, false);
   });
 
@@ -2203,7 +2298,7 @@
     const cur=snapshot();
     while(from.length && from[from.length-1].data===cur.data) from.pop();
     const entry=from.pop();
-    editGroup=null;drag=null;
+    editGroup=null;stopGesture();endHold();
     if (!entry) {showHistory();return;}
     to.push(cur);
     const value=JSON.parse(entry.data);
@@ -2450,6 +2545,104 @@
   }
 
 
+  const quickFire=byId('quick-fire'),panelScroll=byId('p-scroll');
+  const bottomPanel=()=>touchUI() && !!panelMode && innerHeight>=innerWidth;
+  const sidePanel=()=>touchUI() && !!panelMode && innerWidth>innerHeight;
+  function enableTouchUI(){
+    if(touchUI())return;
+    document.body.classList.add('touch-ui');
+    byId('p-rshow').nextElementSibling.textContent='网格间距 5 · 上滑查看更多';
+    byId('reset-row').prepend(P.clear);
+    P.panel.append(byId('p-actions'));
+    byId('radius-row').before(byId('power-row'));
+    byId('power-row').after(byId('p-planehint'));
+    for(const [select,texts] of [[P.kind,['吸引','排斥']],[P.plane,['自由','XZ · 锁 Y','XY · 锁 Z','YZ · 锁 X']]]){
+      [...select.options].forEach((opt,i)=>{opt.textContent=texts[i];});
+    }
+    if(!pvBody)el.fire.textContent='发射';
+    frameLayout();updateCamera();
+  }
+  let wantsTouch=navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches;
+  if(wantsTouch)enableTouchUI();
+  // 触控笔记本切换输入时，等面板下次开合后再调取景，按下瞬间不移动球心。
+  window.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch')wantsTouch=true;
+  },true);
+  window.addEventListener('click',()=>{if(wantsTouch&&!panelMode)enableTouchUI();});
+  byId('p-close').onclick=()=>{if(state.mode==='edit')setMode('play');else closePanel();};
+  quickFire.onclick=()=>{if(!pvBody && panelMode==='play')fire();};
+  // 快速拖动后的第一下轻点，在部分触屏浏览器中只有 pointerup，没有 click。
+  // 只对不会关闭面板的固定按钮主动响应，保留键盘激活，过滤同一次轻点的合成 click。
+  function touchButton(button){
+    let press=null,handled=false;
+    button.addEventListener('pointerdown',e=>{
+      handled=false;
+      press=e.pointerType==='touch'&&e.isPrimary&&!button.disabled
+        ?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+    });
+    button.addEventListener('pointercancel',()=>{press=null;});
+    button.addEventListener('pointermove',e=>{
+      if(press && Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;
+    });
+    button.addEventListener('pointerup',e=>{
+      const start=press;press=null;
+      if(!start||start.id!==e.pointerId||button.disabled)return;
+      const r=button.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+      handled=true;button.click();
+    });
+    button.addEventListener('click',e=>{
+      if(handled && e.detail>0){handled=false;e.preventDefault();e.stopImmediatePropagation();}
+    },true);
+  }
+  [undoBtn,redoBtn,gridBtn,P.add,byId('p-again')].forEach(touchButton);
+  // 按住深度按钮可连续微调。松开不再补一次，整次长按只记一笔。
+  let held=null;
+  function endHold(){
+    if(!held)return;
+    clearTimeout(held.timer);held=null;
+  }
+  for(const step of [-1,1]){
+    const button=byId(step<0?'depth-less':'depth-more');
+    let repeated=false;
+    const nudge=()=>{
+      const start=depth.value;
+      depth.value=+start+step;
+      if(depth.value===start)return false;
+      moveDepth();return true;
+    };
+    button.onpointerdown=e=>{
+      endHold();repeated=false;
+      if(e.pointerType!=='touch'||!e.isPrimary)return;
+      button.setPointerCapture(e.pointerId);
+      const tick=()=>{
+        if(!held||held.id!==e.pointerId||panelMode!=='play'){endHold();return;}
+        repeated=true;
+        if(nudge())held.timer=setTimeout(tick,112);
+        else endHold();
+      };
+      held={id:e.pointerId,timer:setTimeout(tick,390)};
+    };
+    button.onclick=e=>{
+      if(!repeated||e.detail===0){editGroup=null;nudge();}
+      repeated=false;
+    };
+    button.oncontextmenu=e=>e.preventDefault();
+    button.onlostpointercapture=button.onpointerup=button.onpointercancel=endHold;
+  }
+  window.addEventListener('blur',endHold);
+  document.addEventListener('visibilitychange',endHold);
+  seek.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'&&state.phase==='replay')setPlaying(false);
+  });
+  // 收起键盘后仍可直接拖放，面板在顶层只滚动中间的表单。
+  P.panel.addEventListener('focusin',e=>{
+    if(touchUI() && e.target.matches('input[type=number],input[type=text]')){
+      const input=e.target;
+      setTimeout(()=>{if(input===document.activeElement)input.scrollIntoView({block:'nearest'});},260);
+    }
+  });
+
   /* ───────── 主循环 ───────── */
   const clock = new T.Clock();
   let bucket = 0;
@@ -2466,12 +2659,20 @@
 
   function frameLayout() {
     const w=innerWidth,h=innerHeight;
+    if (touchUI() && panelMode) {
+      const box=P.panel.getBoundingClientRect();
+      const bottom=bottomPanel(), availW=bottom?w:box.left,availH=bottom?box.top:h;
+      const head=bottom?Math.min(65,availH*.2):0;
+      camera.zoom=Math.min(1,availW/h*1.05,(availH-head)/h*1.27);
+      camera.setViewOffset(w,h,(w-availW)*.5,(h-availH-head)*.5,w,h);
+      camera.updateProjectionMatrix();return;
+    }
     const bottom=w<=560 && h>=w;
     const right=panelMode && !bottom ? P.panel.offsetWidth+20 : 0;
     const top=panelMode && bottom ? Math.max(0,(h*.47-78)*.5) : 0;
     camera.zoom=Math.min(1, (w-right)/h*(bottom ? 1.04 : 1.13));
     const replay=state.phase==='replay';
-    if(replay && h<500)camera.zoom*=.83;
+    if(replay && h<500)camera.zoom*=touchUI() ? .91:.83;
     camera.setViewOffset(w,h,right*.5,replay?(h<500?20:26):top,w,h);
     camera.updateProjectionMatrix();
   }

@@ -300,10 +300,144 @@
   @media(max-width:365px){#p-tools button{padding:6px}.playrow{font-size:11px}#stamp{font-size:11px}}
 
   #build{font:10px ui-monospace,monospace;color:#859fba;display:block;margin-top:6px}
+  #touch-pos,#p-close,#quick-fire,#touch-tip{display:none}
+  #p-scroll,.split-fields{display:contents}
+  .touch-ui{overscroll-behavior:none;-webkit-touch-callout:none}
+  .touch-ui :is(button,select,#fire,#obtn){touch-action:manipulation;cursor:pointer}
+  .touch-ui #touch-pos:not([hidden]){display:block;position:fixed;z-index:8;top:0;left:0;pointer-events:none;
+    padding:7px 11px;border-radius:10px;color:#c9f6ff;border:1px solid #64c6de88;background:#091725f5;
+    white-space:pre;font:600 13px/1.3 ui-monospace,monospace;box-shadow:0 3px 12px #02081780}
+  .touch-ui #tip,.touch-ui #legend{display:none}
+  .touch-ui #topbar{gap:5px;top:calc(env(safe-area-inset-top) + 7px);right:calc(env(safe-area-inset-right) + 8px)}
+  .touch-ui #topbar button{min-height:41px;min-width:46px;padding:6px 11px;letter-spacing:0;font-size:13px;border-radius:13px}
+  .touch-ui #placeBtn{border-color:#5489ab;background:#122d46;color:#b4eeff}
+  .touch-ui #fire{bottom:calc(env(safe-area-inset-bottom) + 13px);height:52px;min-width:148px;
+    width:40vw;max-width:190px;background:#14304de8;font-size:16px;border-color:#71bddf;color:#d3f5ff}
+  .touch-ui #levels{bottom:calc(env(safe-area-inset-bottom) + 80px);gap:4px;max-width:none;left:50%;
+    transform:translateX(-50%);flex-wrap:nowrap}
+  .touch-ui #levels button{height:41px;width:min(45px,calc((100vw - 43px)/8));font-size:12px}
+  .touch-ui #levels button.on{background:#255276;border-color:#90d8ff}
+  .touch-ui #top{padding-left:calc(10px + env(safe-area-inset-left));padding-top:calc(15px + env(safe-area-inset-top))}
+  .touch-ui #aids button{min-height:37px}
+  .touch-ui #result-tools button,.touch-ui #obtn,.touch-ui #hall button{min-height:44px}
+  .touch-ui .hrow button{min-width:58px}
+  .touch-ui #transport{padding:6px 10px;bottom:calc(env(safe-area-inset-bottom) + 7px)}
+  .touch-ui #transport button,.touch-ui #transport select{min-height:40px;font-size:14px}
+  .touch-ui #transport #return-result{font-size:13px}
+  .touch-ui #transport #speed{padding:5px 4px;min-width:68px}
+  .touch-ui #transport #pause{min-width:59px}
+  .touch-ui .playrow+.playrow{margin-top:1px}
+  .touch-ui.placing :is(#topbar,#fire,#levels,#hint,#aimdir){display:none}
+  .touch-ui.placing #top{padding-right:8px;max-width:100vw;padding-top:calc(env(safe-area-inset-top) + 9px)}
+  .touch-ui.placing #aids{margin-top:4px}
+  .touch-ui.placing #touch-tip{display:block;font-size:12px;letter-spacing:.02em;color:#b5cde4;
+    line-height:1.4;text-shadow:0 1px 4px #000;margin-top:4px}
+  .touch-ui #aids:has(button:not([hidden]))+#touch-tip{display:none}
+  /* 固定工具和操作区。中间表单可以滚动，不会压住滑杆。 */
+  .touch-ui.placing #panel{
+    display:flex!important;flex-direction:column;gap:5px;overflow:hidden;padding:8px 10px 9px;
+    top:calc(env(safe-area-inset-top) + 6px);bottom:calc(env(safe-area-inset-bottom) + 6px);
+    right:calc(env(safe-area-inset-right) + 7px);left:auto;width:clamp(286px,45vw,366px);height:auto;
+    max-height:none;border-radius:16px;background:#0a1625f5;border-color:#345379}
+  .touch-ui #panel>*{flex-shrink:0}
+  .touch-ui #panel #p-scroll{display:block;flex:1 1 auto;min-height:0;overflow:auto;overflow-x:hidden;
+    scrollbar-width:thin;scrollbar-color:#365272 transparent;overscroll-behavior:contain;padding:0 1px}
+  .touch-ui #p-title{flex-wrap:nowrap;letter-spacing:0;margin:0;font-size:13px;color:#d1e8ff;gap:4px}
+  .touch-ui #p-ttl{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .touch-ui #p-close{display:block;color:#cce0f5;background:#142942;border:1px solid #385879;
+    border-radius:10px;font-family:inherit;font-size:22px}
+  .touch-ui #p-tools{gap:4px;flex-shrink:0}
+  .touch-ui #p-tools button{padding:4px 6px;min-width:41px;min-height:39px;font-size:12px}
+  .touch-ui #p-tools #p-close{font-size:23px;line-height:1}
+  .touch-ui #panel #p-route{font-size:12px;line-height:1.35;padding:6px 8px;margin:0}
+  .touch-ui #p-warn{font-size:12px;margin:0 0 5px;line-height:1.4}
+  .touch-ui #panel #p-read{display:none}
+  .touch-ui #panel .erowline,.touch-ui #panel #depth-row{gap:6px;margin:0 0 5px}
+  .touch-ui #panel .erowline label{min-width:auto;font-size:12px;color:#a7c1db;letter-spacing:0}
+  .touch-ui #panel .split-fields{display:grid;grid-template-columns:42fr 58fr;gap:9px}
+  .touch-ui #panel :is(.split-fields,.split-fields .erowline){min-width:0}
+  .touch-ui #panel :is(select,input[type=number],input[type=text]){font-size:16px;min-height:37px;
+    padding:4px 5px;min-width:0;flex:1;color:#d8edff}
+  .touch-ui #panel select{font-size:14px}
+  .touch-ui #panel :is(#depth-less,#depth-more){height:40px;width:42px;flex:none;font-size:20px;touch-action:none}
+  .touch-ui #panel :is(#depth-name,#depth-value){font-size:12px;color:#b7cee8;font-variant-numeric:tabular-nums}
+  .touch-ui #panel #depth-value{min-width:22px}
+  .touch-ui #panel #p-vis{font-size:11px!important;letter-spacing:0;margin:0!important}
+  .touch-ui #panel #p-muv{width:32px!important;font-variant-numeric:tabular-nums;font-size:13px!important}
+  .touch-ui #panel :is(#p-depth,#p-mu),.touch-ui #seek{-webkit-appearance:none;appearance:none;
+    touch-action:none;height:40px;min-width:0;border:0;border-radius:6px;
+    background:linear-gradient(to right,#6ccee9,#416185) center/100% 5px no-repeat}
+  .touch-ui #panel input[type=range]::-webkit-slider-thumb,.touch-ui #seek::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;height:24px;width:24px;background:#c9f3ff;
+    border:2px solid #82cee6;border-radius:50%;box-shadow:0 1px 7px #020b1b99}
+  .touch-ui #panel input[type=range]::-moz-range-thumb,.touch-ui #seek::-moz-range-thumb{
+    height:22px;width:22px;border-radius:50%;border:1px solid #82cee6;background:#c9f3ff}
+  .touch-ui #panel #p-actions{margin:0;gap:6px;background:none;box-shadow:none;position:static;
+    border-top:1px solid #223a56;padding-top:6px}
+  .touch-ui #p-actions button,.touch-ui #panel .ebtn,.touch-ui #p-list button{
+    font-size:13px;min-height:41px;padding:6px 8px;border-radius:11px;letter-spacing:.01em}
+  .touch-ui #p-actions button{min-height:44px}
+  .touch-ui #panel.playing #quick-fire{display:block;flex:1;white-space:nowrap;
+    border:1px solid #9cdff5;background:#9fdef4;color:#07233b;font-weight:600}
+  .touch-ui #panel.playing #quick-fire:disabled{background:#233f59;color:#96afc7;border-color:#34526c;opacity:.68}
+  .touch-ui #reset-row button{flex:1}
+  .touch-ui #p-list .erow{padding:5px 7px;font-size:12px;min-height:50px}
+  .touch-ui #p-list button{min-width:46px}
+  .touch-ui #panel #p-planehint,.touch-ui #p-info{font-size:12px;line-height:1.55;margin:0 0 5px}
+  .touch-ui #panel #p-planehint{display:none}
+  .touch-ui #panel #radius-row{padding:2px 0;min-height:21px}
+  .touch-ui #panel #radius-row span:last-child{margin-left:auto!important}
+  .touch-ui #panel #reset-row button{min-height:38px}
+  .touch-ui #p-title{font-weight:500}
+  .touch-ui #panel #p-rshow+span{font-size:11px!important;color:#86a1ba!important}
+  .touch-ui button:active:not(:disabled){filter:brightness(1.35)}
+  @media(orientation:portrait){
+    .touch-ui.placing #panel{left:50%;right:auto;transform:translateX(-50%);width:min(630px,calc(100vw - 12px));
+      bottom:calc(env(safe-area-inset-bottom) + 6px);top:auto;height:clamp(310px,48dvh,398px)}
+    .touch-ui #top{padding-right:9px}
+    .touch-ui #hint{margin-top:20px}
+    .touch-ui.inflight #aids{margin-top:22px}
+    .touch-ui.placing #aids{margin-top:4px}
+  }
+  @media(orientation:landscape){
+    .touch-ui.placing #top{max-width:calc(100vw - clamp(286px,45vw,366px) - 10px - env(safe-area-inset-right))}
+    .touch-ui #levels{left:calc(env(safe-area-inset-left) + 8px);transform:none;bottom:calc(env(safe-area-inset-bottom) + 13px)}
+    .touch-ui #fire{left:auto;right:calc(env(safe-area-inset-right) + 8px);transform:none;width:145px}
+    .touch-ui #levels button{width:clamp(33px,6vw,43px)}
+    .touch-ui #transport{max-width:calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+  }
+  @media(max-width:365px),(max-height:360px){
+    .touch-ui #topbar button{padding:5px 7px;min-width:41px}
+    .touch-ui.placing #panel{padding:6px 7px;gap:4px}
+    .touch-ui #panel .erowline label{font-size:11px}
+    .touch-ui #p-tools button{min-width:38px;min-height:37px}
+    .touch-ui #panel .split-fields{gap:6px}
+    .touch-ui #transport #return-result{padding:4px}
+    .touch-ui #panel .erowline{gap:4px}
+    .touch-ui #p-title{font-size:12px}
+  }
+  @media(orientation:landscape) and (max-height:500px){
+    .touch-ui.placing #panel{gap:4px;padding:5px 9px}
+    .touch-ui #panel .erowline,.touch-ui #panel #depth-row{margin-bottom:3px}
+    .touch-ui #panel #radius-row{padding:0}
+    .touch-ui #transport{width:min(710px,calc(100vw - 18px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+      padding:5px 8px}
+    .touch-ui #transport:not([hidden]){display:flex;gap:10px}
+    .touch-ui #transport .playrow{gap:6px;margin:0}
+    .touch-ui #transport b{display:none}
+    .touch-ui #transport .playrow+.playrow{flex:1;min-width:0}
+    .touch-ui #transport #stamp{font-size:11px;white-space:nowrap}
+    .touch-ui #return-result{white-space:nowrap}
+    .touch-ui #aimdir{display:none}
+    .touch-ui #hint{margin-top:6px;max-width:56vw}
+    .touch-ui #top{padding-right:5px}
+    .touch-ui #fire{height:43px}
+  }
+
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c"></canvas><div id="touch-pos" hidden aria-hidden="true"></div>
 
 <div id="top">
   <div id="lv">01 · 引力绕行</div>
@@ -312,7 +446,7 @@
 <div id="aids">
   <button id="compare" hidden aria-pressed="true" title="显示或隐藏上一发的虚线"><i></i>上一发<span id="difference"></span></button>
   <button id="forces" hidden aria-pressed="true" title="显示或隐藏受力箭头"><i></i><span id="dominant">受力</span></button>
-</div>
+</div><div id="touch-tip"></div>
 
 </div>
 <div id="topbar">
@@ -361,20 +495,20 @@
     <button id="grid" aria-pressed="true" title="显示或隐藏定位网格">网格</button>
     <button id="undo" title="撤销 Ctrl+Z" disabled>撤销</button>
     <button id="redo" title="重做 Ctrl+Y" disabled>重做</button>
+    <button id="p-close" aria-label="收起面板">×</button>
   </span></div>
   <div id="p-route" role="status"></div>
+  <div id="p-scroll">
   <div id="p-warn" hidden></div>
   <div id="p-read"></div>
-  <div class="erowline"><label>类型</label>
+  <div class="split-fields">
+  <div class="erowline"><label for="p-kind">类型</label>
     <select id="p-kind">
       <option value="attract">吸引（把球拉过来）</option>
       <option value="repel">排斥（把球推出去）</option>
     </select>
   </div>
-  <div class="erowline"><label>X</label><input id="p-x" type="number" step="1" value="0">
-    <label>Y</label><input id="p-y" type="number" step="1" value="0">
-    <label>Z</label><input id="p-z" type="number" step="1" value="0"></div>
-  <div class="erowline"><label>平面</label>
+  <div class="erowline"><label for="p-plane">平面</label>
     <select id="p-plane">
       <option value="auto">跟随镜头 · 自由试摆</option>
       <option value="xz">XZ 地面（只改 X、Z）</option>
@@ -382,6 +516,10 @@
       <option value="yz">YZ 侧面（只改 Y、Z）</option>
     </select>
   </div>
+  </div>
+  <div class="erowline"><label for="p-x">X</label><input id="p-x" type="number" step="1" value="0">
+    <label for="p-y">Y</label><input id="p-y" type="number" step="1" value="0">
+    <label for="p-z">Z</label><input id="p-z" type="number" step="1" value="0"></div>
   <div id="depth-row" hidden>
     <label for="p-depth" id="depth-name">近 ↔ 远</label>
     <button type="button" id="depth-less" aria-label="深度减一格">−</button>
@@ -390,13 +528,13 @@
     <output id="depth-value" for="p-depth">0</output>
   </div>
   <div id="p-planehint"></div>
-  <div class="erowline"><label>半径</label><span id="p-rshow" style="font-size:13px;color:#9fc4e2;font-variant-numeric:tabular-nums">4.6</span>
+  <div id="radius-row" class="erowline"><label>半径</label><span id="p-rshow" style="font-size:13px;color:#9fc4e2;font-variant-numeric:tabular-nums">4.6</span>
     <span style="font-size:10px;color:#5d7b95;margin-left:6px">由强度算出 · 不能单独改</span></div>
-  <div class="erowline"><label for="p-mu">强度</label><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
+  <div id="power-row" class="erowline"><label for="p-mu">强度</label><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
     <span id="p-muv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">1200</span><span id="p-vis" style="font-size:11px;color:#8fe0bd;margin-left:6px"></span></div>
   <div id="p-actions" class="erowline"><button class="ebtn" id="p-add">放置</button>
-    <button id="p-again" hidden>取消试摆</button><button class="ebtn" id="p-clear">清空</button></div>
-  <div class="erowline"><button class="ebtn" id="p-reset">本关复原</button></div>
+    <button id="p-again" hidden>取消试摆</button><button class="ebtn" id="p-clear">清空</button><button class="ebtn" id="quick-fire">发射</button></div>
+  <div id="reset-row" class="erowline"><button class="ebtn" id="p-reset">本关复原</button></div>
   <div id="p-list"></div>
   <div id="p-hr"></div>
   <div id="p-editonly">
@@ -414,7 +552,8 @@
     <div class="erowline"><button class="ebtn" id="p-play">试玩</button>
       <button class="ebtn" id="p-pub">发布到大厅</button></div>
   </div>
-  <div id="p-info"></div><small id="build">3D v27</small>
+  <div id="p-info"></div><small id="build">3D v28</small>
+  </div>
 </div>
 
 <div id="hall"><div id="hbox">
@@ -426,6 +565,6 @@
 
 <script src="lib/three.global.js?v=1"></script>
 <script src="../gwshare.js?v=1"></script>
-<script src="game.js?v=27"></script>
+<script src="game.js?v=28"></script>
 </body>
 </html>
