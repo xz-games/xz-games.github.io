@@ -184,12 +184,16 @@
         <div class="controls">
             <button class="btn" id="startBtn" data-i18n="start">开启摄像头</button>
             <div id="gaugeArea" style="display:none">
+                <div class="calibration-box" id="calibBox" style="margin-bottom:15px; border:1px solid var(--pencil); padding:10px; background:rgba(255,255,255,0.3);">
+                    <div id="calibText" data-i18n="calibHint">请先点击校准，并保持平静表情 3 秒</div>
+                    <button class="btn" id="calibBtn" style="font-size:14px; padding:8px; margin-top:8px;" data-i18n="calibrate">开始校准</button>
+                </div>
                 <div data-i18n="stress">紧张程度 / Stress Level:</div>
                 <div class="meter">
                     <div class="meter-bar" id="meterBar"></div>
                 </div>
                 <div class="result-panel" id="resultPanel" data-i18n="idle">准备就绪，请说出你的话...</div>
-                <button class="btn" id="scanBtn" data-i18n="scan">开始检测</button>
+                <button class="btn" id="scanBtn" data-i18n="scan" disabled>开始检测</button>
             </div>
         </div>
 
