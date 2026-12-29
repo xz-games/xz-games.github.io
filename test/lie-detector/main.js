@@ -26,7 +26,14 @@
             hint: '* 本工具通过摄像头捕捉面部细微表情（眨眼频率、视线稳定性、嘴部抽动等）来模拟压力分析。仅供娱乐，请勿用于严肃场合。',
             back: '返回测试列表 ▸',
             err: '摄像头启动失败：',
-            nosupport: '浏览器不支持摄像头'
+            nosupport: '浏览器不支持摄像头',
+            ind_eyes: '眼神稳定性:',
+            ind_brows: '眉头压力:',
+            ind_mouth: '嘴部紧张:',
+            val_stable: '稳定',
+            val_jitter: '飘忽',
+            val_calm: '平静',
+            val_tense: '紧张'
         },
         en: {
             title: 'LIE DETECTOR',
@@ -48,7 +55,14 @@
             hint: '* This tool simulates stress analysis by capturing micro-expressions (blink rate, gaze stability, mouth twitches). For entertainment only.',
             back: 'Back to Test List ▸',
             err: 'Camera failed: ',
-            nosupport: 'Camera not supported'
+            nosupport: 'Camera not supported',
+            ind_eyes: 'Gaze Stability:',
+            ind_brows: 'Brows Pressure:',
+            ind_mouth: 'Mouth Tension:',
+            val_stable: 'Stable',
+            val_jitter: 'Jittery',
+            val_calm: 'Calm',
+            val_tense: 'Tense'
         }
     };
 
@@ -87,6 +101,9 @@
     var baselineShapes = {};
     var lastIrisPos = { x: 0.5, y: 0.5 };
     var gazeJitter = 0;
+    var stressDetails = { gaze: 0, brows: 0, mouth: 0 };
+    var lastShapes = {};
+    var microSpikes = 0;
 
     async function initFace() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -147,6 +164,7 @@
         isScanning = true;
         scanStartTime = performance.now();
         stressHistory = [];
+        microSpikes = 0;
         $('resultPanel').textContent = t.scanning;
         $('scanBtn').disabled = true;
     };
@@ -158,42 +176,55 @@
         const find = (name) => shapes.find(c => c.categoryName === name)?.score || 0;
         const getBaseline = (name) => baselineShapes[name] || 0;
 
-        // 1. Blendshape deviation (Stress indicators)
-        let score = 0;
-        
-        // Brows & Eyes
-        score += Math.max(0, find('browDownLeft') - getBaseline('browDownLeft')) * 0.8;
-        score += Math.max(0, find('browDownRight') - getBaseline('browDownRight')) * 0.8;
-        score += Math.max(0, find('browInnerUp') - getBaseline('browInnerUp')) * 0.6;
-        score += Math.max(0, find('eyeSquintLeft') - getBaseline('eyeSquintLeft')) * 0.5;
-        score += Math.max(0, find('eyeSquintRight') - getBaseline('eyeSquintRight')) * 0.5;
-        
-        // Mouth tension
-        score += Math.max(0, find('mouthPucker') - getBaseline('mouthPucker')) * 0.7;
-        score += Math.max(0, find('mouthShrugUpper') - getBaseline('mouthShrugUpper')) * 0.7;
-        score += Math.max(0, find('mouthPressLeft') - getBaseline('mouthPressLeft')) * 0.4;
-        score += Math.max(0, find('mouthPressRight') - getBaseline('mouthPressRight')) * 0.4;
+        // 1. Brows & Eyes (Upper Face)
+        let browVal = 0;
+        browVal += Math.max(0, find('browDownLeft') - getBaseline('browDownLeft')) * 1.2;
+        browVal += Math.max(0, find('browDownRight') - getBaseline('browDownRight')) * 1.2;
+        browVal += Math.max(0, find('browInnerUp') - getBaseline('browInnerUp')) * 1.0;
+        browVal += Math.max(0, find('eyeSquintLeft') - getBaseline('eyeSquintLeft')) * 0.8;
+        browVal += Math.max(0, find('eyeSquintRight') - getBaseline('eyeSquintRight')) * 0.8;
+        stressDetails.brows = browVal;
 
-        // 2. Gaze Jitter (Sudden iris movements)
+        // 2. Mouth tension (Lower Face)
+        let mouthVal = 0;
+        mouthVal += Math.max(0, find('mouthPucker') - getBaseline('mouthPucker')) * 1.0;
+        mouthVal += Math.max(0, find('mouthShrugUpper') - getBaseline('mouthShrugUpper')) * 1.0;
+        mouthVal += Math.max(0, find('mouthPressLeft') - getBaseline('mouthPressLeft')) * 0.6;
+        mouthVal += Math.max(0, find('mouthPressRight') - getBaseline('mouthPressRight')) * 0.6;
+        mouthVal += Math.abs(find('mouthSmileLeft') - find('mouthSmileRight')) * 0.8; // Asymmetry
+        stressDetails.mouth = mouthVal;
+
+        // 3. Gaze & Micro-movements
+        let gazeVal = 0;
         if (result.faceLandmarks && result.faceLandmarks[0]) {
-            const irisL = result.faceLandmarks[0][468]; // Left iris center
-            const irisR = result.faceLandmarks[0][473]; // Right iris center
+            const irisL = result.faceLandmarks[0][468];
+            const irisR = result.faceLandmarks[0][473];
             if (irisL && irisR) {
                 const currentIrisX = (irisL.x + irisR.x) / 2;
                 const currentIrisY = (irisL.y + irisR.y) / 2;
                 const dist = Math.hypot(currentIrisX - lastIrisPos.x, currentIrisY - lastIrisPos.y);
-                gazeJitter = gazeJitter * 0.9 + dist * 0.1; // Smooth jitter
-                score += Math.min(0.3, gazeJitter * 20); // Add jitter to score
+                gazeJitter = gazeJitter * 0.8 + dist * 0.2;
+                gazeVal = Math.min(1, gazeJitter * 25);
                 lastIrisPos = { x: currentIrisX, y: currentIrisY };
             }
         }
+        stressDetails.gaze = gazeVal;
 
-        // 3. Facial Asymmetry
-        const smileL = find('mouthSmileLeft');
-        const smileR = find('mouthSmileRight');
-        score += Math.abs(smileL - smileR) * 0.5;
+        // 4. Micro-expression Spikes (Rapid changes)
+        let spikeDetected = false;
+        shapes.forEach(c => {
+            const last = lastShapes[c.categoryName] || 0;
+            if (Math.abs(c.score - last) > 0.15) { // Rapid change threshold
+                spikeDetected = true;
+            }
+            lastShapes[c.categoryName] = c.score;
+        });
+        if (spikeDetected && isScanning) microSpikes++;
 
-        return Math.min(1, score);
+        let total = (browVal * 0.4 + mouthVal * 0.4 + gazeVal * 0.2);
+        if (microSpikes > 5) total += 0.2; // Add penalty for frequent micro-spikes
+
+        return Math.min(1, total);
     }
 
     function loop() {
@@ -209,6 +240,18 @@
 
             const stress = calculateStress(result);
             $('meterBar').style.width = (stress * 100) + '%';
+
+            if (running) {
+                $('subIndicators').style.display = 'block';
+                $('ind_eyes_val').textContent = stressDetails.gaze > 0.4 ? t.val_jitter : t.val_stable;
+                $('ind_brows_val').textContent = stressDetails.brows > 0.4 ? t.val_tense : t.val_calm;
+                $('ind_mouth_val').textContent = stressDetails.mouth > 0.4 ? t.val_tense : t.val_calm;
+                
+                // Color coding for indicators
+                $('ind_eyes_val').style.color = stressDetails.gaze > 0.4 ? 'var(--red)' : 'green';
+                $('ind_brows_val').style.color = stressDetails.brows > 0.4 ? 'var(--red)' : 'green';
+                $('ind_mouth_val').style.color = stressDetails.mouth > 0.4 ? 'var(--red)' : 'green';
+            }
 
             if (isCalibrating) {
                 calibHistory.push(result.faceBlendshapes[0].categories);
