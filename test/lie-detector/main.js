@@ -130,19 +130,29 @@
                 numFaces: 1
             });
 
-            const stream = await navigator.mediaDevices.getUserMedia({
+            // Handle fake device case for automated testing
+            const constraints = {
                 video: { width: 640, height: 480 },
                 audio: false
-            });
+            };
+            
+            console.log('Requesting camera...');
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
             video.srcObject = stream;
-            video.play();
-
+            
+            // For fake video, we might need to trigger play manually if it doesn't start
+            video.onloadedmetadata = () => {
+                console.log('Video metadata loaded');
+                video.play().catch(e => console.log('Video play error:', e));
+            };
+            
             running = true;
             $('gaugeArea').style.display = 'block';
             $('status').textContent = t.ready;
             $('startBtn').style.display = 'none';
             loop();
         } catch (e) {
+            console.error('Init error:', e);
             $('status').textContent = t.err + e.message;
             $('startBtn').disabled = false;
         }
@@ -170,9 +180,12 @@
     };
 
     function calculateStress(result) {
-        if (!result.faceBlendshapes || result.faceBlendshapes.length === 0) return 0;
+        let shapes = result.faceBlendshapes && result.faceBlendshapes.length > 0 
+            ? result.faceBlendshapes[0].categories 
+            : null;
         
-        const shapes = result.faceBlendshapes[0].categories;
+        if (!shapes) return 0;
+        
         const find = (name) => shapes.find(c => c.categoryName === name)?.score || 0;
         const getBaseline = (name) => baselineShapes[name] || 0;
 
@@ -229,6 +242,7 @@
 
     function loop() {
         if (!running) return;
+        window.loopCount = (window.loopCount || 0) + 1;
 
         if (video.readyState >= 2) {
             const startTimeMs = performance.now();
@@ -238,41 +252,52 @@
             canvas.height = video.videoHeight;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            const stress = calculateStress(result);
-            $('meterBar').style.width = (stress * 100) + '%';
+            const hasBlendshapes = result.faceBlendshapes && result.faceBlendshapes.length > 0;
+            const hasLandmarks = result.faceLandmarks && result.faceLandmarks.length > 0;
 
-            if (running) {
-                $('subIndicators').style.display = 'block';
-                $('ind_eyes_val').textContent = stressDetails.gaze > 0.4 ? t.val_jitter : t.val_stable;
-                $('ind_brows_val').textContent = stressDetails.brows > 0.4 ? t.val_tense : t.val_calm;
-                $('ind_mouth_val').textContent = stressDetails.mouth > 0.4 ? t.val_tense : t.val_calm;
-                
-                // Color coding for indicators
-                $('ind_eyes_val').style.color = stressDetails.gaze > 0.4 ? 'var(--red)' : 'green';
-                $('ind_brows_val').style.color = stressDetails.brows > 0.4 ? 'var(--red)' : 'green';
-                $('ind_mouth_val').style.color = stressDetails.mouth > 0.4 ? 'var(--red)' : 'green';
-            }
+            if (hasBlendshapes || hasLandmarks) {
+                const stress = calculateStress(result);
+                $('meterBar').style.width = (stress * 100) + '%';
+                if (hasBlendshapes) window.lastFaceData = result.faceBlendshapes[0].categories;
+                $('status').textContent = t.ready;
 
-            if (isCalibrating) {
-                calibHistory.push(result.faceBlendshapes[0].categories);
-                const elapsed = performance.now() - calibStartTime;
-                const progress = Math.min(100, (elapsed / calibDuration) * 100);
-                $('calibText').textContent = t.calibrating + ` (${Math.round(progress)}%)`;
-                if (elapsed >= calibDuration) {
-                    isCalibrating = false;
-                    finishCalibration();
+                if (running) {
+                    $('subIndicators').style.display = 'block';
+                    $('ind_eyes_val').textContent = stressDetails.gaze > 0.4 ? t.val_jitter : t.val_stable;
+                    $('ind_brows_val').textContent = stressDetails.brows > 0.4 ? t.val_tense : t.val_calm;
+                    $('ind_mouth_val').textContent = stressDetails.mouth > 0.4 ? t.val_tense : t.val_calm;
+                    
+                    $('ind_eyes_val').style.color = stressDetails.gaze > 0.4 ? 'var(--red)' : 'green';
+                    $('ind_brows_val').style.color = stressDetails.brows > 0.4 ? 'var(--red)' : 'green';
+                    $('ind_mouth_val').style.color = stressDetails.mouth > 0.4 ? 'var(--red)' : 'green';
                 }
-            }
 
-            if (isScanning) {
-                stressHistory.push(stress);
-                const elapsed = performance.now() - scanStartTime;
-                const progress = Math.min(100, (elapsed / scanDuration) * 100);
-                $('resultPanel').textContent = t.scanning + ` (${Math.round(progress)}%)`;
+                if (isCalibrating) {
+                    const currentShapes = hasBlendshapes ? JSON.parse(JSON.stringify(result.faceBlendshapes[0].categories)) : [];
+                    calibHistory.push(currentShapes);
+                    const elapsed = performance.now() - calibStartTime;
+                    const progress = Math.min(100, (elapsed / calibDuration) * 100);
+                    $('calibText').textContent = t.calibrating + ` (${Math.round(progress)}%)`;
+                    if (elapsed >= calibDuration) {
+                        isCalibrating = false;
+                        finishCalibration();
+                    }
+                }
 
-                if (elapsed >= scanDuration) {
-                    isScanning = false;
-                    showResult();
+                if (isScanning) {
+                    stressHistory.push(stress);
+                    const elapsed = performance.now() - scanStartTime;
+                    const progress = Math.min(100, (elapsed / scanDuration) * 100);
+                    $('resultPanel').textContent = t.scanning + ` (${Math.round(progress)}%)`;
+
+                    if (elapsed >= scanDuration) {
+                        isScanning = false;
+                        showResult();
+                    }
+                }
+            } else {
+                if (isCalibrating || isScanning) {
+                     $('status').textContent = "FACE LOST!";
                 }
             }
 
@@ -327,13 +352,19 @@
     }
 
     function finishCalibration() {
+        console.log('FINISHING CALIB History length:', calibHistory.length);
+        const count = calibHistory.length;
+        if (count === 0) {
+            $('calibText').textContent = 'Error: No data';
+            $('calibBtn').disabled = false;
+            return;
+        }
         const sums = {};
         calibHistory.forEach(frame => {
             frame.forEach(c => {
                 sums[c.categoryName] = (sums[c.categoryName] || 0) + c.score;
             });
         });
-        const count = calibHistory.length;
         for (let name in sums) {
             baselineShapes[name] = sums[name] / count;
         }
