@@ -52,7 +52,7 @@
     fire: {
       flickDeg: 7.5, flickRate: 50, flickDegBig: 14, flickRateBig: 40, winMs: 230, winMsBig: 420,
       trigQOld: 0.90, trigQRatio: 0.72, trigDQ: 0.40, trigWinMs: 190,
-      glitchJump: 0.16, glitchLockMs: 220, coolMs: 220
+      glitchJump: 0.16, glitchLockMs: 220, coolMs: 220, breakDeg: 70, breakJump: 0.09
     },
     aim: { medFrames: 5, dead: 0.0035, k: 0.16, kGain: 4.5, tipWristMix: 0.22 },
     scribble: {
@@ -74,6 +74,7 @@
     'fire.flickDegBig': [2, 45, 0.5], 'fire.flickRateBig': [10, 200, 5],
     'fire.winMs': [80, 500, 10], 'fire.winMsBig': [200, 700, 10],
     'fire.coolMs': [0, 800, 10], 'fire.glitchJump': [0.05, 0.4, 0.01],
+    'fire.breakDeg': [20, 180, 5],
     'aim.dead': [0, 0.02, 0.0005], 'aim.k': [0.02, 0.6, 0.01], 'aim.kGain': [0, 12, 0.1],
     'scribble.minLen': [0.1, 1.2, 0.01], 'scribble.idleMs': [120, 600, 10],
     'scribble.gapMs': [200, 900, 10],
@@ -359,7 +360,7 @@
     /* 内部历史 */
     var headBase = null, headBuf = [];
     var relHist = { l: [], r: [] }, rawHistL = [], rawHistR = [];
-    var fireHist = [], lastGoodWrist = null, glitchUntil = 0, lastFireAt = 0, noFlickUntil = 0;
+    var fireHist = [], lastGoodWrist = null, glitchUntil = 0, lastFireAt = 0, noFlickUntil = 0, prevAimWrist = null, prevAimName = null;
     var tipBuf = [], aimS = { x: .5, y: .5 }, aimInit = false;
     var gateSince = 0, gateLost = 0, gateHand = -1;
     var TR = [], trLast = 0, drawn = '', drawnAt = 0;
@@ -528,19 +529,26 @@
         gateHand = gateIdx; gateLost = 0;
         S.gate.handIdx = gateIdx;
         S.gate.since = gateSince;
+        S.gate.arming = !S.gate.on;            /* 手掌已经摆好、还在攒按住时间 */
       } else if (S.gate.on) {
         if (!gateLost) gateLost = now;
         if (now - gateLost > cfg.gate.graceMs) {
           S.gate.on = false; gateSince = 0; gateHand = -1; gateLost = 0;
-          S.gate.handIdx = -1; S.gate.since = 0;
+          S.gate.handIdx = -1; S.gate.since = 0; S.gate.arming = false;
           emit('gateoff');
         }
-      } else { gateSince = 0; gateLost = 0; gateHand = -1; S.gate.handIdx = -1; }
+      } else { gateSince = 0; gateLost = 0; gateHand = -1; S.gate.handIdx = -1; S.gate.arming = false; }
 
       /* ---- 瞄准 + 开火（手腕不动、手往上转） ---- */
-      var aimHand = hs[0] || null, gunny = null;
-      for (i = 0; i < hs.length; i++) { if (hs[i].gun.ok) { gunny = hs[i]; break; } }
-      aimHand = gunny || aimHand || null;
+      /* 两只手都在画面里时，瞄准手要在帧与帧之间保持同一只：
+         优先手枪手，其次离上一帧那只手腕最近的，避免在两只手之间来回跳。 */
+      var aimHand = null, bestScore = 1e9;
+      for (i = 0; i < hs.length; i++) {
+        c = hs[i];
+        var near = prevAimWrist ? Math.hypot(c.wrist.x - prevAimWrist.x, c.wrist.y - prevAimWrist.y) : 0;
+        var score = (c.gun.ok ? 0 : 1) * 10 + near;
+        if (score < bestScore) { bestScore = score; aimHand = c; }
+      }
       if (aimHand) {
         var mix = cfg.aim.tipWristMix;
         var tx = aimHand.tip.x * (1 - mix) + aimHand.wrist.x * mix;
@@ -559,6 +567,15 @@
 
         /* 开火判定用没平滑的原始轴 */
         var wrist = aimHand.wrist, m5 = aimHand.mcp, t8 = aimHand.tip;
+        /* 换了一只手（手腕突然跳到别处）= 不是同一个动作，历史全清，
+           否则「从一只手切到另一只手」那一下会被当成抬枪/扣扳机。
+           注意不能拿手势名当依据：真的扣扳机时手势本身就会从 point 变成 fist。 */
+        if (prevAimWrist &&
+          Math.hypot(wrist.x - prevAimWrist.x, wrist.y - prevAimWrist.y) > cfg.fire.breakJump) {
+          fireHist.length = 0; lastGoodWrist = null;
+          glitchUntil = Math.max(glitchUntil, now + cfg.fire.glitchLockMs * .6);
+        }
+        prevAimWrist = { x: wrist.x, y: wrist.y };
         if (lastGoodWrist) {
           var jump = Math.hypot(wrist.x - lastGoodWrist.x, wrist.y - lastGoodWrist.y);
           if (jump > cfg.fire.glitchJump) { glitchUntil = now + cfg.fire.glitchLockMs; lastGoodWrist = null; }
@@ -568,15 +585,32 @@
 
         var ax2 = m5.x - wrist.x, ay2 = m5.y - wrist.y;
         var an = Math.hypot(ax2, ay2);
+        var angNow = Math.atan2(-ay2, ax2);
+        /* 断开闸：两只手换来换去、或识别跳点，都会让轴一下跳到别处。
+           这种「一帧几十度」的突变不是手在转，先把历史清掉，别拿它当抬枪。 */
+        var prevRec = fireHist[fireHist.length - 1];
+        if (prevRec) {
+          var jumpAng = Math.abs(angDiff(angNow, prevRec.ang)) / (Math.PI / 180);
+          var jumpW = Math.hypot(wrist.x - prevRec.wx, wrist.y - prevRec.wy);
+          if (jumpAng > cfg.fire.breakDeg || jumpW > cfg.fire.glitchJump) {
+            fireHist.length = 0;
+            glitchUntil = Math.max(glitchUntil, now + cfg.fire.glitchLockMs * .6);
+            prevRec = null;
+          }
+        }
         fireHist.push({
           t: now, x: t8.x, y: t8.y, wx: wrist.x, wy: wrist.y,
           q: aimHand.q, ax: ax2, ay: ay2, an: an,
-          ang: Math.atan2(-ay2, ax2),
+          ang: angNow,
           u: an > 1e-6 ? -ay2 / an : 0                     /* 这条轴「朝上的程度」 */
         });
         while (fireHist.length && now - fireHist[0].t > 460) fireHist.shift();
 
-        if (now >= glitchUntil && now - lastFireAt > cfg.fire.coolMs) {
+        /* 手掌按住的这段时间是「施法模式」：另一只手在画符，不判开火。
+           不然画符时手指的伸缩会被当成扣扳机。 */
+        if (S.gate.on) { fireHist.length = 0; lastGoodWrist = null; }
+
+        if (!S.gate.on && now >= glitchUntil && now - lastFireAt > cfg.fire.coolMs) {
           var why = flickUp(now);
           if (!why) why = triggerPull(now);
           if (why) {
@@ -587,7 +621,7 @@
           }
         }
       } else {
-        tipBuf.length = 0; fireHist.length = 0; lastGoodWrist = null; aimInit = false;
+        tipBuf.length = 0; fireHist.length = 0; lastGoodWrist = null; prevAimWrist = null; prevAimName = null; aimInit = false;
       }
 
       /* ---- 画符（需要闸门按住） ---- */
@@ -711,9 +745,9 @@
     function reset() {
       headBase = null; headBuf = []; relHist.l.length = 0; relHist.r.length = 0;
       rawHistL.length = 0; rawHistR.length = 0; fireHist.length = 0;
-      lastGoodWrist = null; glitchUntil = 0; lastFireAt = 0; noFlickUntil = 0;
+      lastGoodWrist = null; glitchUntil = 0; lastFireAt = 0; noFlickUntil = 0; prevAimWrist = null;
       tipBuf.length = 0; aimInit = false; TR = []; trLast = 0;
-      S.gate.on = false; S.gate.handIdx = -1; gateSince = 0; gateLost = 0; gateHand = -1;
+      S.gate.on = false; S.gate.handIdx = -1; S.gate.arming = false; gateSince = 0; gateLost = 0; gateHand = -1;
       S.scribble.sigil = ''; S.scribble.trail = []; S.scribble.active = false;
       S.gestures.jump = false; S.gestures.slide = false; S.gestures.jumpArmed = true;
       S.head.yaw = 0; S.head.turn = 0; S.head.ok = false;
