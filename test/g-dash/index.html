@@ -68,6 +68,17 @@
   #hintBar{ position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:13; display:none;
           font-size:12.5px; letter-spacing:.06em; color:rgba(240,230,255,.72); white-space:nowrap; }
   @media (max-width:720px){ #panel{ width:164px; } }
+  #panel .pv video{object-fit:contain}
+  #panel .pn{font-size:12px;color:#f4ce89;letter-spacing:.01em;line-height:1.45}
+  #panel[data-tracked=yes] .pn{color:#9de8cf}
+  #panel[data-tracked=yes] .ph span:first-child::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#88e1c0;margin-right:6px;vertical-align:middle}
+  #panel.min .pv{position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none}
+  #panel.min .pn{display:block;padding:6px 9px}
+  #panel .ph #pMin{padding:5px 8px;margin:-5px -5px;color:#eee4fc;line-height:1.2}
+  #panel .pr{padding-top:9px}
+  #panel .row span{width:34px}
+  #panel .row em{color:#d8c7eb}
+  @media(max-height:440px){.ov{overflow:auto;align-items:flex-start}.card{padding:14px 18px}.ctl{font-size:13px;line-height:1.6;margin:8px 0}.card h1{font-size:25px}.note{margin-top:6px;line-height:1.4}}
 </style>
 </head>
 <body>
@@ -104,6 +115,6 @@
 
 <button id="langBtn">中文</button>
 
-<script src="main.js?v=2"></script>
+<script src="main.js?v=3"></script>
 </body>
 </html>

@@ -16,13 +16,13 @@
     zh: {
       kicker: '摄像头体感 · 2D 跑酷',
       title: '疾走', sub: 'DASH RUN · 用身体跑',
-      ctl: '两手来回上下摆 → <b>往前跑</b>，摆得越快跑得越快<br>两手平摊抬到肩膀以上 → <b>跳</b><br>两手手心朝下往下压 → <b>滑铲</b>',
+      ctl: '双臂交替上下摆 → <b>跑步加速</b><br>双手平摊，手腕抬过肩膀 → <b>跳</b><br>双手从胸前一起快速下压 → <b>滑铲</b>',
       btnCam: '开摄像头，用身体玩 ▸',
       btnKey: '先用键盘试试',
       note: '摄像头画面只在你自己的设备上算，不上传。第一次要下身体/手部模型（约 10MB）。',
       loading: '正在打开摄像头、下载模型…',
       camFail: '摄像头没打开：',
-      camNote: '先在右下角小窗里对着镜头站好，两只手都露出来最好。',
+      camNote: '面向镜头，双肩和手腕都要入镜。',
       countdown: '准备',
       scoreLine: '这一局跑了 <b>%m%</b> 米　最好 <b>%b%</b> 米',
       again: '再来一局',
@@ -30,10 +30,11 @@
       bestTag: '最好成绩',
       pTitle: '体感输入',
       run: '跑', jump: '跳', slide: '滑',
-      jumpOn: '抬手中', jumpOff: '待抬',
-      slideOn: '下压中', slideOff: '待压',
-      camOn: '正在读你的动作',
-      camNo: '没看到人：站远一点、上半身入镜',
+      jumpOn: '起跳', jumpOff: '待抬',
+      slideOn: '滑铲', slideOff: '待压',
+      camOn: '双手已跟踪', running: '正在摆臂加速',
+      needHands: '双手要同时入镜，露出手腕', closer: '请靠近一点，让双肩更清楚',
+      camNo: '请让双肩和上半身入镜',
       keyHint: '空格跳　↓ 滑铲　→ 加速　R 重来',
       tJump: '跳', tSlide: '滑铲',
       menuHint: '按空格或点一下开始'
@@ -41,13 +42,13 @@
     en: {
       kicker: 'CAMERA MOTION · 2D RUNNER',
       title: 'DASH', sub: 'run with your body',
-      ctl: 'Swing both hands up and down → <b>run</b>, faster swing = faster run<br>Raise both hands flat above your shoulders → <b>jump</b><br>Palms down, push both hands down → <b>slide</b>',
+      ctl: 'Pump both arms alternately to <b>run faster</b><br>Lift both wrists above your shoulders to <b>jump</b><br>Press both hands down quickly from chest level to <b>slide</b>',
       btnCam: 'Start camera, play with your body ▸',
       btnKey: 'Try it with the keyboard',
       note: 'The camera video never leaves your device. First run downloads the body/hand models (~10 MB).',
       loading: 'Opening the camera and loading models…',
       camFail: 'Camera failed: ',
-      camNote: 'Stand in front of the camera in the corner panel, both hands visible.',
+      camNote: 'Face the camera with both wrists in view.',
       countdown: 'Ready',
       scoreLine: 'You ran <b>%m%</b> m　best <b>%b%</b> m',
       again: 'Run again',
@@ -55,10 +56,11 @@
       bestTag: 'best',
       pTitle: 'MOTION',
       run: 'RUN', jump: 'JUMP', slide: 'SLIDE',
-      jumpOn: 'arms up', jumpOff: 'ready',
-      slideOn: 'pushing', slideOff: 'ready',
-      camOn: 'reading your body',
-      camNo: 'nobody in frame — step back so your upper body shows',
+      jumpOn: 'jump', jumpOff: 'ready',
+      slideOn: 'slide', slideOff: 'ready',
+      camOn: 'Tracking both hands', running: 'Running',
+      needHands: 'Keep both wrists in view', closer: 'Move a little closer',
+      camNo: 'Keep both shoulders in view',
       keyHint: 'space jump　↓ slide　→ boost　R restart',
       tJump: 'JUMP', tSlide: 'SLIDE',
       menuHint: 'press space or tap to start'
@@ -163,138 +165,320 @@
   });
 
   /* ---------------- 体感输入 ---------------- */
-  var M = {
-    on: false, ready: false, err: '', pose: null, hands: [],
-    run: 0, amp: 0, relL: 0, relR: 0, dvel: 0, rel: 0, lastRel: 0, lastT: 0,
-    jumpArmed: true, slideCool: 0, fps: 0, seen: 0, histL: [], histR: []
-  };
+  /* 识别器只接收同一帧的关键点。所有长度换算为肩宽，时间单位为毫秒。 */
+  function motionTracker() {
+    var raise = .22, history = [], width = 0, last = null, previous = null;
+    var highAt = null, lowAt = null, press = null, lastSlide = -Infinity;
+    var jumpArmed = true, slideArmed = false, releaseGuard = false;
+    var state = {run:0, relL:0, relR:0, dvel:0, quality:'person', up:0, down:0, action:'', until:0};
+    function point(p) {
+      return p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+        p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    }
+    function valid(p) {
+      return point(p) && (p.visibility == null || p.visibility >= .5) &&
+        (p.presence == null || p.presence >= .5);
+    }
+    function length(a,b,aspect) {
+      return Math.hypot((a.x-b.x)*aspect,a.y-b.y);
+    }
+    // 左右手按腕点的空间距离一一配对，避免依赖镜像方向、左右标签或检测顺序。
+    function wrists(pose,hands,aspect,span) {
+      var w=[pose[15],pose[16]], pairs=[], used=[], match=[];
+      for(var i=0;i<hands.length;i++){
+        var h=hands[i] && hands[i][0];
+        if(!point(h))continue;
+        for(var side=0;side<2;side++){
+          if(!point(w[side]))continue;
+          var dist=length(h,w[side],aspect)/span;
+          if(dist<.32)pairs.push({i:i,side:side,dist:dist,h:h});
+        }
+      }
+      pairs.sort(function(a,b){return a.dist-b.dist;});
+      pairs.forEach(function(pair){
+        if(!match[pair.side]&&!used[pair.i]){
+          match[pair.side]=pair.h; used[pair.i]=true;
+        }
+      });
+      return w.map(function(joint,k){
+        var hand=match[k];
+        if(!valid(joint))return hand ? hand.y : null;
+        return hand ? joint.y*.65+hand.y*.35 : joint.y;
+      });
+    }
+    function clearSamples(){
+      history.length=0; previous=null; highAt=lowAt=press=null;
+      slideArmed=false; state.up=state.down=state.dvel=0;
+    }
+    function reset(){
+      clearSamples(); width=0; last=null; lastSlide=-Infinity;
+      state.run=state.relL=state.relR=state.until=0;
+      state.action='';state.quality='person';
+      jumpArmed=true;releaseGuard=false;
+    }
+    function miss(reason,dt) {
+      // 丢点期间不拼接速度。抬手锁保留，防止遮挡后同一动作再跳一次。
+      clearSamples();
+      state.quality=reason;state.run*=Math.exp(-dt/110);
+      state.relL=state.relR=0;state.action='';state.until=0;
+      return '';
+    }
+    // 只计算完成了转向的双臂摆动；单次上举、下放和零星噪声不算跑步。
+    function swing(axis,now) {
+      var n=history.length;
+      if(n<5)return 0;
+      var lo=Infinity,hi=-Infinity,distance=0,turn=0,ref=0,lastMove=-Infinity;
+      for(var i=1;i<n-1;i++){
+        var a=history[i-1][axis], b=history[i][axis], c=history[i+1][axis];
+        // 保留低帧率下的真实波峰，只截掉孤立的大幅尖峰。
+        var gap=Math.min(history[i].t-history[i-1].t,history[i+1].t-history[i].t);
+        var margin=clamp(gap*.002,.13,.20);
+        var y=clamp(b,Math.min(a,c)-margin,Math.max(a,c)+margin);
+        lo=Math.min(lo,y);hi=Math.max(hi,y);
+        // 第一帧也保留有限的起步位移，低帧率时不必多等一个完整的摆臂周期。
+        if(i===1)ref=clamp(a,y-margin,y+margin);
+        var d=y-ref;
+        if(Math.abs(d)<.075)continue;
+        if(turn && turn*d<0 && Math.abs(d)<.12)continue;
+        turn=Math.sign(d);ref=y;distance+=Math.abs(d);lastMove=history[i].t;
+      }
+      var span=hi-lo;
+      if(now-lastMove>335||distance<span+.11)return 0;
+      var rate=distance*1000/Math.max(320,now-history[0].t);
+      return clamp((span-.24)/.60,0,1)*clamp(.54+rate*.19,0,1);
+    }
+    function sample(p,hands,aspect,now,playing,air) {
+      var dt=last===null?40:now-last;
+      if(dt<=0)return '';
+      last=now;
+      if(dt>230){clearSamples();state.run=0;width=0;}
+      if(!p||!valid(p[11])||!valid(p[12]))return miss('person',dt);
+      var span=length(p[11],p[12],aspect);
+      if(span<.075)return miss('small',dt);
+      if(width && (span>1.5*width || span<.65*width)){
+        width=0;return miss('person',dt);
+      }
+      width=width ? width+(span-width)*(1-Math.exp(-dt/140)) : span;
+      var w=wrists(p,hands,aspect,width);
+      if(w[0]===null || w[1]===null)return miss('hands',dt);
+      var left=(p[11].y-w[0])/width, right=(p[12].y-w[1])/width;
+      if(Math.max(Math.abs(left),Math.abs(right))>2.4)return miss('hands',dt);
+      state.quality='ok';
+      var alpha=1-Math.exp(-dt/38);
+      var l=previous ? previous.l+(left-previous.l)*alpha:left;
+      var r=previous ? previous.r+(right-previous.r)*alpha:right;
+      state.relL=l;state.relR=r;
+      state.up=clamp(Math.min(l,r)/raise,0,1);
+      state.dvel=state.down=0;
+      var nowPoint={l:l,r:r,rawL:left,rawR:right,t:now,air:air};
+      if(!playing){
+        clearSamples();state.run=0;return '';
+      }
+      var action='';
+      var threshold=highAt===null?raise:raise*.66;
+      var raised=Math.min(l,r)>=threshold && Math.min(left,right)>=threshold;
+      // 一边摆臂一边落地时，两腕不一定会同时停在肩下。
+      var lowered=Math.max(l,r)<.045 ||
+        (Math.max(l,r)<raise && (l+r)*.5<-.10);
+      if(raised){
+        if(highAt===null)highAt=now;
+        lowAt=null;
+        if(jumpArmed && now-highAt>=32){
+          jumpArmed=false;releaseGuard=true;slideArmed=false;
+          if(!air)action='jump';
+        }
+      }else{
+        highAt=null;
+        if(lowered){
+          if(lowAt===null)lowAt=now;
+          if(now-lowAt>=65)jumpArmed=true;
+          // 跳后放下双手不判滑铲。回到胸前、停止下落或重新上抬后再解锁。
+          if(releaseGuard && previous && now-lowAt>=80 &&
+             ((l>=previous.l-.045 && r>=previous.r-.045) ||
+              l>previous.l+.045 || r>previous.r+.045)){
+            releaseGuard=false;history.length=0;
+          }
+        }else lowAt=null;
+      }
+      var block=raised||releaseGuard;
+      if(block||air){
+        slideArmed=false;press=null;
+        if(block)history.length=0;
+      }else{
+        // 两只手必须都从胸前向下移动。按同一段实际时间计算较慢一侧的速度。
+        if(Math.min(l,r)>-.52 && Math.max(l,r)<raise)slideArmed=true;
+        var speed=0,drop=0;
+        for(var i=history.length-1;i>0;i--){
+          var old=history[i],prior=history[i-1],elapsed=now-old.t;
+          if(elapsed>265 || old.air || prior.air)break;
+          if(elapsed<55 || Math.max(old.l,old.r)>raise+.04)continue;
+          var delta=Math.min(old.l-l,old.r-r,prior.rawL-left,prior.rawR-right,old.rawL-left,old.rawR-right);
+          if(delta>0 && delta/elapsed*1000>speed && delta>=.20){
+            speed=delta*1000/elapsed;drop=delta;
+          }
+        }
+        state.dvel=-speed;
+        var pushing=slideArmed && Math.max(l,r)<-.12 && speed>=1.5 && drop>=.26 &&
+          previous && l<=previous.l+.045 && r<=previous.r+.045 &&
+          left<-.09 && right<-.09;
+        if(press && now-press.t>=30){
+          // 第二帧可以已经停下，但两手都必须仍在下压位置，排除单帧抖动。
+          if(now-press.t<=190 && left<=press.l+.07 && right<=press.r+.07 &&
+             Math.max(left,right)<-.12 && now-lastSlide>=420){
+            action='slide';lastSlide=now;slideArmed=false;history.length=0;
+          }
+          press=null;
+        }
+        if(pushing && !action){
+          state.down=clamp(Math.min(speed/2.4,drop/.33),0,1);
+          if(!press)press={t:now,l:left,r:right};
+        }
+      }
+      // 着地前就可以识别交替摆臂，空中的动作不会参与滑铲判定。
+      if(!block){
+        history.push(nowPoint);
+        while(history.length && now-history[0].t>1050)history.shift();
+      }
+      // 双臂相向摆动时，两腕高差比单侧峰值稳定。滑铲后同步收手不算新的步幅。
+      var goal=0;
+      if(!block && !action && !press){
+        var low=Infinity,high=-Infinity;
+        for(var k=0;k<history.length;k++){
+          var separation=history[k].l-history[k].r;
+          low=Math.min(low,separation);high=Math.max(high,separation);
+        }
+        var alternating=clamp((high-low-.32)/.72,0,1);
+        // 同步摆臂时，等滑铲后的收手动作离开采样窗口；左右交替则可立刻继续跑。
+        if(alternating>0 || history[0].t-lastSlide>=420){
+          var rhythm=Math.min(swing('l',now),swing('r',now));
+          goal=Math.min(1,rhythm*(1+.17*alternating));
+        }
+      }
+      state.run+=(goal-state.run)*(1-Math.exp(-dt/(goal>state.run?110:145)));
+      if(state.run<.005)state.run=0;
+      if(action){state.action=action;state.until=now+260;}
+      previous=nowPoint;
+      return action;
+    }
+    return {sample:sample,state:state,reset:reset,valid:valid};
+  }
 
-  var vid = $('vid'), pc = $('pc'), pctx = pc.getContext('2d');
-  var panel = $('panel');
-  $('pTitle').textContent = T.pTitle;
-  $('labRun').textContent = T.run;
-  $('labJump').textContent = T.jump;
-  $('labSlide').textContent = T.slide;
-  $('pMin').onclick = function () { panel.classList.toggle('min'); };
-  panel.style.display = 'none';
+  var tracker=motionTracker();
+  var M={on:false,ready:false,err:'',pose:null,hands:[],run:0,relL:0,relR:0,dvel:0,
+    quality:'person',seen:0,handTime:-Infinity,aspect:1,action:'',until:0};
+  var vid=$('vid'), pc=$('pc'), pctx=pc.getContext('2d'), panel=$('panel');
+  $('pTitle').textContent=T.pTitle;
+  $('labRun').textContent=T.run;
+  $('labJump').textContent=T.jump;
+  $('labSlide').textContent=T.slide;
+  $('pMin').onclick=function(){this.textContent=panel.classList.toggle('min')?'+':'—';};
+  panel.style.display='none';
 
-  function openCam(onOk) {
-    M.err = '';
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      M.err = 'no getUserMedia';
-      if (onOk) onOk(false); return;
+  function clearTracking() {
+    tracker.reset();Object.assign(M,tracker.state);
+    M.pose=null;M.hands=[];M.handTime=-Infinity;M.seen=0;
+  }
+  function stopCamera() {
+    M.ready=M.on=false;
+    if (M.stream)M.stream.getTracks().forEach(function(track){track.stop();});
+    M.stream=null;vid.srcObject=null;
+    panel.style.display='none';clearTracking();
+  }
+  function openCam(onOk){
+    M.err='';
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      M.err='no getUserMedia';stopCamera();onOk(false);return;
     }
     navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
-    }).catch(function () {
-      return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    }).then(function (s) {
-      M.stream = s;
-      vid.srcObject = s;
-      return vid.play();
-    }).then(function () {
-      panel.style.display = 'block';
+      video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false
+    }).catch(function(e){
+      if(e.name==='NotAllowedError'||e.name==='SecurityError')throw e;
+      return navigator.mediaDevices.getUserMedia({video:true,audio:false});
+    }).then(function(s){
+      M.stream=s;vid.srcObject=s;return vid.play();
+    }).then(function(){
+      panel.style.display='block';
       return loadModels();
-    }).then(function () {
-      M.on = true; M.ready = true;
-      if (onOk) onOk(true);
-    }).catch(function (e) {
-      M.on = false; M.err = String((e && e.message) || e);
-      if (onOk) onOk(false);
+    }).then(function(){
+      M.on=M.ready=true;
+      if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(nextFrame);
+      onOk(true);
+    }).catch(function(e){
+      M.err=String((e&&e.message)||e);stopCamera();onOk(false);
     });
   }
-
-  function loadModels() {
+  function loadModels(){
     return import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs')
-      .then(function (vision) {
+      .then(function(vision){
         return vision.FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        ).then(function (fs) {
-          var common = { delegate: 'GPU' };
-          return Promise.all([
-            vision.PoseLandmarker.createFromOptions(fs, {
-              baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: 'GPU' },
-              runningMode: 'VIDEO', numPoses: 1,
-              minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5
-            }),
-            vision.HandLandmarker.createFromOptions(fs, {
-              baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
-              runningMode: 'VIDEO', numHands: 2,
-              minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5
-            })
-          ]);
+        ).then(function(fs){
+          function create(type,url,options){
+            function start(delegate){
+              return type.createFromOptions(fs,Object.assign({
+                runningMode:'VIDEO',baseOptions:{modelAssetPath:url,delegate:delegate}
+              },options));
+            }
+            return Promise.resolve().then(function(){return start('GPU');})
+              .catch(function(){return start('CPU');});
+          }
+          var assets='https://storage.googleapis.com/mediapipe-models/';
+          return create(vision.PoseLandmarker,assets+'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',{
+            numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5
+          }).then(function(pose){
+            M.poseModel=pose;
+            // 手部模型作为补充。下载期间和不支持该模型的设备仍然可以玩。
+            create(vision.HandLandmarker,assets+'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',{
+              numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5
+            }).then(function(model){M.handModel=model;}).catch(function(){M.handModel=null;});
+          });
         });
-      }).then(function (arr) { M.poseModel = arr[0]; M.handModel = arr[1]; });
+      });
   }
-
-  var lastDetect = 0, tick = 0;
-  function detect(now) {
-    if (!M.ready || now - lastDetect < 62 || vid.readyState < 2) return;
-    lastDetect = now; tick++;
-    var ts = Math.round(now);
-    try {
-      var pr = M.poseModel.detectForVideo(vid, ts);
-      M.pose = (pr && pr.landmarks && pr.landmarks[0]) || null;
-    } catch (e) { }
-    try {
-      if (tick % 2 === 0) {
-        var hr = M.handModel.detectForVideo(vid, ts + 1);
-        M.hands = (hr && hr.landmarks) || [];
+  var lastDetect=-Infinity,lastVideo=-1,frameId=0,lastHand=-Infinity;
+  function nextFrame(){
+    if(!M.ready)return;
+    frameId++;
+    vid.requestVideoFrameCallback(nextFrame);
+  }
+  function motionDrive(now,hands){
+    var cmd=tracker.sample(M.pose,hands,M.aspect,now,G.mode==='play',G.p.air);
+    Object.assign(M,tracker.state);
+    if(M.quality==='ok')M.seen=now;
+    if(cmd==='jump')doJump();
+    else if(cmd==='slide')doSlide();
+  }
+  function detect(now){
+    if(!M.ready || document.hidden || (G.mode!=='play'&&G.mode!=='count'))return;
+    // 同一个视频帧只算一次，断流时清空速度，不允许用旧坐标继续触发技能。
+    var id=frameId || vid.currentTime;
+    if(vid.readyState<2 || id===lastVideo){
+      if(now-lastDetect>230 && (M.pose||M.run)){
+        M.pose=null;M.hands=[];motionDrive(now,[]);M.run=tracker.state.run=0;
       }
-    } catch (e) { }
-    motionDrive(now);
-  }
-
-  function pushHist(arr, v, now) {
-    arr.push({ v: v, t: now });
-    while (arr.length && now - arr[0].t > 900) arr.shift();
-  }
-  function histAmp(arr) {
-    if (arr.length < 5) return 0;
-    var mn = 9e9, mx = -9e9;
-    for (var i = 0; i < arr.length; i++) { if (arr[i].v < mn) mn = arr[i].v; if (arr[i].v > mx) mx = arr[i].v; }
-    return mx - mn;
-  }
-
-  function motionDrive(now) {
-    var pl = M.pose;
-    if (!pl || pl.length < 25) {
-      M.run *= 0.86; M.rel = 0; M.amp = 0; return;
+      return;
     }
-    M.seen = now;
-    var lsh = pl[11], rsh = pl[12], wl = pl[15], wr = pl[16];
-    var swid = Math.hypot(lsh.x - rsh.x, lsh.y - rsh.y);
-    if (!(swid > 0.02)) { M.run *= 0.86; return; }
-    var shY = (lsh.y + rsh.y) / 2;
-    M.relL = (shY - wl.y) / swid;      // 手比肩高多少（以肩宽为单位，正数=在手肩以上）
-    M.relR = (shY - wr.y) / swid;
-
-    pushHist(M.histL, M.relL, now);
-    pushHist(M.histR, M.relR, now);
-    M.amp = Math.max(histAmp(M.histL), histAmp(M.histR));
-    var want = clamp((M.amp - 0.30) / 0.60, 0, 1);
-    M.run += (want - M.run) * 0.35;
-
-    /* 跳：两手都抬到肩膀以上，抬起来只触发一次，落回肩下再重置 */
-    if (M.relL > 0.55 && M.relR > 0.55) {
-      if (M.jumpArmed) { M.jumpArmed = false; doJump(); }
-    } else if (M.relL < 0.25 && M.relR < 0.25) {
-      M.jumpArmed = true;
+    if(now-lastDetect<32)return;
+    lastVideo=id;lastDetect=now;
+    var ts=Math.round(now), hands=[];
+    M.aspect=vid.videoHeight ? vid.videoWidth/vid.videoHeight : 1;
+    try{
+      var out=M.poseModel.detectForVideo(vid,ts);
+      M.pose=out.landmarks[0]||null;
+    }catch(e){M.pose=null;}
+    if(!M.pose){M.hands=[];motionDrive(now,[]);return;}
+    var weak=!tracker.valid(M.pose[15])||!tracker.valid(M.pose[16]);
+    if(M.handModel && M.pose[11] && M.pose[12] && (weak || now-lastHand>=85)){
+      lastHand=now;
+      try{ hands=M.handModel.detectForVideo(vid,ts).landmarks||[]; }
+      catch(e){hands=[];}
+      M.hands=hands;M.handTime=now;
     }
-
-    /* 滑铲：两手都在肩下、并且一起往下压得快 */
-    var rel = (M.relL + M.relR) / 2;
-    if (M.lastT && now - M.lastT > 8) {
-      M.dvel = (rel - M.lastRel) / ((now - M.lastT) / 1000);
-    }
-    M.lastRel = rel; M.lastT = now;
-    M.rel = rel;
-    M.slideCool = Math.max(0, M.slideCool - 16);
-    if (M.dvel < -1.5 && rel < 0.30 && M.slideCool <= 0) {
-      M.slideCool = 420;
-      doSlide();
-    }
+    motionDrive(now,hands);
   }
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)clearTracking();
+  });
 
   /* ---------------- 粒子 ---------------- */
   function burst(x, y, n, col) {
@@ -726,24 +910,28 @@
 
   function drawPanel() {
     if (panel.style.display === 'none') return;
-    var w = pc.width = pc.clientWidth || 220;
-    var h = pc.height = Math.round((pc.clientWidth || 220) * 0.75);
-    pctx.clearRect(0, 0, w, h);
+    var boxW=pc.clientWidth||220,boxH=pc.clientHeight||165;
+    if(pc.width!==boxW||pc.height!==boxH){pc.width=boxW;pc.height=boxH;}
+    pctx.setTransform(1,0,0,1,0,0);pctx.clearRect(0,0,boxW,boxH);
+    // 骨架与等比缩放、水平镜像后的视频共用同一可见区域。
+    var w=Math.min(boxW,boxH*M.aspect),h=w/M.aspect;
+    pctx.translate((boxW-w)/2,(boxH-h)/2);
+    var now=performance.now();
     var pl = M.pose;
     if (pl) {
       var EDGE = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]];
       pctx.strokeStyle = 'rgba(150,225,255,.9)'; pctx.lineWidth = 2;
       EDGE.forEach(function (e) {
-        var a = pl[e[0]], b = pl[e[1]]; if (!a || !b) return;
+        var a = pl[e[0]], b = pl[e[1]]; if (!tracker.valid(a) || !tracker.valid(b)) return;
         pctx.beginPath(); pctx.moveTo((1 - a.x) * w, a.y * h); pctx.lineTo((1 - b.x) * w, b.y * h); pctx.stroke();
       });
       pctx.fillStyle = '#8fe6ff';
       [0, 11, 12, 13, 14, 15, 16].forEach(function (i) {
-        var q = pl[i]; if (!q) return;
+        var q = pl[i]; if (!tracker.valid(q)) return;
         pctx.beginPath(); pctx.arc((1 - q.x) * w, q.y * h, 3, 0, 6.3); pctx.fill();
       });
       /* 肩线（判断抬手用） */
-      if (pl[11] && pl[12]) {
+      if (tracker.valid(pl[11]) && tracker.valid(pl[12])) {
         pctx.strokeStyle = 'rgba(255,210,140,.6)'; pctx.lineWidth = 1.5;
         pctx.setLineDash([6, 5]);
         pctx.beginPath();
@@ -753,7 +941,7 @@
         pctx.setLineDash([]);
       }
     }
-    for (var i = 0; i < M.hands.length; i++) {
+    for (var i = 0; now-M.handTime<110 && i<M.hands.length; i++) {
       var lm = M.hands[i];
       pctx.strokeStyle = 'rgba(255,225,140,.9)'; pctx.lineWidth = 1.5;
       [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -766,15 +954,16 @@
     /* 三条状态 */
     $('barRun').style.width = Math.round(M.run * 100) + '%';
     $('valRun').textContent = Math.round(M.run * 100) + '%';
-    var jv = clamp(Math.min(M.relL, M.relR) / 0.55, 0, 1);
-    $('barJump').style.width = Math.round(jv * 100) + '%';
-    $('valJump').textContent = jv > 0.95 ? T.jumpOn : T.jumpOff;
-    var sv = clamp(-M.dvel / 3.0, 0, 1);
-    $('barSlide').style.width = Math.round(sv * 100) + '%';
-    $('valSlide').textContent = sv > 0.5 ? T.slideOn : T.slideOff;
-
-    var live = M.pose && (performance.now() - M.seen < 700);
-    $('pNote').textContent = live ? T.camOn : T.camNo;
+    var jump=now<M.until && M.action==='jump',slide=now<M.until && M.action==='slide';
+    $('barJump').style.width=Math.round((jump?1:M.up||0)*100)+'%';
+    $('barSlide').style.width=Math.round((slide?1:M.down||0)*100)+'%';
+    $('valJump').textContent=jump?T.jumpOn:T.jumpOff;
+    $('valSlide').textContent=slide?T.slideOn:T.slideOff;
+    var note=!M.ready ? T.loading : M.quality==='hands'?T.needHands :
+      M.quality==='small'?T.closer:M.quality!=='ok'?T.camNo:
+      G.mode==='count'?T.camNote:jump?T.jumpOn:slide?T.slideOn:M.run>.15?T.running:T.camOn;
+    $('pNote').textContent=note;
+    panel.dataset.tracked=M.quality==='ok'?'yes':'no';
   }
 
   /* ---------------- 主循环 ---------------- */
@@ -846,6 +1035,7 @@
     reset();
     G.mode = 'count';
     G.countdown = 3.2;
+    clearTracking();
   }
 
   function restart() {
@@ -858,7 +1048,7 @@
     if (G.mode === 'menu') startWith(true);
   });
   btnAlt.addEventListener('click', function () {
-    if (M.on || true) startWith(false);
+    startWith(false);
   });
 
   /* 语言切换 */
@@ -893,8 +1083,11 @@
     },
     start: function (cam) { startWith(!!cam); },
     jump: doJump, slide: doSlide,
-    setPose: function (p, h) { M.pose = p; M.hands = h || []; motionDrive(performance.now()); },
-    clearPose: function () { M.pose = null; M.hands = []; },
+    setPose: function (p,h) {
+      M.pose=p;M.hands=h||[];M.handTime=performance.now();
+      motionDrive(M.handTime,M.hands);
+    },
+    clearPose: clearTracking,
     spawn: spawnObstacle
   };
 
