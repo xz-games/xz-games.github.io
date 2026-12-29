@@ -607,9 +607,9 @@
       if (sliding) { bx = -31; by = -52; }
       else { bx = -1; by = headY + 12; }
       for (var i = 0; i < 4; i++) {
-        var w = 5.6 - i * 1.1 + pad * 0.35;
-        var xx = bx - i * 8;
-        var yy = by + Math.sin(ph * 2 + i * 0.8) * (1.1 + i * 0.7) - i * 2.2;
+        var w = 6.4 - i * 1.05 + pad * 0.35;
+        var xx = bx - i * 6.5;
+        var yy = by + Math.sin(ph * 2 + i * 0.8) * (0.8 + i * 0.5) - i * 2.2;
         ctx.beginPath(); ctx.arc(xx, yy, w, 0, 6.3); ctx.fill();
       }
     }
