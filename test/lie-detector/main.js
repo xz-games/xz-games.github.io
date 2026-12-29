@@ -16,6 +16,10 @@
             idle: '准备就绪，请说出你的话...',
             scan: '开始检测',
             scanning: '正在扫描表情特征...',
+            calibHint: '请先点击校准，并保持平静表情 3 秒',
+            calibrate: '开始校准',
+            calibrating: '校准中... 请保持平静',
+            calibDone: '校准完成！现在可以开始检测了',
             result_truth: '✅ 看起来是真话',
             result_lie: '❌ 怀疑在说谎！',
             result_unsure: '🤔 迹象不明显',
@@ -34,6 +38,10 @@
             idle: 'Ready. Say something...',
             scan: 'Start Detection',
             scanning: 'Scanning facial patterns...',
+            calibHint: 'Click Calibrate and stay calm for 3 seconds',
+            calibrate: 'Start Calibration',
+            calibrating: 'Calibrating... Stay calm',
+            calibDone: 'Calibration done! Ready to scan',
             result_truth: '✅ Seems like the TRUTH',
             result_lie: '❌ SUSPECTED LYING!',
             result_unsure: '🤔 Inconclusive',
@@ -69,9 +77,16 @@
     var faceLandmarker = null;
     var running = false;
     var isScanning = false;
+    var isCalibrating = false;
     var scanStartTime = 0;
+    var calibStartTime = 0;
     var scanDuration = 3000; // 3 seconds scan
+    var calibDuration = 3000; // 3 seconds calibration
     var stressHistory = [];
+    var calibHistory = [];
+    var baselineShapes = {};
+    var lastIrisPos = { x: 0.5, y: 0.5 };
+    var gazeJitter = 0;
 
     async function initFace() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -118,8 +133,17 @@
 
     $('startBtn').onclick = initFace;
 
+    $('calibBtn').onclick = function() {
+        if (!running || isCalibrating || isScanning) return;
+        isCalibrating = true;
+        calibStartTime = performance.now();
+        calibHistory = [];
+        $('calibText').textContent = t.calibrating;
+        $('calibBtn').disabled = true;
+    };
+
     $('scanBtn').onclick = function() {
-        if (!running || isScanning) return;
+        if (!running || isScanning || isCalibrating) return;
         isScanning = true;
         scanStartTime = performance.now();
         stressHistory = [];
@@ -132,22 +156,42 @@
         
         const shapes = result.faceBlendshapes[0].categories;
         const find = (name) => shapes.find(c => c.categoryName === name)?.score || 0;
+        const getBaseline = (name) => baselineShapes[name] || 0;
 
-        // Stress indicators based on blendshapes
+        // 1. Blendshape deviation (Stress indicators)
         let score = 0;
         
-        // 1. Eye blink/squint (excessive)
-        score += (find('eyeBlinkLeft') + find('eyeBlinkRight')) * 0.5;
-        score += (find('eyeSquintLeft') + find('eyeSquintRight')) * 0.3;
+        // Brows & Eyes
+        score += Math.max(0, find('browDownLeft') - getBaseline('browDownLeft')) * 0.8;
+        score += Math.max(0, find('browDownRight') - getBaseline('browDownRight')) * 0.8;
+        score += Math.max(0, find('browInnerUp') - getBaseline('browInnerUp')) * 0.6;
+        score += Math.max(0, find('eyeSquintLeft') - getBaseline('eyeSquintLeft')) * 0.5;
+        score += Math.max(0, find('eyeSquintRight') - getBaseline('eyeSquintRight')) * 0.5;
         
-        // 2. Jaw/Mouth tension
-        score += find('jawOpen') * 0.2;
-        score += find('mouthPucker') * 0.4;
-        score += find('mouthShrugUpper') * 0.4;
-        
-        // 3. Brow tension
-        score += find('browDownLeft') + find('browDownRight');
-        score += find('browInnerUp') * 0.5;
+        // Mouth tension
+        score += Math.max(0, find('mouthPucker') - getBaseline('mouthPucker')) * 0.7;
+        score += Math.max(0, find('mouthShrugUpper') - getBaseline('mouthShrugUpper')) * 0.7;
+        score += Math.max(0, find('mouthPressLeft') - getBaseline('mouthPressLeft')) * 0.4;
+        score += Math.max(0, find('mouthPressRight') - getBaseline('mouthPressRight')) * 0.4;
+
+        // 2. Gaze Jitter (Sudden iris movements)
+        if (result.faceLandmarks && result.faceLandmarks[0]) {
+            const irisL = result.faceLandmarks[0][468]; // Left iris center
+            const irisR = result.faceLandmarks[0][473]; // Right iris center
+            if (irisL && irisR) {
+                const currentIrisX = (irisL.x + irisR.x) / 2;
+                const currentIrisY = (irisL.y + irisR.y) / 2;
+                const dist = Math.hypot(currentIrisX - lastIrisPos.x, currentIrisY - lastIrisPos.y);
+                gazeJitter = gazeJitter * 0.9 + dist * 0.1; // Smooth jitter
+                score += Math.min(0.3, gazeJitter * 20); // Add jitter to score
+                lastIrisPos = { x: currentIrisX, y: currentIrisY };
+            }
+        }
+
+        // 3. Facial Asymmetry
+        const smileL = find('mouthSmileLeft');
+        const smileR = find('mouthSmileRight');
+        score += Math.abs(smileL - smileR) * 0.5;
 
         return Math.min(1, score);
     }
@@ -166,6 +210,17 @@
             const stress = calculateStress(result);
             $('meterBar').style.width = (stress * 100) + '%';
 
+            if (isCalibrating) {
+                calibHistory.push(result.faceBlendshapes[0].categories);
+                const elapsed = performance.now() - calibStartTime;
+                const progress = Math.min(100, (elapsed / calibDuration) * 100);
+                $('calibText').textContent = t.calibrating + ` (${Math.round(progress)}%)`;
+                if (elapsed >= calibDuration) {
+                    isCalibrating = false;
+                    finishCalibration();
+                }
+            }
+
             if (isScanning) {
                 stressHistory.push(stress);
                 const elapsed = performance.now() - scanStartTime;
@@ -180,16 +235,36 @@
 
             // Optional: Draw simple face wireframe to show it's working
             if (result.faceLandmarks && result.faceLandmarks[0]) {
-                ctx.strokeStyle = 'rgba(179, 55, 44, 0.3)';
-                ctx.lineWidth = 1;
                 const landmarks = result.faceLandmarks[0];
-                // Just draw a few points to look "techy" but not cluttered
-                [1, 33, 263, 61, 291, 199].forEach(i => {
-                    const p = landmarks[i];
+                
+                // Draw techy face outline
+                ctx.strokeStyle = 'rgba(179, 55, 44, 0.2)';
+                ctx.lineWidth = 1;
+                [10, 152, 234, 454].forEach((i, idx, arr) => {
+                    if (idx === 0) return;
                     ctx.beginPath();
-                    ctx.arc(p.x * canvas.width, p.y * canvas.height, 2, 0, Math.PI * 2);
+                    ctx.moveTo(landmarks[arr[idx-1]].x * canvas.width, landmarks[arr[idx-1]].y * canvas.height);
+                    ctx.lineTo(landmarks[i].x * canvas.width, landmarks[i].y * canvas.height);
                     ctx.stroke();
                 });
+
+                // Iris tracking (techy circles)
+                ctx.strokeStyle = 'cyan';
+                [468, 473].forEach(i => {
+                    const p = landmarks[i];
+                    ctx.beginPath();
+                    ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                });
+
+                // Symmetry line
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = 'rgba(43, 51, 64, 0.3)';
+                ctx.beginPath();
+                ctx.moveTo(landmarks[10].x * canvas.width, landmarks[10].y * canvas.height);
+                ctx.lineTo(landmarks[152].x * canvas.width, landmarks[152].y * canvas.height);
+                ctx.stroke();
+                ctx.setLineDash([]);
             }
         }
         requestAnimationFrame(loop);
@@ -199,13 +274,29 @@
         const avgStress = stressHistory.reduce((a, b) => a + b, 0) / stressHistory.length;
         $('scanBtn').disabled = false;
         
-        if (avgStress > 0.6) {
+        if (avgStress > 0.55) {
             $('resultPanel').innerHTML = `<span style="color:var(--red)">${t.result_lie}</span>`;
-        } else if (avgStress < 0.35) {
+        } else if (avgStress < 0.28) {
             $('resultPanel').innerHTML = `<span style="color:green">${t.result_truth}</span>`;
         } else {
             $('resultPanel').innerHTML = `<span>${t.result_unsure}</span>`;
         }
+    }
+
+    function finishCalibration() {
+        const sums = {};
+        calibHistory.forEach(frame => {
+            frame.forEach(c => {
+                sums[c.categoryName] = (sums[c.categoryName] || 0) + c.score;
+            });
+        });
+        const count = calibHistory.length;
+        for (let name in sums) {
+            baselineShapes[name] = sums[name] / count;
+        }
+        $('calibText').textContent = t.calibDone;
+        $('calibBtn').disabled = false;
+        $('scanBtn').disabled = false;
     }
 
 })();
