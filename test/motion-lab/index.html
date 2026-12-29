@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动作模型试验台 · Motion Lab</title>
+<style>
+  :root{--bg:#0a0d14;--fg:#e8f1ff;--dim:#8ba4c2;--line:rgba(150,200,255,.22);--ok:#7ef0b0;--warn:#ffd479}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 "Kaiti SC","KaiTi",system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{display:flex;height:100%;overflow:hidden}
+  .stage{flex:1;position:relative;min-width:0;background:#05070c}
+  .stage canvas{display:block;width:100%;height:100%}
+  .stage .hint{position:absolute;left:16px;bottom:14px;font-size:12px;color:#9fb8d6;background:rgba(6,10,18,.7);border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-width:min(560px,70%)}
+  .stage .hint b{color:#fff;font-weight:400}
+  .side{width:380px;flex:0 0 380px;border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .hd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .hd h1{margin:0;font-size:15px;font-weight:400;letter-spacing:.06em}
+  .hd .v{font-size:11px;color:var(--dim)}
+  .btns{display:flex;gap:8px;padding:10px 14px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  button{font:inherit;font-size:12.5px;color:var(--fg);background:rgba(120,170,255,.16);border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+  button:hover{background:rgba(120,170,255,.3)}
+  button.pri{background:rgba(110,200,255,.26);border-color:rgba(150,220,255,.5)}
+  .read{padding:10px 14px;border-bottom:1px solid var(--line);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .read div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  .read span:first-child{color:var(--dim)}
+  .read b{font-weight:400}
+  .on{color:var(--ok)}
+  .warn{color:var(--warn)}
+  .tune{flex:1;overflow:auto;padding:8px 14px 24px}
+  .grp{margin:10px 0 4px;font-size:11px;letter-spacing:.16em;color:#7f9cbe;text-transform:uppercase}
+  .row{display:grid;grid-template-columns:1fr 54px;gap:8px;align-items:center;padding:3px 0;font-size:11.5px}
+  .row label{color:#b9cfe8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row input[type=range]{grid-column:1/2;width:100%;height:16px;accent-color:#63b4ff}
+  .row .val{grid-row:1/2;grid-column:2/3;text-align:right;color:#8ff0c0;font-variant-numeric:tabular-nums}
+  .row.stack{display:block}
+  .row.stack .top{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:1px}
+  .err{color:#ffb0a8;padding:8px 14px;font-size:12px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="side">
+    <div class="hd"><h1 id="ttl"></h1><span class="v" id="ver"></span></div>
+    <div class="btns">
+      <button class="pri" id="bStart"></button>
+      <button id="bCal"></button>
+      <button id="bClear"></button>
+      <button id="bCopy"></button>
+      <button id="bDefault"></button>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="read" id="read"></div>
+    <div class="tune" id="tune"></div>
+  </div>
+</div>
+<script src="/js/motion-core.js?v=1"></script>
+<script>
+(function () {
+  var LANG = 'zh';
+  try { var ls = localStorage.getItem('xzLang2'); if (ls === 'en' || ls === 'zh') LANG = ls; } catch (e) { }
+  var T = {
+    zh: {
+      ttl: '动作模型试验台', start: '开摄像头', stop: '停', cal: '重设头部基准', clear: '清空轨迹',
+      copy: '复制参数', def: '恢复默认', hint: '这里是所有体感游戏共用的那一套识别。右边拖滑块改阈值，改完立刻生效并自动存到本机，所有游戏都会跟着变。<br><b>要固化到代码里</b>：点「复制参数」把 JSON 发我，我写进 motion-core.js 的默认值。',
+      present: '人', head: '扭头', arms: '摆臂', walk: '走路', gate: '手掌按住', fire: '开火次数',
+      sigil: '画符', gesture: '手势', fps: '识别帧率', hands: '手', aim: '准星',
+      yes: '有', no: '无', none: '—', err: '出错：'
+    },
+    en: {
+      ttl: 'MOTION LAB', start: 'Start camera', stop: 'Stop', cal: 'Rebase head', clear: 'Clear trail',
+      copy: 'Copy config', def: 'Reset defaults', hint: 'This is the single shared motion engine every camera game uses. Drag the sliders to retune; changes apply instantly, are saved on this device and picked up by all games.<br><b>To bake them into code</b>: hit "Copy config" and send me the JSON.',
+      present: 'person', head: 'head turn', arms: 'arm swing', walk: 'walk', gate: 'palm gate', fire: 'shots',
+      sigil: 'sigil', gesture: 'gesture', fps: 'detect fps', hands: 'hands', aim: 'aim',
+      yes: 'yes', no: 'no', none: '—', err: 'Error: '
+    }
+  };
+  var t = T[LANG] || T.zh;
+
+  var cv = document.getElementById('cv'), cx = cv.getContext('2d');
+  var M = MotionCore, CFG = M.defaults();
+  document.getElementById('ttl').textContent = t.ttl;
+  document.getElementById('ver').textContent = 'v' + M.VERSION;
+  document.getElementById('hint').innerHTML = t.hint;
+  document.getElementById('bStart').textContent = t.start;
+  document.getElementById('bCal').textContent = t.cal;
+  document.getElementById('bClear').textContent = t.clear;
+  document.getElementById('bCopy').textContent = t.copy;
+  document.getElementById('bDefault').textContent = t.def;
+
+  var m = M.create({});                       /* 隐藏 video，自己画到 canvas 上 */
+  var video = m.video;
+  video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+
+  var running = false, lastSig = 0, lastFire = 0, flash = 0;
+
+  document.getElementById('bStart').onclick = function () {
+    if (running) { m.stop(); running = false; this.textContent = t.start; return; }
+    var btn = this;
+    btn.disabled = true;
+    m.start().then(function () { running = true; btn.textContent = t.stop; })
+      .catch(function (e) { showErr(t.err + (e && e.message ? e.message : e)); })
+      .then(function () { btn.disabled = false; });
+  };
+  document.getElementById('bCal').onclick = function () { m.calibrateHead(); };
+  document.getElementById('bClear').onclick = function () { m.clearTrail(); };
+  document.getElementById('bCopy').onclick = function () {
+    var json = JSON.stringify(diff(), null, 2);
+    navigator.clipboard && navigator.clipboard.writeText(json);
+    this.textContent = json.length > 400 ? '…' : json;
+    setTimeout(function () { document.getElementById('bCopy').textContent = t.copy; }, 900);
+  };
+  document.getElementById('bDefault').onclick = function () { M.clearSaved(); location.reload(); };
+  function showErr(s) { var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = s; }
+
+  /* 只导出跟默认值不一样的项，方便我固化 */
+  function diff() {
+    var d = M.defaults(), out = {};
+    (function walk(a, b, pre) {
+      for (var k in a) {
+        if (typeof a[k] === 'object') walk(a[k], b[k] || {}, pre + k + '.');
+        else if (b && a[k] !== b[k]) out[pre + k] = a[k];
+      }
+    })(m.cfg, d, '');
+    return out;
+  }
+
+  /* ---------------- 滑块 ---------------- */
+  var tune = document.getElementById('tune'), groups = {}, curGroup = '';
+  var keys = Object.keys(M.ranges);
+  keys.forEach(function (k) {
+    var g = k.split('.')[0];
+    if (g !== curGroup) {
+      curGroup = g;
+      var h = document.createElement('div'); h.className = 'grp'; h.textContent = g;
+      tune.appendChild(h); groups[g] = h;
+    }
+    var rg = M.ranges[k], row = document.createElement('div'); row.className = 'row stack';
+    var top = document.createElement('div'); top.className = 'top';
+    var lab = document.createElement('label'); lab.textContent = k.split('.')[1];
+    var val = document.createElement('span'); val.className = 'val';
+    var inp = document.createElement('input');
+    inp.type = 'range'; inp.min = rg[0]; inp.max = rg[1]; inp.step = rg[2];
+    var cur = M.getPath(m.cfg, k);
+    inp.value = cur; val.textContent = fmt(cur);
+    inp.oninput = function () {
+      var v = parseFloat(inp.value);
+      M.setPath(m.cfg, k, v); val.textContent = fmt(v);
+      var p = {}; M.setPath(p, k, v); M.save(p);
+    };
+    top.appendChild(lab); top.appendChild(val);
+    row.appendChild(top); row.appendChild(inp);
+    tune.appendChild(row);
+  });
+  function fmt(v) { return (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(v === (v | 0) ? 0 : 2)); }
+
+  /* ---------------- 画面 ---------------- */
+  function resize() {
+    var st = cv.parentElement.getBoundingClientRect();
+    cv.width = Math.max(320, Math.round(st.width));
+    cv.height = Math.max(240, Math.round(st.height));
+  }
+  window.addEventListener('resize', resize); resize();
+
+  function draw(s) {
+    var W = cv.width, H = cv.height;
+    cx.fillStyle = '#05070c'; cx.fillRect(0, 0, W, H);
+    /* 摄像头画面铺满（镜像） */
+    if (video.videoWidth) {
+      var sc = Math.max(W / video.videoWidth, H / video.videoHeight);
+      var dw = video.videoWidth * sc, dh = video.videoHeight * sc;
+      cx.save();
+      cx.translate(W, 0); cx.scale(-1, 1);
+      cx.globalAlpha = .55;
+      cx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      cx.globalAlpha = 1;
+      cx.restore();
+    }
+    var mx = function (x) { return (1 - x) * W; }, my = function (y) { return y * H; };
+
+    /* 骨架 */
+    if (s.pose) {
+      var E = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+      cx.strokeStyle = 'rgba(140,220,255,.9)'; cx.lineWidth = 2;
+      E.forEach(function (e) {
+        var a = s.pose[e[0]], b = s.pose[e[1]]; if (!a || !b) return;
+        cx.beginPath(); cx.moveTo(mx(a.x), my(a.y)); cx.lineTo(mx(b.x), my(b.y)); cx.stroke();
+      });
+      cx.fillStyle = '#9be8ff';
+      [0, 11, 12, 13, 14, 15, 16].forEach(function (i) {
+        var p = s.pose[i]; if (!p) return;
+        cx.beginPath(); cx.arc(mx(p.x), my(p.y), 3, 0, 6.3); cx.fill();
+      });
+    }
+    /* 手 */
+    (s.handsOut || []).forEach(function (h) {
+      var gate = s.gate.on && h.idx === s.gate.handIdx;
+      cx.strokeStyle = gate ? 'rgba(126,240,176,.95)' : 'rgba(255,215,120,.9)';
+      cx.lineWidth = gate ? 2.4 : 1.6;
+      [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]].forEach(function (e) {
+        var a = h.lm[e[0]], b = h.lm[e[1]]; if (!a || !b) return;
+        cx.beginPath(); cx.moveTo(mx(a.x), my(a.y)); cx.lineTo(mx(b.x), my(b.y)); cx.stroke();
+      });
+      cx.fillStyle = gate ? '#7ef0b0' : '#ffd479';
+      cx.font = '11px system-ui'; cx.fillText(h.name, mx(h.wrist.x) + 8, my(h.wrist.y) - 6);
+    });
+    /* 轨迹 */
+    var tr = s.scribble.trail || [];
+    if (tr.length > 1) {
+      cx.strokeStyle = 'rgba(255,140,90,.95)'; cx.lineWidth = 2.6; cx.lineCap = 'round';
+      cx.beginPath();
+      for (var i = 0; i < tr.length; i++) { if (i) cx.lineTo(mx(tr[i].x), my(tr[i].y)); else cx.moveTo(mx(tr[i].x), my(tr[i].y)); }
+      cx.stroke();
+    }
+    /* 准星 */
+    if (s.aimRaw) {
+      var ax = mx(s.aim.x * 0 + s.aim.x), ay = my(s.aim.y);   /* aim 已是摄像头坐标，镜像后即屏幕 */
+      cx.strokeStyle = '#ff6b6b'; cx.lineWidth = 2;
+      cx.beginPath(); cx.arc(mx(s.aim.x), my(s.aim.y), 11, 0, 6.3); cx.stroke();
+      cx.beginPath(); cx.moveTo(mx(s.aim.x) - 16, my(s.aim.y)); cx.lineTo(mx(s.aim.x) - 6, my(s.aim.y)); cx.stroke();
+      cx.beginPath(); cx.moveTo(mx(s.aim.x) + 6, my(s.aim.y)); cx.lineTo(mx(s.aim.x) + 16, my(s.aim.y)); cx.stroke();
+      cx.beginPath(); cx.moveTo(mx(s.aim.x), my(s.aim.y) - 16); cx.lineTo(mx(s.aim.x), my(s.aim.y) - 6); cx.stroke();
+      cx.beginPath(); cx.moveTo(mx(s.aim.x), my(s.aim.y) + 6); cx.lineTo(mx(s.aim.x), my(s.aim.y) + 16); cx.stroke();
+    }
+    /* 按住时的边框 + 开火闪 */
+    if (s.gate.on) { cx.strokeStyle = 'rgba(126,240,176,.55)'; cx.lineWidth = 3; cx.strokeRect(1.5, 1.5, W - 3, H - 3); }
+    if (flash > 0) { cx.fillStyle = 'rgba(255,235,150,' + (flash * .35) + ')'; cx.fillRect(0, 0, W, H); }
+    /* 头部基准刻度（画面中线） */
+    if (s.head.ok) {
+      cx.strokeStyle = 'rgba(140,220,255,.28)'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(W * .5, H * .06); cx.lineTo(W * .5, H * .14); cx.stroke();
+      cx.beginPath(); cx.moveTo(W * (.5 + s.head.yaw * .5), H * .06); cx.lineTo(W * (.5 + s.head.yaw * .5), H * .14); cx.stroke();
+    }
+  }
+
+  /* ---------------- 状态面板 ---------------- */
+  var read = document.getElementById('read'), acc = 0;
+  function paintRead(s) {
+    var row = function (k, v, cls) { return '<div><span>' + k + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
+    var hands = (s.handsOut || []).map(function (h) { return h.name; }).join(' + ') || t.none;
+    var html = '';
+    html += row(t.present, s.present ? t.yes : t.no, s.present ? 'on' : '');
+    html += row(t.head, ((s.head.turn >= 0 ? '+' : '') + s.head.turn.toFixed(2)) + ' · yaw ' + s.head.yaw.toFixed(2), Math.abs(s.head.turn) > .12 ? 'warn' : '');
+    html += row(t.arms, s.arms.ampRawL.toFixed(3) + ' / ' + s.arms.ampRawR.toFixed(3) + ' · ' + s.arms.ampNorm.toFixed(2));
+    html += row(t.walk, s.arms.walk ? t.yes : t.no, s.arms.walk ? 'on' : '');
+    html += row(t.gate, s.gate.on ? t.yes + ' #' + s.gate.handIdx : t.no, s.gate.on ? 'on' : '');
+    html += row(t.fire, s.fire.count + (s.fire.reason ? ' · ' + s.fire.reason : ''), s.fire.reason ? 'warn' : '');
+    html += row(t.sigil, (s.scribble.sigil || t.none) + ' ×' + s.scribble.sigilCount, s.scribble.sigil ? 'on' : '');
+    html += row(t.gesture, (s.gestures.jump ? '↑ ' : '') + (s.gestures.slide ? '↓' : '') || t.none);
+    html += row(t.hands, hands);
+    html += row(t.aim, s.aimRaw ? s.aimRaw.x.toFixed(2) + ', ' + s.aimRaw.y.toFixed(2) : t.none);
+    html += row(t.fps, s.fps || 0);
+    read.innerHTML = html;
+  }
+
+  function frame(s) {
+    if (s.fire.count !== lastFire) { lastFire = s.fire.count; flash = 1; }
+    draw(s);
+    if (s.scribble.sigilCount !== lastSig) lastSig = s.scribble.sigilCount;
+  }
+
+  (function loop() {
+    var s = m.state;
+    frame(s);
+    acc++;
+    if (acc % 7 === 0) paintRead(s);
+    if (flash > 0) flash = Math.max(0, flash - .06);
+    requestAnimationFrame(loop);
+  })();
+
+  window.__LAB = { m: m, cfg: m.cfg };
+})();
+</script>
+</body>
+</html>
