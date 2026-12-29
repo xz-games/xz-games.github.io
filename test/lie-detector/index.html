@@ -193,6 +193,17 @@
                     <div class="meter-bar" id="meterBar"></div>
                 </div>
                 <div class="result-panel" id="resultPanel" data-i18n="idle">准备就绪，请说出你的话...</div>
+                <div id="subIndicators" style="display:none; margin-top:10px; font-size:13px; color:var(--ink2); text-align:left; border-top:1px dashed var(--pencil); padding-top:10px;">
+                    <div style="display:flex; justify-content:space-between">
+                        <span data-i18n="ind_eyes">眼神稳定性 Gaze:</span> <span id="ind_eyes_val">--</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between">
+                        <span data-i18n="ind_brows">眉头压力 Brows:</span> <span id="ind_brows_val">--</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between">
+                        <span data-i18n="ind_mouth">嘴部紧张 Mouth:</span> <span id="ind_mouth_val">--</span>
+                    </div>
+                </div>
                 <button class="btn" id="scanBtn" data-i18n="scan" disabled>开始检测</button>
             </div>
         </div>
@@ -204,6 +215,6 @@
         <a href="../cam/" class="back-link" data-i18n="back">返回测试列表</a>
     </div>
 
-    <script src="main.js?v=3"></script>
+    <script src="main.js?v=4"></script>
 </body>
 </html>
