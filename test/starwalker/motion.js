@@ -7,6 +7,7 @@
      · 两臂前后交替摆动  → 往前走（sticky.z = -1）
      · 头往左/右扭       → 转视角（yaw += …）
      · 手比不同手势      → 换对应的魔法并施法（cast()）
+   注：画符版（用手指画圈/三角/闪电/树来施法）暂存在 motion-draw.js，还没接进来。
    ========================================================================== */
 (function () {
   if (!/[?&]motion/.test(location.search)) return;
@@ -19,26 +20,20 @@
     zh: {
       title: '体感控制', on: '开启摄像头', off: '关闭体感', cal: '重新对准',
       loading: '加载模型…', wait: '允许摄像头后就能用',
-      hint: '两臂前后交替摆 = 往前走　·　头往左右扭 = 转身　·　伸出手指在镜头前画符 = 放魔法',
-      legend: [['circle', '画个圈', '烬火'], ['triangle', '画三角', '霜羽'], ['bolt', '画闪电', '奔雷'], ['tree', '画棵小树', '森息']],
+      hint: '两臂前后交替摆 = 往前走　·　头往左右扭 = 转身　·　手势决定放哪个魔法',
+      legend: [['fist', '握拳', '烬火'], ['palm', '张开掌', '霜羽'], ['peace', '剪刀', '奔雷'], ['point', '食指', '森息']],
       walking: '在走', still: '站住', turnL: '左转', turnR: '右转', center: '正前',
-      sigil: '画符', none: '—', turnLbl: '转向', walkLbl: '脚步',
-      names: { circle: '圈', triangle: '三角', bolt: '闪电', tree: '小树' },
-      spell: { circle: '烬火', triangle: '霜羽', bolt: '奔雷', tree: '森息' },
       err: '摄像头打不开：', need: '第一次要下载身体/手部模型（约 10MB）',
-      startHint: '抬手指在镜头前画个圈试试', nosupport: '这个浏览器不支持摄像头'
+      startHint: '对着镜头抬手，比个手势试试', nosupport: '这个浏览器不支持摄像头'
     },
     en: {
       title: 'MOTION CONTROL', on: 'Start camera', off: 'Stop motion', cal: 'Recenter',
       loading: 'Loading model…', wait: 'Allow the camera to begin',
-      hint: 'Swing both arms to walk · turn your head to turn · draw a sigil with your finger to cast',
-      legend: [['circle', 'circle', 'Ember'], ['triangle', 'triangle', 'Frost'], ['bolt', 'lightning', 'Thunder'], ['tree', 'little tree', 'Verdant']],
+      hint: 'Swing both arms alternately = walk　·　turn your head = turn　·　hand gesture picks the spell',
+      legend: [['fist', 'fist', 'Ember'], ['palm', 'open palm', 'Frost'], ['peace', 'V sign', 'Thunder'], ['point', 'index', 'Verdant']],
       walking: 'walking', still: 'standing', turnL: 'left', turnR: 'right', center: 'centre',
-      sigil: 'SIGIL', none: '—', turnLbl: 'TURN', walkLbl: 'STEP',
-      names: { circle: 'circle', triangle: 'triangle', bolt: 'lightning', tree: 'tree' },
-      spell: { circle: 'Ember', triangle: 'Frost', bolt: 'Thunder', tree: 'Verdant' },
       err: 'Camera failed: ', need: 'First run downloads body/hand models (~10 MB)',
-      startHint: 'Raise your finger and draw a circle to try', nosupport: 'This browser has no camera support'
+      startHint: 'Raise your hand to the camera and throw a gesture', nosupport: 'This browser has no camera support'
     }
   };
   var t = T[LANG] || T.zh;
@@ -82,7 +77,7 @@
     + '<div class="mv-hd"><span id="mvTitle"></span><span class="mv-x" id="mvMin">—</span></div>'
     + '<div class="mv-view"><video id="mvVid" playsinline muted></video><canvas id="mvCv"></canvas>'
     + '<span class="mv-badge" id="mvBadge"></span></div>'
-    + '<div class="mv-rows"><div><span id="mvTurn"></span></div><div><span id="mvWalk"></span></div><div><span id="mvSig"></span></div></div>'
+    + '<div class="mv-rows"><div><span id="mvTurn"></span></div><div><span id="mvWalk"></span></div></div>'
     + '<div class="mv-leg" id="mvLeg"></div>'
     + '<div class="mv-hint" id="mvHint"></div>'
     + '<div class="mv-err" id="mvErr"></div>'
@@ -109,9 +104,10 @@
   var pose = null, hand = null, stream = null, running = false;
   var poseLand = null, hands = [];        // 最近一次识别结果
   var base = null, baseBuf = [];          // 头部基准（正对镜头）
+  var gName = null, gHold = 0;            // 手势稳定计时
+  var castTick = 0;
   var lastWalkAt = 0;
-  var curTurn = 0, curWalk = false;
-  var dbg = { yaw: 0, nose: 0, arm: 0, sigil: '', fps: 0 };
+  var dbg = { yaw: 0, nose: 0, arm: 0, gest: '', fps: 0 };
 
   function setBadge(txt, ok) {
     var b = $('mvBadge'); b.textContent = txt;
@@ -125,10 +121,8 @@
 
   /* ---------- 面板文本 ---------- */
   function renderRows(turnV, walkV) {
-    $('mvTurn').innerHTML = t.turnLbl + ' <b>' + (turnV < -.12 ? t.turnL : turnV > .12 ? t.turnR : t.center) + '</b>';
-    $('mvWalk').innerHTML = t.walkLbl + ' <b>' + (walkV ? t.walking : t.still) + '</b>';
-    var sname = (drawn && performance.now() - drawnAt < 2400) ? t.names[drawn] : t.none;
-    $('mvSig').innerHTML = t.sigil + ' <b>' + sname + '</b>';
+    $('mvTurn').innerHTML = '转向 <b>' + (turnV < -.12 ? t.turnL : turnV > .12 ? t.turnR : t.center) + '</b>';
+    $('mvWalk').innerHTML = '脚步 <b>' + (walkV ? t.walking : t.still) + '</b>';
   }
   renderRows(0, 0);
 
@@ -188,166 +182,23 @@
   function d2(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  /* ============ 画符识别 ============
-     用食指指尖在镜头前画一笔，看轨迹是什么形状：
-       圈 → 烬火 / 三角 → 霜羽 / 闪电（折线）→ 奔雷 / 小树（竖干+上面一团）→ 森息
-     轨迹按「归一化画面坐标」记录，跟手在画面哪个位置无关。            */
-  var SIG = { circle: 0, triangle: 1, bolt: 2, tree: 3 };
-  var TR = [], TR_LOCK = 0, trLastAdd = 0, drawn = '', drawnAt = 0;
-  var MIN_LEN = .45, MIN_DUR = 240, TR_IDLE = 320, TR_GAP = 520;
-
-  function trPush(p, now) {
-    if (now < TR_LOCK) return;
-    var last = TR[TR.length - 1];
-    if (last && now - last.t > TR_GAP) TR.length = 0;        // 停下太久：上一笔作废
-    if (TR.length && now - TR[0].t > 2200) TR.length = 0;    // 一笔画太久：也作废
-    if (last && TR.length && Math.hypot(p.x - last.x, p.y - last.y) < .008) return;
-    TR.push({ x: p.x, y: p.y, t: now });
-    if (TR.length > 240) TR.shift();
-    trLastAdd = now;
-  }
-
-  function trPath(P) {
-    var L = 0;
-    for (var i = 1; i < P.length; i++) L += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
-    return L;
-  }
-  function resample(P, n) {
-    var L = trPath(P);
-    if (!(L > 0)) return P.slice();
-    var step = L / (n - 1), out = [{ x: P[0].x, y: P[0].y }];
-    var i = 1, acc = 0, cur = { x: P[0].x, y: P[0].y };
-    while (i < P.length && out.length < n) {
-      var b = P[i], seg = Math.hypot(b.x - cur.x, b.y - cur.y);
-      if (seg < 1e-6) { i++; continue; }
-      if (acc + seg >= step) {
-        var r = (step - acc) / seg;
-        cur = { x: cur.x + (b.x - cur.x) * r, y: cur.y + (b.y - cur.y) * r };
-        out.push({ x: cur.x, y: cur.y });
-        acc = 0;
-      } else { acc += seg; cur = b; i++; }
+  /* ---------- 手势 ---------- */
+  var FING = { index: [8, 6, 5], middle: [12, 10, 9], ring: [16, 14, 13], pinky: [20, 18, 17], thumb: [4, 3, 2] };
+  function classifyHand(lm) {
+    var w = lm[0], ext = {};
+    for (var k in FING) {
+      var f = FING[k], dt = d2(w, lm[f[0]]), dp = d2(w, lm[f[1]]), dm = d2(w, lm[f[2]]);
+      ext[k] = dt > dp * 1.05 && dt > dm * 1.24;
     }
-    while (out.length < n) out.push({ x: P[P.length - 1].x, y: P[P.length - 1].y });
-    return out;
+    var n = (ext.index ? 1 : 0) + (ext.middle ? 1 : 0) + (ext.ring ? 1 : 0) + (ext.pinky ? 1 : 0);
+    var name = 'other';
+    if (n === 0) name = 'fist';
+    else if (n === 4) name = 'palm';
+    else if (ext.index && ext.middle && !ext.ring && !ext.pinky) name = 'peace';
+    else if (ext.index && !ext.middle && !ext.ring && !ext.pinky) name = 'point';
+    return { name: name, n: n };
   }
-  function segDist(p, a, b) {
-    var vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy;
-    if (l2 < 1e-9) return Math.hypot(p.x - a.x, p.y - a.y);
-    var t2 = ((p.x - a.x) * vx + (p.y - a.y) * vy) / l2;
-    return Math.hypot(p.x - (a.x + vx * t2), p.y - (a.y + vy * t2));
-  }
-  function rdp(P, eps) {
-    if (P.length < 3) return P.slice();
-    var a = P[0], b = P[P.length - 1], idx = -1, dm = -1, i, d;
-    for (i = 1; i < P.length - 1; i++) { d = segDist(P[i], a, b); if (d > dm) { dm = d; idx = i; } }
-    if (dm <= eps || idx < 1) return [a, b];
-    var l = rdp(P.slice(0, idx + 1), eps), r = rdp(P.slice(idx), eps);
-    return l.slice(0, l.length - 1).concat(r);
-  }
-  function turnAngles(P) {                                  // 每点的转角（带符号，rad）
-    var out = [], i, ax, ay, bx, by, la, lb;
-    for (i = 1; i < P.length - 1; i++) {
-      ax = P[i].x - P[i - 1].x; ay = P[i].y - P[i - 1].y;
-      bx = P[i + 1].x - P[i].x; by = P[i + 1].y - P[i].y;
-      la = Math.hypot(ax, ay); lb = Math.hypot(bx, by);
-      if (la < 1e-6 || lb < 1e-6) { out.push(0); continue; }
-      out.push(Math.atan2((ax * by - ay * bx) / (la * lb), (ax * bx + ay * by) / (la * lb)));
-    }
-    return out;
-  }
-  function isTree(P, L) {
-    /* 树干是一段又直又竖的笔画，顶上（干的上方）是一团来回折的树冠。
-       树干占多长因人而异，所以在 25%~72% 之间找一个切点试试。         */
-    var cum = [0], i;
-    for (i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
-    var total = cum[cum.length - 1];
-    for (var f = .25; f <= .73; f += .04) {
-      var want = total * f, cut = 0;
-      while (cut < P.length - 1 && cum[cut] < want) cut++;
-      if (cut < 3 || P.length - cut < 4) continue;
-      var stem = P.slice(0, cut + 1), tail = P.slice(cut);
-      var a = stem[0], b = stem[stem.length - 1], sl = cum[cut];
-      if (sl < L * .16) continue;
-      var dev = 0, d;
-      for (i = 1; i < stem.length - 1; i++) { d = segDist(stem[i], a, b); if (d > dev) dev = d; }
-      if (dev / sl > .17) continue;                          // 干要直
-      if (Math.abs(b.y - a.y) / sl < .70) continue;          // 干要竖
-      var ta = turnAngles(rdp(tail, L * .06)), tr = 0;
-      for (i = 0; i < ta.length; i++) if (Math.abs(ta[i]) > .5) tr++;
-      if (tr < 2) continue;                                  // 树冠要有来回折
-      var ty = 0;
-      for (i = 0; i < tail.length; i++) ty += tail[i].y;
-      ty /= tail.length;
-      if (ty < (a.y + b.y) / 2) return true;                  // 树冠在干的上方
-    }
-    return false;
-  }
-  function polyArea(V) {
-    var a = 0, i;
-    for (i = 0; i < V.length; i++) {
-      var p = V[i], q = V[(i + 1) % V.length];
-      a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
-  }
-  function simplify(P, L) {
-    var eps = L * .08, V, V2, i, guard = 0;
-    while (guard++ < 4) {
-      V = rdp(P, eps);
-      V2 = [V[0]];
-      for (i = 1; i < V.length; i++) {
-        if (Math.hypot(V[i].x - V2[V2.length - 1].x, V[i].y - V2[V2.length - 1].y) > L * .055) V2.push(V[i]);
-        else V2[V2.length - 1] = V[i];
-      }
-      if (V2.length <= 5) break;
-      eps *= 1.45;
-    }
-    return V2;
-  }
-  function classifyShape(P, L) {
-    var s = resample(P, 40), n = s.length, i;
-    var closeD = Math.hypot(s[0].x - s[n - 1].x, s[0].y - s[n - 1].y) / L;
-    var V2 = simplify(P, L);
-    /* 首尾几乎重合的点收掉，看成一个闭合多边形 */
-    if (V2.length > 2 && Math.hypot(V2[0].x - V2[V2.length - 1].x, V2[0].y - V2[V2.length - 1].y) < L * .07) V2.pop();
-
-    /* 一笔收回原处 = 闭合图形：有尖角 / 面积偏瘪 = 三角，圆滑饱满 = 圈 */
-    if (closeD < .42 && V2.length >= 3) {
-      var A = Math.abs(polyArea(s)) / (L * L);
-      var ang = turnAngles(s), mt = 0;
-      for (i = 0; i < ang.length; i++) if (Math.abs(ang[i]) > mt) mt = Math.abs(ang[i]);
-      if (A > .018) {
-        if (mt > 1.15 || A < .055) return 'triangle';
-        return 'circle';
-      }
-    }
-    /* 敞口的折线：竖直干 + 顶上乱折 = 小树，其他来回折 = 闪电 */
-    var va = turnAngles(V2), turns = 0;
-    for (i = 0; i < va.length; i++) if (Math.abs(va[i]) > .55) turns++;
-    if (V2.length >= 4 && turns >= 2) return isTree(P, L) ? 'tree' : 'bolt';
-    if (V2.length === 3 && closeD > .50) return 'bolt';       // 只画了半个闪电
-    return null;
-  }
-
-  function trFinal(now) {
-    if (!TR.length) return;
-    var pts = TR, at = pts[0].t;
-    TR = [];
-    if (pts.length < 8 || now - at < MIN_DUR) return;
-    var P = pts.map(function (p) { return { x: p.x, y: p.y }; });
-    var L = trPath(P);
-    if (L < MIN_LEN) return;
-    var name = classifyShape(P, L);
-    dbg.sigil = name || '';
-    if (!name) return;
-    drawn = name; drawnAt = now;
-    var sp = SIG[name], playing = (typeof mode !== 'undefined' && mode === 'play');
-    if (playing) {
-      try { if (school !== sp) selectSchool(sp); } catch (e) { }
-      try { cast(); } catch (e) { }
-    }
-    TR_LOCK = now + 650;
-  }
+  var G2SPELL = { fist: 0, palm: 1, peace: 2, point: 3 };
 
   /* ---------- 主循环 ---------- */
   var lastT = 0, tick = 0, fpsT = 0, fpsN = 0, fps = 0;
@@ -360,14 +211,11 @@
       tick++;
       var ts = Math.round(now);
       try {
-        if (tick % 2 === 0) {                       // 身体骨架够了，慢一点
-          var pr = pose.detectForVideo(vid, ts);
-          poseLand = (pr && pr.landmarks && pr.landmarks[0]) || null;
-        }
+        var pr = pose.detectForVideo(vid, ts);
+        poseLand = (pr && pr.landmarks && pr.landmarks[0]) || null;
       } catch (e) { }
       try {
-        var playingNow = (typeof mode !== 'undefined' && mode === 'play');
-        if (playingNow || tick % 2 === 0) {          // 画符要顺，玩的时候手每帧都跑
+        if (tick % 2 === 0) {
           var hr = hand.detectForVideo(vid, ts + 1);
           hands = (hr && hr.landmarks) || [];
         }
@@ -384,9 +232,9 @@
 
   function drive(now) {
     var playing = (typeof mode !== 'undefined' && mode === 'play');
-    var rawWalk = false, turn = 0, walking = false;
 
-    /* --- 身体：扭头 → 转向；两臂摆 → 走 --- */
+    /* --- 头：左右扭 → 转向 --- */
+    var turn = 0;
     if (poseLand && poseLand.length >= 13) {
       var nose = poseLand[0], lsh = poseLand[11], rsh = poseLand[12];
       var swid = d2(lsh, rsh);
@@ -406,61 +254,48 @@
           turn = clamp((Math.abs(dv) < .08 ? 0 : (dv - Math.sign(dv) * .08)) / .20, -1, 1);
         }
       }
+      /* --- 手臂：两腕上下/左右来回摆 → 往前走 --- */
       var wl = poseLand[15], wr = poseLand[16];
       pushSwing(yHist.l, wl, swid);
       pushSwing(yHist.r, wr, swid);
       var ampL = swingAmp(yHist.l), ampR = swingAmp(yHist.r);
       var thr = .085 * (swid > .05 ? 1 : 1.4);
-      rawWalk = (ampL > thr || ampR > thr);
+      var walking = (ampL > thr || ampR > thr);
       dbg.arm = Math.max(ampL, ampR);
+      if (playing) {
+        if (walking) { sticky.z = -1; lastWalkAt = now; }
+        else if (now - lastWalkAt > 120) sticky.z = 0;
+      }
+      if (playing && turn) yaw += turn * 2.1 * (1 / 16);
+      renderRows(turn, walking);
+      dbg.yaw = turn;
+    } else {
+      if (typeof mode !== 'undefined' && mode === 'play' && performance.now() - lastWalkAt > 300) sticky.z = 0;
     }
 
-    /* --- 手：食指在镜头前画符 --- */
-    var prim = null, primA = 0, i, hlm, ha;
-    for (i = 0; i < hands.length; i++) {
-      hlm = hands[i];
-      if (!hlm || !hlm[8]) continue;
-      ha = Math.hypot(hlm[0].x - hlm[9].x, hlm[0].y - hlm[9].y);
-      if (ha > primA) { primA = ha; prim = hlm; }
+    /* --- 手：手势 → 换魔法 + 施法 --- */
+    var best = null, bestScore = 0;
+    for (var i = 0; i < hands.length; i++) {
+      var lm = hands[i];
+      if (!lm) continue;
+      var r = classifyHand(lm);
+      var area = Math.abs(lm[0].x - lm[9].x) + Math.abs(lm[0].y - lm[9].y);
+      var score = (r.name === 'other' ? 0 : 1) * 100 + area + (lm[0].y < .78 ? 40 : 0);
+      if (score > bestScore) { bestScore = score; best = r.name; }
     }
-    if (prim && primA > .035 && !isFist(prim)) {
-      var tip = prim[8], hw = prim[0];
-      trPush({ x: tip.x * .78 + hw.x * .22, y: tip.y * .78 + hw.y * .22 }, now);
+    dbg.gest = best || '';
+    if (best && G2SPELL[best] != null) {
+      if (best === gName) gHold += 1; else { gName = best; gHold = 0; }
+      if (gHold >= 3) {                        // 约 0.18s 稳定才算
+        if (playing) {
+          if (school !== G2SPELL[best]) selectSchool(G2SPELL[best]);
+          if (now - castTick > 210) { castTick = now; try { cast(); } catch (e) { } }
+        }
+        highlight(best);
+      }
+    } else {
+      gName = null; gHold = 0; highlight(null);
     }
-    if (TR.length && now - trLastAdd > TR_IDLE) trFinal(now);
-    var drawingNow = TR.length > 1 && (now - trLastAdd < 460);
-    /* 甩着胳膊走路的时候别顺手画出一个歪符来 */
-    if (rawWalk && TR.length && now - trLastAdd < 200 && !lavish()) { TR = []; }
-
-    walking = rawWalk && !drawingNow;
-    if (playing) {
-      if (walking) { sticky.z = -1; lastWalkAt = now; }
-      else if (now - lastWalkAt > 120) sticky.z = 0;
-      if (turn) yaw += turn * 2.1 * (1 / 16);
-    } else if (typeof mode !== 'undefined' && mode === 'play') {
-      if (!walking && performance.now() - lastWalkAt > 300) sticky.z = 0;
-    }
-
-    curTurn = turn; curWalk = walking;
-    renderRows(curTurn, curWalk);
-    highlight((drawn && now - drawnAt < 2600) ? drawn : null);
-    dbg.yaw = turn;
-  }
-  /* 手势是不是握拳（握拳不画符，免得走路甩手乱画） */
-  function isFist(lm) {
-    var w = lm[0], fold = 0, F = [[8, 6], [12, 10], [16, 14], [20, 18]];
-    for (var i = 0; i < F.length; i++) {
-      var t = lm[F[i][0]], p = lm[F[i][1]];
-      if (Math.hypot(w.x - t.x, w.y - t.y) <= Math.hypot(w.x - p.x, w.y - p.y) * 1.06) fold++;
-    }
-    return fold >= 4;
-  }
-  /* 这一笔是不是「认真在画」（够长且有面积），是就不算走路甩手 */
-  function lavish() {
-    if (TR.length < 10) return false;
-    var P = TR.map(function (p) { return { x: p.x, y: p.y }; });
-    var L = trPath(P);
-    return L > .22 && Math.abs(polyArea(P)) / (L * L) > .004;
   }
 
   function pushSwing(arr, wrist, swid) {
@@ -510,22 +345,10 @@
         });
       });
     }
-    /* 正在画的那一笔 */
-    if (TR.length > 1) {
-      c2d.strokeStyle = 'rgba(255,246,214,.95)'; c2d.lineWidth = 2.4;
-      c2d.lineJoin = 'round'; c2d.lineCap = 'round';
-      c2d.beginPath();
-      for (var ti = 0; ti < TR.length; ti++) {
-        var px = (1 - TR[ti].x) * w, py = TR[ti].y * h;
-        if (ti === 0) c2d.moveTo(px, py); else c2d.lineTo(px, py);
-      }
-      c2d.stroke();
-      var lp = TR[TR.length - 1];
-      c2d.beginPath(); c2d.arc((1 - lp.x) * w, lp.y * h, 3.4, 0, 6.3); c2d.fillStyle = '#fff'; c2d.fill();
-    }
-    if (drawn && performance.now() - drawnAt < 2600) {
-      c2d.font = '15px "Kaiti SC",KaiTi,serif'; c2d.fillStyle = '#ffe9a8';
-      c2d.fillText(t.names[drawn] + ' → ' + t.spell[drawn], 8, 20);
+    if (gName) {
+      var lab = { fist: '✊', palm: '✋', peace: '✌', point: '☝' }[gName] || '';
+      c2d.font = '22px serif'; c2d.fillStyle = '#fff';
+      c2d.fillText(lab, 8, h - 12);
     }
   }
 
@@ -545,70 +368,18 @@
   view.style.cursor = 'pointer';
   view.onclick = function () { if (!running) openCam(); };
   setBadge(t.on);
-  setErr(LANG === 'zh' ? t.need : t.need);
-
-  /* 体感模式下不再抢鼠标锁（否则鼠标一动视角就乱） */
-  var realm = document.getElementById('realm');
-  if (realm) realm.requestPointerLock = function () { };
+  setErr(t.need);
 
   window.__MOTION = {
     open: openCam, cal: function () { base = null; baseBuf = []; }, dbg: dbg,
     state: function () {
-      return {
-        run: running, base: base, sigil: dbg.sigil, drawn: drawn, yawTurn: dbg.yaw, arm: dbg.arm,
-        fps: fps, hands: hands.length, pose: !!poseLand, trail: TR.length
-      };
+      return { run: running, base: base, gest: gName, yawTurn: dbg.yaw, arm: dbg.arm, fps: fps, hands: hands.length, pose: !!poseLand };
     },
     setLandmarks: function (p, h) { poseLand = p; hands = h || []; },   // 测试用：塞入合成骨架
     test: function (p, h) {                                             // 测试用：塞骨架并跑一次判定
       poseLand = p; hands = h || [];
       drive(performance.now());
-      return { yaw: yaw, stickyZ: sticky.z, turn: dbg.yaw, arm: dbg.arm, sigil: dbg.sigil, base: base };
-    },
-    /* 测试用：直接喂一串轨迹点（[x,y] 归一化坐标）看它认成什么符 */
-    sigilTest: function (pts) {
-      var P = pts.map(function (p) { return { x: p[0], y: p[1] }; });
-      var L = trPath(P);
-      return { len: +L.toFixed(3), shape: classifyShape(P, L) };
-    },
-    /* 测试用：看形状特征（调阈值用） */
-    sigilDebug: function (pts) {
-      var P = pts.map(function (p) { return { x: p[0], y: p[1] }; });
-      var L = trPath(P), s = resample(P, 40), n = s.length, i;
-      var cx = 0, cy = 0;
-      for (i = 0; i < n; i++) { cx += s[i].x; cy += s[i].y; }
-      cx /= n; cy /= n;
-      var rm = 0;
-      for (i = 0; i < n; i++) rm += Math.hypot(s[i].x - cx, s[i].y - cy);
-      rm /= n;
-      var rs = 0, dd;
-      for (i = 0; i < n; i++) { dd = Math.hypot(s[i].x - cx, s[i].y - cy) - rm; rs += dd * dd; }
-      rs = Math.sqrt(rs / n);
-      var ang = turnAngles(s), mt = 0, absA = 0;
-      for (i = 0; i < ang.length; i++) { absA += Math.abs(ang[i]); if (Math.abs(ang[i]) > mt) mt = Math.abs(ang[i]); }
-      var V = rdp(P, L * .08), V2 = [V[0]];
-      for (i = 1; i < V.length; i++) {
-        if (Math.hypot(V[i].x - V2[V2.length - 1].x, V[i].y - V2[V2.length - 1].y) > L * .055) V2.push(V[i]);
-        else V2[V2.length - 1] = V[i];
-      }
-      var va = turnAngles(V2), turns = 0;
-      for (i = 0; i < va.length; i++) if (Math.abs(va[i]) > .55) turns++;
-      return {
-        len: +L.toFixed(3),
-        closeD: +(Math.hypot(s[0].x - s[n - 1].x, s[0].y - s[n - 1].y) / L).toFixed(3),
-        rsRel: +(rs / rm).toFixed(3),
-        absA: +absA.toFixed(2), maxTurn: +mt.toFixed(2),
-        nv: V2.length, turns: turns, tree: isTree(P, L),
-        shape: classifyShape(P, L)
-      };
-    },
-    /* 测试用：把一串点当成一笔画直接结算（会真的选系+施法） */
-    sigilFeed: function (pts, dur) {
-      var t0 = performance.now() - (dur || 600);
-      TR = pts.map(function (p, i) { return { x: p[0], y: p[1], t: t0 + i * 10 }; });
-      trLastAdd = performance.now(); trFinal(performance.now() + 1);
-      return drawn;
-    },
-    clearTrail: function () { TR = []; TR_LOCK = 0; }
+      return { yaw: yaw, stickyZ: sticky.z, turn: dbg.yaw, arm: dbg.arm, gest: dbg.gest, base: base };
+    }
   };
 })();
