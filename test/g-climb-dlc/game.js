@@ -1,3 +1,116 @@
+if(!window.XZInput){
+/* XZ touch • Visual feedback never owns the game gesture. */
+(function () {
+  'use strict';
+  const root=document.documentElement, game='climb';
+  root.dataset.xz=game;
+  const live=new Map(), active=new Map(), lost=new Set();
+  function cancelAll(){
+    live.clear();
+    for(const b of active.keys())b.removeAttribute('data-press');
+    active.clear();
+    for(const fn of lost)fn();
+  }
+  function release(e){
+    const b=live.get(e.pointerId);
+    if(!b)return;
+    live.delete(e.pointerId);
+    if([...live.values()].includes(b))return;
+    const at=active.get(b);
+    if(at==null)return;
+    const drop=()=>{if(active.get(b)===at){b.removeAttribute('data-press');active.delete(b)}};
+    const left=80-(performance.now()-at);
+    if(left>0&&e.type==='pointerup')setTimeout(drop,left);else drop();
+  }
+  function pulse(e){
+    if(!e.target.matches('canvas')||['lab','face'].includes(game))return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const dot=document.createElement('i');
+    dot.className='xz-hit';dot.setAttribute('aria-hidden','true');
+    dot.style.left=e.clientX+'px';dot.style.top=e.clientY+'px';
+    document.body.appendChild(dot);
+    setTimeout(()=>dot.remove(),240);
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;
+    const b=e.target.closest('button,[role=button],a.card,#tstick,#pad,#pMin,#mvMin,#i18nBtn');
+    if(!b){pulse(e);return}
+    if(b.disabled)return;
+    live.set(e.pointerId,b);active.set(b,performance.now());b.dataset.press='1';
+  },true);
+  for(const k of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(k,release,true);
+  document.addEventListener('contextmenu',e=>{
+    if(e.pointerType==='touch'&&e.target.closest('canvas,button,#tlook,#tstick,#pad'))e.preventDefault();
+  },true);
+  addEventListener('blur',cancelAll);
+  addEventListener('pagehide',cancelAll);
+  addEventListener('orientationchange',cancelAll);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAll()});
+
+  /* Physical video frames, independent of display refresh. Never queue inference. */
+  function camera(video){
+    let tag=null,last=-Infinity,started=false,src,frame=null,cb=null;
+    const arrived=(now,m)=>{
+      frame=m.presentedFrames!=null?m.presentedFrames:m.mediaTime;
+      cb=video.requestVideoFrameCallback(arrived);
+    };
+    function clear(){
+      if(cb!=null&&video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(cb);
+      cb=frame=tag=null;last=-Infinity;started=false;
+    }
+    function ready(now,minMs){
+      if(document.hidden||video.readyState<2)return false;
+      if(!started||src!==video.srcObject){
+        clear();src=video.srcObject;started=true;
+        if(video.requestVideoFrameCallback)cb=video.requestVideoFrameCallback(arrived);
+      }
+      if(now-last<minMs)return false;
+      const id=frame==null?video.currentTime:'f'+frame;
+      if(id===tag)return false;
+      tag=id;last=now;return true;
+    }
+    return {ready,clear,stale:now=>document.hidden||now-last>230};
+  }
+  const finite=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+  function valid(points,n){
+    if(!points||points.length<n)return false;
+    for(let i=0;i<n;i++)if(!finite(points[i]))return false;
+    return true;
+  }
+  /* Dampen landmark jitter in proportion to palm size. Keep fast movement responsive. */
+  function handTrack(){
+    let prev=null,t=0;
+    function clear(){prev=null;t=0}
+    function update(a,now,aspect=1){
+      if(!valid(a,21)){clear();return null}
+      const dist=(p,q)=>Math.hypot((p.x-q.x)*aspect,p.y-q.y);
+      const palm=Math.max(dist(a[0],a[9]),dist(a[5],a[17]));
+      if(palm<.008){clear();return null}
+      if(!prev||now-t>190||now<t||dist(prev[0],a[0])>palm){
+        prev=a.map(p=>({...p}));
+      }else{
+        const dt=Math.min(100,Math.max(1,now-t));
+        prev=a.map((p,i)=>{
+          const q=prev[i],d=dist(p,q)/palm;
+          const k=d>.09?1:1-Math.exp(-dt/(52/(1+d*45)));
+          return {...p,x:q.x+(p.x-q.x)*k,y:q.y+(p.y-q.y)*k};
+        });
+      }
+      t=now;return prev;
+    }
+    return {update,clear};
+  }
+  async function model(type,files,options){
+    try{return await type.createFromOptions(files,options)}
+    catch(err){
+      if(options.baseOptions?.delegate!=='GPU')throw err;
+      return type.createFromOptions(files,{...options,baseOptions:{...options.baseOptions,delegate:'CPU'}});
+    }
+  }
+  window.XZInput={model,camera,handTrack,valid,onCancel(fn){lost.add(fn);return ()=>lost.delete(fn)}};
+})();
+
+}
 /* ===========================================================
    CRACKLINE · 裂隙线  —  game.js
    2.5D 攀岩：手脚拖拽 / 缝宽指力 / 等级经验 / 三环境三十条线 / 无尽迷宫墙
@@ -1421,6 +1534,7 @@
     if (!AC && P.sfx) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { } }
     var p = canvasPos(e);
     var li = pickLimb(p);
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     ptr.id = e.pointerId; ptr.x = p.x; ptr.y = p.y;
     ptr.downX = p.x; ptr.downY = p.y; ptr.moved = false;
     if (li >= 0) {
@@ -1430,20 +1544,18 @@
       ptr.panStart = p.x; ptr.panCam = G.cam.ox;
       ptr.lastX = p.x; ptr.lastY = p.y;
       /* 双击空白 = 视角归位（转完看回正面） */
-      var nowT = performance.now();
-      if (window.__R3D && window.__R3D.resetOrbit && nowT - (ptr.lastTap || 0) < 330) {
-        window.__R3D.resetOrbit(); ptr.lastTap = 0;
-      } else ptr.lastTap = nowT;
+      ptr.tapAt=performance.now();
+      ptr.tapX=e.clientX;ptr.tapY=e.clientY;ptr.tapCandidate=true;
     }
     /* 长按 1 秒进入视角模式：之后拖动就是绕人做三维环绕。
        手机上很容易一按就压到手脚上被抓走，只有长按才稳定拿到视角。 */
     if (ptr.lookTimer) { clearTimeout(ptr.lookTimer); ptr.lookTimer = 0; }
-    if (window.__R3D && window.__R3D.orbitBy) {
+    if (ptr.mode==='pan' && window.__R3D && window.__R3D.orbitBy) {
       ptr.lookTimer = setTimeout(function () {
         ptr.lookTimer = 0;
         if (ptr.id === null) return;
         if (len2(ptr.x - ptr.downX, ptr.y - ptr.downY) > 120) return;
-        if (ptr.moved) return;
+        if (ptr.moved || (ptr.mode==="pan"&&!ptr.tapCandidate)) return;
         if (ptr.mode === 'limb' && ptr.limb >= 0) {
           var LL = G.limbs[ptr.limb];
           if (LL && LL.drag) LL.drag = false;
@@ -1462,6 +1574,7 @@
     if (ptr.id !== e.pointerId) return;
     var p = canvasPos(e);
     ptr.x = p.x; ptr.y = p.y;
+    if(Math.hypot(e.clientX-ptr.tapX,e.clientY-ptr.tapY)>9)ptr.tapCandidate=false;
     if (ptr.mode === 'look') {
       var R3l = window.__R3D;
       if (R3l && R3l.orbitBy) R3l.orbitBy(p.x - ptr.lastX, p.y - ptr.lastY);
@@ -1497,11 +1610,19 @@
   }
   function onUp(e) {
     if(ptr.id!==e.pointerId)return;
+    // Only two stationary taps in the same place recenter the view.
+    if(ptr.mode==='pan' && ptr.tapCandidate && e.type==='pointerup' && performance.now()-ptr.tapAt<300 &&
+       Math.hypot(e.clientX-ptr.tapX,e.clientY-ptr.tapY)<=9) {
+      const now=performance.now();
+      if(ptr.lastTap && now-ptr.lastTap<330 && Math.hypot(e.clientX-ptr.tx,e.clientY-ptr.ty)<32) {
+        window.__R3D?.resetOrbit?.();ptr.lastTap=0;
+      }else{ptr.lastTap=now;ptr.tx=e.clientX;ptr.ty=e.clientY}
+    }else ptr.lastTap=0;
     if(ptr.mode==='limb'&&ptr.limb>=0){
       const L=G.limbs[ptr.limb];
       L.drag=false;
       if(!ptr.moved){
-        if(L.hold)ui.toast(Math.round(L.hold.w)+'mm · '+(canGrip(L.hold)?'✓':'×'),'');
+        if(e.type==='pointerup'&&L.hold)ui.toast(Math.round(L.hold.w)+'mm · '+(canGrip(L.hold)?'✓':'×'),'');
       }else{
         const cancel=e.type==='pointercancel'||G.state!=='play';
         const target=cancel?null:pickHold(canvasPos(e));
@@ -3091,7 +3212,13 @@
 
   /* ---------------- 事件 ---------------- */
   function bind() {
-    cv.addEventListener('pointerdown', onDown, { passive: false });
+    function abortDrag(ev) {
+      if (ptr.id===null || (ev && ev.pointerId!==ptr.id)) return;
+      onUp({pointerId:ptr.id,type:'pointercancel',preventDefault(){}});
+    }
+    cv.addEventListener('lostpointercapture',abortDrag);
+    document.addEventListener('DOMContentLoaded',()=>XZInput.onCancel(abortDrag));
+    cv.addEventListener('pointerdown', e=>{if(e.pointerType!=='touch'||!touchCount())onDown(e)}, { passive: false });
     cv.addEventListener('pointermove', onMove, { passive: false });
     cv.addEventListener('pointerup', onUp, { passive: false });
     cv.addEventListener('pointercancel', function (e) { onUp(e); }, { passive: false });
@@ -3117,6 +3244,8 @@
     }
     cv.addEventListener('pointerdown', function (e) {
       if (e.pointerType !== 'touch') return;
+      if(touchCount()>=2)return;
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       touches[e.pointerId] = { x: e.clientX, y: e.clientY };
       if (touchCount() === 2) {
         pinch.on = true; pinch.d0 = pinchDist(); pinch.z0 = VIEW.z;
@@ -3139,6 +3268,10 @@
     }
     cv.addEventListener('pointerup', dropTouch, { passive: true });
     cv.addEventListener('pointercancel', dropTouch, { passive: true });
+    cv.addEventListener('lostpointercapture',dropTouch);
+    document.addEventListener('DOMContentLoaded',()=>XZInput.onCancel(()=>{
+      touches={};pinch.on=false;ptr.lastTap=0;
+    }));
     cv.addEventListener('wheel', function (e) {
       e.preventDefault();
       viewZoom(VIEW.z * (e.deltaY > 0 ? 0.92 : 1.0869), false);
