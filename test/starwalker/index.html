@@ -5,7 +5,50 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>星野行者 · STARWALKER</title>
 <link rel="stylesheet" href="wilds.css?v=1">
-<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="star"></script><link rel="stylesheet" href="/test/visual.css?v=1"></head>
+<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="star"></script><style>/* Field notes. Keep longer notices inside the free area between the thumb controls. */
+html[data-xz=star] #hud #region{text-shadow:none;color:#25433e;letter-spacing:.09em}
+html[data-xz=star] #hud :is(#vitals,#quest){background:linear-gradient(116deg,#fff6e1f7,#eee4ccef);border:1px solid #654d3585;border-radius:4px;box-shadow:inset 0 0 0 2px #fffbeb88,0 4px 12px #14231229}
+html[data-xz=star] #hud #notice{background:#102c33ef;color:#fff1cc;border:1px solid #f1d5a466;box-shadow:0 3px 12px #0b201f4f;font:600 clamp(15px,1.25vw,20px)/1.48 system-ui,"Microsoft YaHei",sans-serif;padding:7px 16px;border-radius:5px;letter-spacing:.025em;text-wrap:balance;overflow-wrap:anywhere;pointer-events:none}
+html[data-xz=star] #hud #energy i{background:linear-gradient(90deg,#247267,#5e9a76)}
+html[data-xz=star] #hud #touch button{background:#122d37ce;border:1px solid #ffefc387;box-shadow:0 3px 9px #111e2526,inset 0 0 0 3px #ffffff13;color:#fff9e9}
+html[data-xz=star] #hud #touch [data-key=KeyJ]{background:linear-gradient(125deg,#ffcc70f5,#c97928ed);color:#271a10;border-color:#ffe4a0;text-shadow:none}
+html[data-xz=star] #hud #touch [data-key=KeyE]{background:#186c6dde;border-color:#98e2d2}
+html[data-xz=star] #hud #touch button:active,html[data-xz=star] #hud #touch button[data-press]{background:#ffe2a1;color:#173a38;text-shadow:none}
+@media (pointer:coarse) and (orientation:landscape),(max-height:480px) and (orientation:landscape){
+  html[data-xz=star] #hud #notice{left:calc(50% - 30px);bottom:29%;max-width:calc(100% - 360px);font-size:clamp(12px,1.8vw,15px);padding:5px 10px;letter-spacing:0}
+}
+@media (max-width:550px) and (orientation:landscape){
+  html[data-xz=star] #hud #notice{left:44%;max-width:50vw;bottom:41%;font-size:11px}
+}
+@media (orientation:portrait) and (max-width:740px){
+  html[data-xz=star] #hud #notice{max-width:90vw;font-size:14px;bottom:44%}
+}
+/* Compact the top cards on narrow screens. Keep the skill labels in separate slots. */
+@media (max-width:690px){
+  html[data-xz=star] #hud #vitals{min-width:0;width:166px;padding:7px 9px}
+  html[data-xz=star] #hud #health{gap:4px;flex-wrap:wrap}
+  html[data-xz=star] #hud #stats{font:600 11px/1.15 system-ui,sans-serif;word-spacing:-1px;margin-top:5px;font-variant-numeric:tabular-nums}
+  html[data-xz=star] #hud #region{font-size:12px;letter-spacing:.04em;margin-top:3px;padding-top:3px}
+  html[data-xz=star] #hud #quest{font-size:13px;letter-spacing:.025em;white-space:normal;transform:none;left:calc(var(--g) + 174px);right:auto;max-width:calc(100% - 434px);padding:6px 9px}
+  html[data-xz=star] #hud #quest b{margin-right:6px}
+}
+@media (max-width:640px){
+  html[data-xz=star] #hud :is(#gust,#echo,#summon,#ride,#petal){padding-inline:6px;min-width:48px;letter-spacing:0}
+  html[data-xz=star] #hud #gust{left:var(--g)}
+  html[data-xz=star] #hud #echo{left:calc(var(--g) + 74px)}
+  html[data-xz=star] #hud #summon{left:calc(var(--g) + 135px)}
+}
+@media (orientation:landscape) and (max-width:640px){
+  html[data-xz=star] #hud :is(#gust,#echo,#summon,#ride,#petal){top:calc(var(--g) + 90px)}
+  html[data-xz=star] #hud #ride{left:calc(var(--g) + 196px)}
+  html[data-xz=star] #hud #petal{left:calc(var(--g) + 257px)}
+}
+@media (orientation:portrait) and (max-width:690px),(orientation:landscape) and (max-width:525px){
+  html[data-xz=star] #hud #vitals{top:calc(var(--g) + 49px)}
+  html[data-xz=star] #hud #quest{top:calc(var(--g) + 49px);max-width:calc(100% - 174px - var(--g) * 2)}
+  html[data-xz=star] #hud :is(#gust,#echo,#summon){top:calc(var(--g) + 136px)}
+  html[data-xz=star] #hud :is(#ride,#petal){top:calc(var(--g) + 181px)}
+}</style><link rel="stylesheet" href="/test/visual.css?v=1"></head>
 <body>
 <canvas id="realm" aria-label="星野行者 魔法大陆"></canvas>
 <div id="grade" aria-hidden="true"></div>
