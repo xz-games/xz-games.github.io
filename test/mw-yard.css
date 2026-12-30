@@ -1,0 +1,73 @@
+#classic{display:inline-block;color:#cae1eb;text-decoration:none;margin-top:15px;pointer-events:auto;font-size:13px;padding:9px 0;font-weight:650}
+#classic:hover{color:var(--sun)}
+.lab #build{display:none}
+#categories{display:grid;grid-template-columns:repeat(5,1fr);background:#0f222e}
+#categories button{min-width:0;padding:12px 1px;border:0;border-bottom:3px solid transparent;border-radius:0;font-size:12px;flex-direction:column;gap:5px;color:#b5cad4}
+#categories button.picked{border-color:var(--sun);color:var(--sun);background:#293d44}
+#yardscroll{padding:18px 16px;overflow:auto;touch-action:pan-y;scrollbar-width:thin;flex:1}
+#palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#palette button{height:54px;justify-content:flex-start;padding:6px 10px;font-size:14px}
+#palette button svg{color:#91bcce}
+#palette .picked,#benchbar .picked{border-color:var(--sun);background:#ffba2020;color:#ffcf68}
+#palette .picked svg{color:var(--sun)}
+#how{margin-block:16px;line-height:1.75;color:#d2e2ea}
+#metrics{display:flex;gap:9px;justify-content:space-between;flex-wrap:wrap;border-block:1px solid #ffffff20;padding-block:13px;font-size:13px}
+#metrics b{color:var(--mint);font:700 14px Consolas,monospace}
+#craft{width:100%;margin-top:12px;color:var(--mint);border-color:#5dfbe572}
+#warnings,.issue{margin-top:13px;display:flex;align-items:center;justify-content:space-between;font-size:14px;text-align:left;white-space:normal;width:100%;padding:11px;line-height:1.5}
+#warnings.fault{background:#ff986f0c;border-color:#ff986f50;color:#ffbc92}
+#warnings.good{color:var(--mint)}
+#benchbar{display:flex;gap:5px;border-top:1px solid #ffffff1c;padding:12px 12px calc(12px + var(--b))}
+#benchbar button{flex:1;padding:6px;font-size:14px}
+#boardkeys{position:absolute;right:calc(12px + var(--r));top:50%;display:grid;gap:4px;transform:translateY(-50%)}
+#boardkeys button,.floating{background:#0e2632ec;padding:5px;font-size:19px}
+.floating{position:absolute;top:calc(var(--bar) + 9px + var(--t));left:calc(var(--side) + 9px + var(--l));font-size:14px;padding:6px 12px}
+#blueprint{width:min(263px,61vw);display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin:14px auto;font:bold 11px Consolas,monospace;text-align:center}
+#blueprint span{color:#a0b9c4;background:#24404d;line-height:21px;min-height:21px;border-radius:2px}
+#blueprint .pad{color:#ffd478;background:#705023}
+#blueprint .tyre{color:#fff;background:#0d161e}
+#blueprint .detail{color:var(--mint);background:#116267}
+#sheet .steps p{color:#cbdfe6;line-height:1.52;font-size:14px}
+#battery{position:absolute;left:calc(var(--gap) + var(--l));top:calc(var(--gap) + var(--t) + 77px);padding:6px 11px;background:#102532ee;color:var(--mint);border-radius:6px;font:700 14px Consolas,monospace;white-space:pre}
+#road #shift button.locked{color:#05282c;background:var(--mint);border-color:white;box-shadow:0 0 24px #7bf7d799}
+#road #shift button:only-child,#road #shift button:has(+[hidden]){min-width:98px}
+#flash{position:absolute;inset:0;box-shadow:inset 0 0 12vmin #ff452e;opacity:0;pointer-events:none}
+@media(max-height:610px),(max-width:760px){
+ #intro{transform:translateY(-39%)}
+ #classic{margin-top:6px;font-size:12px;padding:5px}
+ #categories button{padding:4px 1px;gap:1px;font-size:11px}
+ #categories button svg{height:16px;width:16px}
+ #yardscroll{padding:7px 9px}
+ #palette{gap:4px}
+ #palette button{height:40px;font-size:12px;padding:5px;gap:4px}
+ #palette button svg{width:17px}
+ #benchbar{padding:5px 7px calc(5px + var(--b))}
+ #benchbar button{font-size:12px;padding:3px}
+ #benchbar svg{display:none}
+ #metrics{font-size:12px;padding-block:5px;gap:3px}
+ #metrics b{font-size:12px}
+ #how,#warnings,#craft{margin:6px 0;font-size:12px;line-height:1.42}
+ #yardfoot{display:none}
+ #boardkeys{right:calc(5px + var(--r))}
+ #battery{top:calc(var(--t) + var(--gap) + 57px);font-size:12px;padding:5px}
+}
+@media(max-aspect-ratio:94/100){
+ #intro{transform:none;bottom:calc(var(--b) + 2.6vh)}
+ #headline{margin:1.4vh auto 2.1vh}
+ body.lab{--tray:min(38dvh,340px)}
+ #boardkeys{top:calc((100% - var(--tray) + var(--bar)) / 2)}
+}
+@media(max-width:520px){
+ #boardkeys{display:none}
+ #palette{grid-template-columns:repeat(4,1fr)}
+ #palette button{flex-direction:column;gap:2px;height:47px;font-size:11px}
+ #battery{top:calc(var(--t) + var(--gap) + 71px)}
+ #meters{font-size:10px}
+ #speed{font-size:18px}
+}
+@media(max-width:650px) and (orientation:landscape){
+ #boardkeys button{min-width:34px;min-height:36px}
+ #intro{transform:translateY(-41%)}
+ #model{display:none}
+ #battery{font-size:11px}
+}

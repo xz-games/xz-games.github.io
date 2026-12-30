@@ -513,7 +513,7 @@ function roadMode(on,m=0){
   for(const r of rocks){r.scale.setScalar(1);r.rotation.z=0}
   for(const [i,c] of crates.entries())c.position.set(boxes[i][0],0,boxes[i][1]);
   for(const [i,a] of [gates,rocks,crates].entries())for(const o of a)o.visible=i===m;
-  debris.forEach(o=>o.visible=false);halo.visible=m!==0;pointer.visible=true;
+  debris.forEach(o=>o.visible=false);halo.visible=m!==0&&m!==3;pointer.visible=m!==3;
   sun.shadow.camera.left=sun.shadow.camera.bottom=-10;sun.shadow.camera.right=sun.shadow.camera.top=10;
  }else{
   sun.shadow.camera.left=sun.shadow.camera.bottom=-7;sun.shadow.camera.right=sun.shadow.camera.top=7;
@@ -530,7 +530,7 @@ function roadVisual(v,dt){
  car.position.set(x,.035,z);car.rotation.y=yaw;
  unit.rotation.z=v.turn*v.speed*.006;unit.rotation.x=v.pitch;
  for(const fan of fans)fan.rotation.z+=dt*.55;
- const target=[gates,rocks,crates][mission][step];
+ const target=[gates,rocks,crates][mission]?.[step];
  if(target){
   pointer.position.copy(target.position);pointer.position.y=(mission===0?7.75:mission===1?4.3:3.2)+.231*Math.sin(clock*4);pointer.rotation.y=clock;
   halo.position.copy(target.position);halo.position.y=.067;
@@ -557,7 +557,7 @@ function size(){
 }
 new ResizeObserver(size).observe(canvas);
 function build(b,slot='',opt=1,home=false,added=''){
- cfg={...b};showcase=home;ghost=slot&&!b[slot]?slot:'';active=slot;
+ yard.reset();cfg={...b};showcase=home;ghost=slot&&!b[slot]?slot:'';active=slot;
  if(slot)cfg[slot]=opt;
  const key=JSON.stringify(cfg)+ghost;
  if(lastBuild!==key){
@@ -575,15 +575,17 @@ function view(n,reset=true){
   [-2.14,.41,0,1,-.54],
   [-2.25,.75,0,.68,0],[-2.1,.522,0,.88,0],[-1.84,.34,-.26,1.65,-1.46],
   [-.26,1.118,0,1.33,-.02],[-.966,.55,0,1.31,.6],[-2.18,.446,0,.96,-1.44],
-  [-2.13,.48,0,1,-.54],[-1.57,.275,-.19,1.63,-1.484],[.164,.41,0,1.35,1.37]
+  [-2.13,.48,0,1,-.54],[-1.57,.275,-.19,1.63,-1.484],[.164,.41,0,1.35,1.37],[0,1.57,0,.48,0],[-.87,.67,0,.68,0]
  ];
  let [a,b,...t]=presets[n];aim.set(...t);if(reset){az=a;alt=b}
- if(showcase||road){focus.copy(aim);distance=dist()}
+ if(showcase||road||n===10||n===11){focus.copy(aim);distance=dist()}
 }
 function dist(){
  const aspect=width/height;
  let d;
  if(showcase)d=aspect<=.94?Math.max(16.3,13.6/aspect):Math.max(10.25,19.8/aspect);
+ else if(mode===10)d=Math.max(12.86,10.07/aspect);
+ else if(mode===11)d=Math.max(13.4,14.6/aspect);
  else if(mode===3)d=Math.max(4.69,5.56/aspect);
  else if(mode===4)d=Math.max(5.04,4.66/aspect);
  else d=Math.max(9.41,12.32/aspect);
@@ -608,7 +610,7 @@ function frame(dt,running,g,v){
  anim.out-=dt*spinning/TW.ratio(cfg,g);anim.drill+=dt*(road?(v.tool?19:0):spinning*1.6);
  anim.roll=road?anim.roll-v.speed*dt/.698:cfg.shaft&&ghost!=='shaft'?-Math.abs(anim.out/4.1)%tau:0;
  anim.turn=road?v.turn:running&&cfg.steer?.13*Math.sin(clock*1.076):0;
- live.forEach(fn=>fn(anim));
+ live.forEach(fn=>fn(anim));yard.tick(anim,clock,v);
  for(const [k,p] of Object.entries(pieces)){
   p.position.fromArray(pos[k]).addScaledVector(p.userData.offset,spread);
   if(k===pop&&clock-when<.315)p.position.y+=.46*(1-(clock-when)/.315)**3;
@@ -617,15 +619,19 @@ function frame(dt,running,g,v){
  if(road){
   roadVisual(v,dt);
   camera.near=.08;camera.clearViewOffset();camera.fov=55+Math.min(8,Math.abs(v.speed)*.351);
-  const back=vec(Math.sin(v.yaw),0,Math.cos(v.yaw)),away=car.position.clone().addScaledVector(back,width/height<.94?12.6:10.1);
+  const back=vec(Math.sin(v.yaw),0,Math.cos(v.yaw)),away=car.position.clone().addScaledVector(back,width/height<.94?14.2:10.8);
   away.y=width/height<.94?6.56:5.03;
   camera.position.copy(away);
   let target=car.position.clone().addScaledVector(back,-5.1);target.y=1.1;camera.lookAt(target)
  }else{
   if(showcase&&mode===0)az+=dt*.032*Math.cos(clock*.42);
   focus.lerp(aim,f);distance+=(dist()-distance)*f;
-  scene.fog.density=Math.min(.031,.28/distance);camera.near=Math.max(.08,distance-6.4);camera.fov=36;
-  camera.position.set(Math.sin(az)*Math.cos(alt),Math.sin(alt),Math.cos(az)*Math.cos(alt)).multiplyScalar(distance).add(focus);
+  // Near-orthographic workbench view keeps the topmost cells in register.
+  const plan=mode===10&&alt>1.56;
+  const eye=plan?distance*6:distance;
+  scene.fog.density=Math.min(.031,.28/eye);camera.near=Math.max(.08,eye-6.4);
+  camera.fov=plan?Math.atan(Math.tan(PI/10)*(distance+.435)/(eye+.435))*360/PI:36;
+  camera.position.set(Math.sin(az)*Math.cos(alt),Math.sin(alt),Math.cos(az)*Math.cos(alt)).multiplyScalar(eye).add(focus);
   camera.lookAt(focus);
   const tall=width/height<=.94;
   camera.setViewOffset(width,height,showcase&&!tall?-width*.17:0,showcase&&tall?height*.116:0,width,height)
@@ -634,8 +640,20 @@ function frame(dt,running,g,v){
  sun.position.copy(car.position).add(vec(-5,10,-4));sun.target.position.copy(car.position);
  renderer.render(scene,camera)
 }
+const yard=yardArt({T,PI,tau,vec,box,cyl,hoop,link,bolt,mesh,group,dynamic,unlit,bake,discard,geo,texture,plate,sign,decal,wheel,gear,shadeMat,car,unit,scene,field,iron,rubber,edge,ink,silver,nickel,copper,gold,red,white,teal,lamp,signal,cyan,shadowTex,camera});
+function layout(b,info,trial=false){
+ if(lastBuild!=='grid'){
+  for(const p of Object.values(pieces))discard(p);
+  contact.visible=false;showcase=false;cfg={shaft:1};live=[];pieces={};lastBuild='grid';tone=gold;ghost=active='';goalSpread=spread=0;
+ }
+ yard.draw(b,info,trial)
+}
+function gridHit(x,y,flat){
+ ray.setFromCamera({x:x/width*2-1,y:1-y/height*2},camera);
+ return yard.cell(ray,flat)
+}
 roadMode(false);size();
-return {build,view,hit,marker,frame,size,roadMode,collect,route,ores,boxes,crates,
+return {build,view,yard,layout,gridHit,burst,hit,marker,frame,size,roadMode,collect,route,ores,boxes,crates,
   orbit(dx,dy){az-=dx*.008;alt=Math.min(1.51,Math.max(.098,alt+dy*.008))},
   zoom(f){zoom=Math.max(.49,Math.min(1.82,zoom*f))},
   spread(){goalSpread=goalSpread?0:1;return goalSpread},

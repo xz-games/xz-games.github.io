@@ -2,12 +2,13 @@
 (()=>{
 const $=s=>document.getElementById(s),$$=s=>Array.from(document.querySelectorAll(s)),act=(id,fn)=>$(id).onclick=fn;
 const {parts,slots,chapters,required,missing,mismatch,remove,apply,valid,specs,ratio}=TW;
-const storeKey='xsz.torque.1';
+const free=new URLSearchParams(location.search).get('classic')!=='1';
+const storeKey=free?'xsz.torque.2':'xsz.torque.1';
 let saved={},en=false,muted=false,canSave=true;
 try{saved=JSON.parse(localStorage.getItem(storeKey)||'{}')||{};en=(saved.lang||localStorage.getItem('xzLang2'))==='en';muted=!!saved.muted}catch{canSave=false}
 const L=(cn,eng)=>en?eng:cn,T=pair=>pair[+en];
 const safeName=n=>typeof n==='string'&&/^[\p{L}_][\p{L}0-9_]{0,23}$/u.test(n)&&!['__proto__','constructor','prototype','def','return','class','for','while','if'].includes(n);
-let build=valid(saved.build)?saved.build:{},defs=Object.create(null),best=Array.isArray(saved.best)?saved.best.slice(0,3):[],undo=[],redo=[];
+let build=valid(saved.build)?saved.build:{},defs=Object.create(null),best=Array.isArray(saved.best)?saved.best.slice(0,4):[],undo=[],redo=[];
 for(const [n,d] of Object.entries(saved.defs||{}))if(safeName(n)&&d&&Object.keys(d).length&&Object.entries(d).every(([k,v])=>parts.includes(slots[k])&&slots[k].choices.includes(v)))defs[n]=d;
 let mode='home',selected='left',option=1,gear=1,running=true,exploded=false,all=false,toastTimer;
 const dialogs=$('dialog'),canvas=$('world');
@@ -43,7 +44,7 @@ function engineSound(){
   o.start();motorSound={o,g,lp}
  }
  const {o,g,lp}=motorSound,t=ctx.currentTime;
- o.frequency.setTargetAtTime(27+v.rpm*build.block/120,t,.048);
+ o.frequency.setTargetAtTime(27+v.rpm*(free?4:build.block)/120,t,.048);
  lp.frequency.setTargetAtTime(v.tool?830:down('up')?436:196,t,.048);
  g.gain.setTargetAtTime(v.cut>0?.007:v.tool?.034:down('up')?.037:.016,t,.055)
 }
@@ -73,17 +74,25 @@ const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 function label(id,key,title,show=false){
  const el=$(id);el.innerHTML=(key?icon(key):'')+(show?'<span>'+title+'</span>':'');el.title=title;el.setAttribute('aria-label',title)
 }
-const titles=()=>[L('穿越峡谷','Canyon sprint'),L('矿石开采','Rock breaker'),L('磁力回收','Steel salvage')];
-const objectives=()=>[L('按顺序驶过 6 道门，直道换二挡。','Pass all 6 gates in order. Shift up on straights.'),L('把钻尖对准 3 处矿石，靠近后按住钻孔。','Aim at 3 ore deposits. Hold Drill at close range.'),L('靠近 4 个钢箱，按住磁吸拉到车头。','Pull 4 crates to the front with the magnet.')];
+const yard=freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,save,safeName});
+const titles=()=>[L('穿越峡谷','Canyon sprint'),L('矿石开采','Rock breaker'),L('磁力回收','Steel salvage'),...(free?[L('无人车对抗','Drone arena')]:[])];
+const objectives=()=>[free?L('按顺序驶过六道门。','Pass six gates in order.'):L('按顺序驶过 6 道门，直道换二挡。','Pass all 6 gates in order. Shift up on straights.'),L('把钻尖对准 3 处矿石，靠近后按住钻孔。','Aim at 3 ore deposits. Hold Drill at close range.'),L('靠近 4 个钢箱，按住磁吸拉到车头。','Pull 4 crates to the front with the magnet.'),L('靠近并对准无人车，按住发射。青色补给可补弹，红球会消耗护盾。','Face drones and hold Fire. Collect cyan supplies. Dodge red shots.')];
 function labels(){
  document.documentElement.lang=en?'en':'zh-CN';document.title=L('扭矩工坊 · TORQUE WORKS','Torque Works · XSZ Games');
  for(const [id,key,a,b] of [['undo','undo','撤销','Undo'],['redo','redo','重做','Redo'],['clear','clear','新建车辆','New build'],['help','help','帮助','Tips'],['audio',muted?'mute':'sound','音效','Sound'],['full','full','全屏','Full screen'],['retry','retry','重新起跑','Restart'],['pause','pause','暂停','Pause'],['focus','focus','镜头归位','Reset view']])label(id,key,L(a,b));
  $('lang').textContent=L('EN','中');
+ document.querySelector('.kicker').lastChild.textContent=free?' FREE BUILD · V2':' GARAGE 07';
+ $('classic').textContent=free?L('经典拼装 · 原存档 ↗','Classic · old save ↗'):L('自由造车 v2 ↗','Free build v2 ↗');
+ $('classic').href=free?'motorworks.html?v=2&classic=1':'motorworks.html?v=2';
  $('brand').title=mode==='home'?L('测试站','Playtests'):L('游戏首页','Title');
  $('library').title=L('定义、调用零件组合','Define or call a build');
  $('title').innerHTML=L('扭矩工坊','TORQUE <br>WORKS');
  $('headline').innerHTML=L('从第一根纵梁，到第一声轰鸣。<br>亲手造一辆能越野、能采矿的车。','From the first rail to the first rev.<br>Build a machine for the canyon.');
  $('begin').innerHTML=(Object.keys(build).length?L('继续造车','Continue'):L('开始造车','Start building'))+icon('next');
+ if(free){
+  $('headline').innerHTML=L('逐格搭车架，接通动力，亲手装填。<br>带上脉冲环，挑战峡谷无人车。','Design your frame. Route the power.<br>Take on the canyon drones.');
+  $('begin').innerHTML=(yard.present()?L('继续搭建','Continue'):L('自由造车','Free build'))+icon('next');
+ }
  label('demo','split',exploded?L('合拢样车','Assemble'):L('拆解样车','Explode'),true);
  $('modelText').textContent=L('四缸 · 两挡 · 螺旋钻','4 CYL / 2 SPEED / AUGER');
  label('drive','flag',L('试车','Drive'),true);
@@ -191,11 +200,13 @@ function detach(){
 function undoRedo(from,to){if(!from.length)return;to.push(build);build=from.pop();save();pick(firstGap()?.id||'cab',true);fx(330)}
 function setMode(m){document.body.dataset.mode=mode=m;release();if(m!=='drive')engineSound();$('pin').hidden=true;studio.size();$('toast').style.opacity=0}
 function home(){
+ yard.hide();
  setMode('home');running=true;gear=1;exploded=false;
  studio.roadMode(false);studio.build(TW.sample,'',1,true);studio.view(0);labels()
 }
 function workshop(id){
  setMode('build');studio.roadMode(false);running=true;gear=1;labels();
+ if(free){yard.show();return}
  pick(id||firstGap()?.id||'cab',true);if(ready()&&!id)view(true)
 }
 // Dialogs
@@ -209,6 +220,7 @@ function confirmAction(title,detail,yes){
  act('no',shut);act('yes',()=>{shut();yes()})
 }
 function help(){
+ if(free)return yard.help(false);
  modal(L('从零造车','Build from scratch'),[
  [L('装配台','Workbench'),L('按章节选零件，点安装或模型上的 ＋。拖动旋转，双指或滚轮缩放。点已安装零件可以检查、更换或拆下。','Select a part and press Install or tap + on the model. Drag to orbit and pinch or scroll to zoom. Select fitted parts to inspect or remove.')],
  [L('变速箱','Gearbox'),L('每对齿轮合计 40 齿。装好接合套后可以换挡。显示的扭矩是理想化的变速箱输出估计值，未计损耗。','Fit pairs of 40 teeth total. Shift after adding the sleeve. Torque is an idealized gearbox output before losses.')],
@@ -263,6 +275,7 @@ function library(){
  $$('[data-del]').forEach(b=>b.onclick=()=>confirmAction(L('删除函数？','Delete function?'),b.dataset.del+'()',()=>{delete defs[b.dataset.del];save();library()}))
 }
 function missions(){
+ if(free)return yard.missions(best);
  if(!ready()){
   const missing=required.filter(p=>!build[p.id]);
   modal(L('还差 ','Still need ')+missing.length+L(' 个零件',' parts'),'<p class="muted">'+missing.map(p=>T(p.name)).join(' · ')+'</p><div class="actions"><button id="resumeFit" class="primary">'+L('继续装配','Continue build')+icon('next')+'</button></div>');
@@ -284,18 +297,18 @@ const down=k=>keys.has(k)||Array.from(holding.values()).includes(k);
 function release(){holding.clear();keys.clear();pointers.clear();$$('.pressed').forEach(b=>b.classList.remove('pressed'))}
 let v,job=0,targets=[],overtime=0;
 function shift(){
- if(!build.dog)return;
+ if(free||!build.dog)return;
  gear=3-gear;fx(285);
  if(mode==='drive'){v.cut=.17;instruments()}else buttons()
 }
 function start(i){
- job=i;gear=1;shut();setMode('drive');studio.roadMode(true,i);studio.build(build);studio.view(7);
- targets=[studio.route,studio.ores,studio.boxes][i];
+ job=i;gear=1;shut();setMode('drive');studio.roadMode(true,i);if(!free)studio.build(build);studio.view(7);
+ targets=[studio.route,studio.ores,studio.boxes,[[0,0],[0,0],[0,0]]][i];
  v={x:0,z:0,yaw:0,speed:0,turn:0,pitch:0,gear:1,rpm:850,step:0,time:0,progress:0,tool:false,cut:0,started:false,finished:false};
  overtime=0;$('driveTip').hidden=false;
  $('tool').hidden=!build.tool;
  $('tool').textContent=build.tool===1?L('钻孔','Drill'):L('磁吸','Magnet');
- $('power').hidden=!i;instruments();fx(600)
+ $('battery').hidden=!free;if(free)yard.launch(v,i);$('power').hidden=!i;instruments();fx(600)
 }
 function end(){
  v.finished=true;release();
@@ -308,12 +321,12 @@ function end(){
 function back(){shut();workshop()}
 function pause(){
  if(mode!=='drive'||dialogs.open||v.finished)return;
- modal(L('已暂停','Paused'),'<p>'+objectives()[job]+'</p><p class="muted">'+L('WASD 或方向键驾驶，E 换挡，空格使用工具。按住刹车可倒车。','WASD / arrows to drive, E to shift, Space for tool. Hold brake to reverse.')+'</p><div class="actions"><button id="back">'+L('回工坊','Workshop')+'</button><button id="again">'+L('重新开始','Restart')+'</button><button id="continue" class="primary">'+L('继续','Resume')+'</button></div>','PIT STOP');
+ modal(L('已暂停','Paused'),'<p>'+objectives()[job]+'</p><p class="muted">'+(free?L('方向键驾驶，空格用挂件。按住刹车倒车。','Arrows to drive. Space for tool. Hold brake to reverse.'):L('WASD 或方向键驾驶，E 换挡，空格使用工具。按住刹车可倒车。','WASD / arrows to drive, E to shift, Space for tool. Hold brake to reverse.'))+'</p><div class="actions"><button id="back">'+L('回工坊','Workshop')+'</button><button id="again">'+L('重新开始','Restart')+'</button><button id="continue" class="primary">'+L('继续','Resume')+'</button></div>','PIT STOP');
  act('back',back);act('again',()=>start(job));act('continue',shut)
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 function aimAt(){
- const [x,z]=targets[v.step]||[v.x,v.z],dx=x-v.x,dz=z-v.z;
+ const drone=job===3?yard.point(v):null;const [x,z]=drone?[drone.x,drone.z]:targets[v.step]||[v.x,v.z],dx=x-v.x,dz=z-v.z;
  const side=dx*Math.cos(v.yaw)-dz*Math.sin(v.yaw),ahead=-dx*Math.sin(v.yaw)-dz*Math.cos(v.yaw);
  return {x,z,side,ahead,d:Math.hypot(dx,dz),angle:Math.atan2(side,ahead)}
 }
@@ -329,20 +342,20 @@ function instruments(){
  $('arrow').lastChild.textContent=v.time.toFixed(1)+' s';
  $('power').firstChild.style.transform='scaleX('+v.progress+')';
  let msg='';
- if(!v.started||v.time<3)msg=matchMedia('(pointer:coarse)').matches?objectives()[job]:L('WASD 驾驶 · E 换挡 · 空格使用工具','WASD · E shift · Space tool');
- if(job===0&&v.speed>specs(build,1).vmax*.84&&gear===1)msg=L('升到二挡，提高车速','Shift into 2nd for speed');
+ if(!v.started||v.time<3)msg=matchMedia('(pointer:coarse)').matches?objectives()[job]:free?L('WASD 驾驶 · 空格用挂件','WASD · Space tool'):L('WASD 驾驶 · E 换挡 · 空格使用工具','WASD · E shift · Space tool');
+ if(!free&&job===0&&v.speed>specs(build,1).vmax*.84&&gear===1)msg=L('升到二挡，提高车速','Shift into 2nd for speed');
  if(job===1&&a.d<11)msg=a.ahead>1&&Math.abs(a.side)<2.85?(a.d<8?L('按住钻孔 / 空格','Hold Drill / Space'):L('靠近矿石','Get closer')):L('用车头对准矿石','Point the drill at the ore');
  if(job===2&&a.d<14)msg=L('按住磁吸 / 空格','Hold Magnet / Space');
  if(Math.abs(a.angle)>1.8&&a.d>5)msg=L('目标在后方，掉头或倒车','Target behind you. Turn or reverse.');
  if(overtime>0)msg=L('沿箭头驶回目标','Follow the arrow back');
- $('driveTip').hidden=!msg;$('driveTip').textContent=msg
+ $('driveTip').hidden=!msg;$('driveTip').textContent=msg;if(free)yard.hud(v,a)
 }
 function driveStep(dt){
  const gas=down('up'),brake=down('down'),wheel=+down('left')-+down('right');
- v.tool=down('tool')&&!!build.tool;
+ v.tool=down('tool')&&!!(free?yard.tool():build.tool);
  if(gas||brake||v.tool)v.started=true;
  if(v.started)v.time+=dt;
- const s=specs(build,gear);
+ const s=free?yard.spec():specs(build,gear);
  v.cut=Math.max(0,v.cut-dt);overtime=Math.max(0,overtime-dt);
  let sand=job!==0;
  if(!sand){
@@ -366,12 +379,16 @@ function driveStep(dt){
  v.pitch+=(acc*.0021-v.pitch)*(1-Math.exp(-6*dt));
  const maxTurn=.579/(1+.048*Math.abs(v.speed));
  v.turn+=(wheel*maxTurn-v.turn)*(1-Math.exp(-10*dt));
- v.yaw+=Math.tan(v.turn)*v.speed*dt/3.92*grip;
+ v.yaw+=Math.tan(v.turn)*v.speed*dt/(s.wheelbase||3.92)*grip;
  const oldZ=v.z;
  v.x-=Math.sin(v.yaw)*v.speed*dt;v.z-=Math.cos(v.yaw)*v.speed*dt;
  const lim=job===0?-181:-93;
  if(Math.abs(v.x)>31||v.z>15||v.z<lim){
   v.x=clamp(v.x,-31,31);v.z=clamp(v.z,lim,15);v.speed*=-.36;overtime=1.6
+ }
+ if(free){
+  yard.step(v,dt,end,back,()=>start(job));
+  if(job===3||v.finished)return
  }
  const a=aimAt();
  let hit=false;
@@ -406,13 +423,13 @@ function driveStep(dt){
 // Input & animation
 act('begin',()=>{workshop();fx()});
 act('demo',()=>{exploded=!!studio.spread();labels();fx(285)});
-act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw1'});
-act('lang',()=>{en=!en;labels();if(mode==='build')render()});
+act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw2'});
+act('lang',()=>{en=!en;labels();if(mode==='build'){if(free)yard.update();else render()}});
 act('full',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{say(L('浏览器不支持全屏','Full screen is unavailable'))}});
 act('audio',()=>{muted=!muted;labels();fx(540)});
 act('help',help);
-act('undo',()=>undoRedo(undo,redo));act('redo',()=>undoRedo(redo,undo));
-act('clear',()=>confirmAction(L('新建一辆车？','Start fresh?'),L('清空装配台，保留函数库和任务纪录。可以撤销。','Clear the workbench, keeping functions and records. You can undo.'),()=>{changeBuild({});pick('left',true)}));
+act('undo',()=>free?yard.undo():undoRedo(undo,redo));act('redo',()=>free?yard.redo():undoRedo(redo,undo));
+act('clear',()=>free?yard.clear():confirmAction(L('新建一辆车？','Start fresh?'),L('清空装配台，保留函数库和任务纪录。可以撤销。','Clear the workbench, keeping functions and records. You can undo.'),()=>{changeBuild({});pick('left',true)}));
 act('tabs',e=>{const b=e.target.closest('[data-tab]');if(b)pick(inGroup(+b.dataset.tab),true)});
 act('slots',e=>{const b=e.target.closest('[data-slot]');if(b)pick(b.dataset.slot,all)});
 act('variants',e=>{const b=e.target.closest('[data-var]');if(b){option=+b.dataset.var;render()}});
@@ -420,7 +437,7 @@ act('pin',fit);act('split',()=>{exploded=!!studio.spread();buttons()});
 act('all',()=>view(!all));act('focus',()=>view(all));act('gear',shift);
 act('run',()=>{running=!running;buttons()});
 act('minus',()=>studio.zoom(1.17));act('plus',()=>studio.zoom(1/1.17));
-act('library',library);act('defchapter',()=>define(slots[selected].group));
+act('library',free?yard.library:library);act('defchapter',()=>define(slots[selected].group));
 act('drive',missions);act('retry',()=>start(job));act('pause',pause);act('change',shift);
 dialogs.oncancel=e=>{e.preventDefault();if(mode==='drive'&&v.finished)back();else shut()};
 for(const b of $$('[data-hold]')){
@@ -434,7 +451,7 @@ window.addEventListener('keydown',e=>{
   if(bindings[e.code]){keys.add(bindings[e.code]);e.preventDefault()}
   if(!e.repeat){if(e.code==='KeyE')shift();if(e.code==='Escape')pause()}
  }else if(mode==='build'&&(e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){
-  e.preventDefault();e.shiftKey?undoRedo(redo,undo):undoRedo(undo,redo)
+  e.preventDefault();if(free)return e.shiftKey?yard.redo():yard.undo();e.shiftKey?undoRedo(redo,undo):undoRedo(undo,redo)
  }
 });
 window.addEventListener('keyup',e=>keys.delete(bindings[e.code]));
@@ -447,11 +464,14 @@ canvas.onpointerdown=e=>{
  if(pointers.size>1)pointers.forEach(pt=>pt.drag=true)
 };
 canvas.onpointermove=e=>{
- const prev=pointers.get(e.pointerId);if(!prev)return;
+ const prev=pointers.get(e.pointerId);if(!prev){
+  if(mode==='build'&&free&&e.pointerType==='mouse'){const r=canvas.getBoundingClientRect();yard.hover(e.clientX-r.left,e.clientY-r.top)}
+  return
+ }
  const dx=e.clientX-prev.x,dy=e.clientY-prev.y;
  if(pointers.size===1){
   if(!prev.drag&&Math.abs(dx)+Math.abs(dy)<5)return;
-  studio.orbit(dx,dy)
+  if(mode==='build'&&free)yard.turn();studio.orbit(dx,dy)
  }else{
   const other=Array.from(pointers.values()).find(a=>a!==prev);
   studio.zoom(Math.hypot(other.x-prev.x,other.y-prev.y)/Math.max(1,Math.hypot(other.x-e.clientX,other.y-e.clientY)))
@@ -461,7 +481,9 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
  const prev=pointers.get(e.pointerId);pointers.delete(e.pointerId);
  if(prev&&!prev.drag&&mode==='build'){
-  const rect=canvas.getBoundingClientRect(),k=studio.hit(e.clientX-rect.left,e.clientY-rect.top);
+  const rect=canvas.getBoundingClientRect();
+  if(free)return yard.tap(e.clientX-rect.left,e.clientY-rect.top);
+  const k=studio.hit(e.clientX-rect.left,e.clientY-rect.top);
   if(k&&build[k])pick(k,true);else if(k===selected)fit()
  }
 };
@@ -479,7 +501,7 @@ function tick(now){
  }
  engineSound();
  if(!dialogs.open)studio.frame(dt,running,gear,v);
- if(mode==='build'){
+ if(mode==='build'&&!free){
   const m=studio.marker(),pin=$('pin');
   pin.hidden=!m||!!build[selected]||missing(build,slots[selected]).length>0||m[2]>1||m[0]<20||m[1]<25||m[0]>canvas.clientWidth-20||m[1]>canvas.clientHeight-24;
   if(!pin.hidden)pin.style.transform='translate('+Math.round(m[0]-21)+'px,'+Math.round(m[1]-21)+'px)'
