@@ -169,7 +169,15 @@ async function startModel() {
     showErr(t('errModel', { e: String(e && e.message || e).slice(0, 200) }));
   }
 }
-function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'; }
+function showErr(html) {
+  const zh=LANG==='zh';
+  const model=/模型|model/i.test(html);
+  UI.err.textContent=model ? (zh?'手势模型加载失败，请检查网络':'Hand tracking offline. Check your connection.') : (zh?'摄像头未开启，请检查权限':'Camera unavailable. Check permissions.');
+  if(model)UI.err.textContent+=true?(zh?' · 可触屏瞄准':' · Touch to aim'):(zh?' · 键盘 R / P / S':' · Keys R / P / S');
+  document.getElementById('row').appendChild(UI.err);
+  UI.err.title=html.replace(/<[^>]+>/g,' ');
+  UI.err.style.display='block';
+}
 
 /* ---------------- 校准 / 映射 ---------------- */
 const CAL_MARKS = [{ x: .2, y: .26 }, { x: .8, y: .30 }, { x: .5, y: .78 }];
@@ -548,6 +556,34 @@ function toIdleText() {
 }
 
 /* ---------------- 绘制 ---------------- */
+// A transparent optical grid cached at display size, behind all interactive markers.
+let scopePlate;
+function drawScope(){
+  if(!scopePlate||scopePlate.width!==Math.floor(W)||scopePlate.height!==Math.floor(H)){
+    const c=scopePlate=document.createElement('canvas'); c.width=W;c.height=H;
+    const q=c.getContext('2d'),w=W/2,h=H/2,a=Math.min(w,h);
+    const range=true, rgb=range?'255,183,96':'95,244,214';
+    const wash=q.createRadialGradient(w,h,0,w,h,Math.max(w,h)*1.3);
+    wash.addColorStop(0,range?'#311f2105':'#00383c0a');wash.addColorStop(.7,'#06112396');wash.addColorStop(1,'#030b19db');
+    q.fillStyle=wash;q.fillRect(0,0,W,H);
+    q.strokeStyle='rgba('+rgb+',.15)';q.lineWidth=1;
+    q.fillStyle='rgba('+rgb+',.20)';
+    for(let i=0;i<W;i+=34)for(let j=0;j<H;j+=34)q.fillRect(i,j,1,1);
+    q.translate(w,h);
+    if(!range){
+      for(let i=0;i<4;i++){
+        q.beginPath();q.arc(0,0,a*(.58+i*.11),.15,Math.PI*2-.15);
+        q.stroke();q.rotate(Math.PI/2);
+      }
+      for(let i=0;i<96;i++){q.fillRect(a*.77,0,i%8?3:10,1);q.rotate(Math.PI/48)}
+    }
+    for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2){
+      const x=i*w*.90,y=j*h*.58;
+      q.beginPath();q.moveTo(x-i*17,y);q.lineTo(x,y);q.lineTo(x,y-j*17);q.stroke();
+    }
+  }
+  ctx.drawImage(scopePlate,0,0,W,H);
+}
 function draw(dt) {
   ctx.clearRect(0, 0, W, H);
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -567,6 +603,7 @@ function draw(dt) {
   } else {
     ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, W, H);
   }
+  drawScope();
 
   if (S.mode === 'play' || S.mode === 'over') drawTargets();
   if (S.mode === 'calib') drawCalib();
@@ -591,7 +628,7 @@ function drawTargets() {
       continue;
     }
     ctx.save();
-    ctx.shadowColor = 'rgba(255,179,71,.35)'; ctx.shadowBlur = 16;
+    ctx.shadowColor = 'rgba(255,179,71,.35)'; ctx.shadowBlur = 10;
     ctx.fillStyle = 'rgba(24,18,12,.55)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
     ctx.shadowBlur = 0;
     const rings = 4;
@@ -612,6 +649,8 @@ function drawStartTarget() {
   const pulse = .5 + .5 * Math.sin(performance.now() / 1000 * 2.6);
   ctx.save();
   ctx.translate(c.x, c.y);
+  ctx.fillStyle='#ffd19388';
+  for(let j=0;j<64;j++){ctx.fillRect(c.r+3,0,j%8?2:8,1);ctx.rotate(Math.PI/32)}
   const g = ctx.createRadialGradient(0, 0, c.r * .2, 0, 0, c.r * 1.7);
   g.addColorStop(0, 'rgba(255,179,71,' + (.16 + .12 * pulse).toFixed(3) + ')');
   g.addColorStop(1, 'rgba(255,179,71,0)');
@@ -639,10 +678,11 @@ function drawStartTarget() {
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,236,214,.96)';
   ctx.font = '700 15px ui-monospace,monospace';
-  ctx.fillText(S.mode === 'over' ? t('againT') : t('startT'), 0, c.r + 30);
+  const tight = H - c.y - c.r < 155;
+  ctx.fillText(S.mode === 'over' ? t('againT') : t('startT'), 0, tight ? -c.r-20 : c.r+30);
   ctx.fillStyle = 'rgba(255,179,71,.8)';
   ctx.font = '600 11px ui-monospace,monospace';
-  ctx.fillText(t('startHint'), 0, c.r + 49);
+  if(!tight)ctx.fillText(t('startHint'), 0, c.r + 49);
   ctx.restore();
 }
 
