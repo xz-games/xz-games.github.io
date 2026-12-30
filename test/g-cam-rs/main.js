@@ -155,7 +155,15 @@ async function startModel() {
   }
 }
 
-function showErr(html) { UI.err.innerHTML = html; UI.err.style.display = 'block'; }
+function showErr(html) {
+  const zh=true;
+  const model=/模型|model/i.test(html);
+  UI.err.textContent=model ? (zh?'手势模型加载失败，请检查网络':'Hand tracking offline. Check your connection.') : (zh?'摄像头未开启，请检查权限':'Camera unavailable. Check permissions.');
+  if(model)UI.err.textContent+=false?(zh?' · 可触屏瞄准':' · Touch to aim'):(zh?' · 键盘 R / P / S':' · Keys R / P / S');
+  document.getElementById('row').appendChild(UI.err);
+  UI.err.title=html.replace(/<[^>]+>/g,' ');
+  UI.err.style.display='block';
+}
 
 /* ---------------- 游戏状态 ---------------- */
 const S = {
@@ -312,6 +320,34 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+// A transparent optical grid cached at display size, behind all interactive markers.
+let scopePlate;
+function drawScope(){
+  if(!scopePlate||scopePlate.width!==Math.floor(W)||scopePlate.height!==Math.floor(H)){
+    const c=scopePlate=document.createElement('canvas'); c.width=W;c.height=H;
+    const q=c.getContext('2d'),w=W/2,h=H/2,a=Math.min(w,h);
+    const range=false, rgb=range?'255,183,96':'95,244,214';
+    const wash=q.createRadialGradient(w,h,0,w,h,Math.max(w,h)*1.3);
+    wash.addColorStop(0,range?'#311f2105':'#00383c0a');wash.addColorStop(.7,'#06112396');wash.addColorStop(1,'#030b19db');
+    q.fillStyle=wash;q.fillRect(0,0,W,H);
+    q.strokeStyle='rgba('+rgb+',.15)';q.lineWidth=1;
+    q.fillStyle='rgba('+rgb+',.20)';
+    for(let i=0;i<W;i+=34)for(let j=0;j<H;j+=34)q.fillRect(i,j,1,1);
+    q.translate(w,h);
+    if(!range){
+      for(let i=0;i<4;i++){
+        q.beginPath();q.arc(0,0,a*(.58+i*.11),.15,Math.PI*2-.15);
+        q.stroke();q.rotate(Math.PI/2);
+      }
+      for(let i=0;i<96;i++){q.fillRect(a*.77,0,i%8?3:10,1);q.rotate(Math.PI/48)}
+    }
+    for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2){
+      const x=i*w*.90,y=j*h*.58;
+      q.beginPath();q.moveTo(x-i*17,y);q.lineTo(x,y);q.lineTo(x,y-j*17);q.stroke();
+    }
+  }
+  ctx.drawImage(scopePlate,0,0,W,H);
+}
 function draw(now) {
   ctx.clearRect(0, 0, W, H);
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -331,6 +367,7 @@ function draw(now) {
   } else {
     ctx.fillStyle = '#0a0f14'; ctx.fillRect(0, 0, W, H);
   }
+  drawScope();
   const lm = window.__CAM && window.__CAM.fakeGesture ? null : hands[0];
   if (lm && S.state !== 'result' && !(window.__CAM && window.__CAM.hideSkel)) drawHand(lm, vw, vh);
 }
