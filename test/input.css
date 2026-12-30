@@ -1,0 +1,137 @@
+/* Input affordances. Only direct manipulation surfaces suppress pan/zoom. */
+.xz-hit{position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #fff;border-radius:50%;width:36px;height:36px;margin:-18px;box-sizing:border-box;box-shadow:0 0 0 1px #10223360,inset 0 0 0 1px #10223360;animation:xz-ring .22s ease-out forwards}
+@keyframes xz-ring{from{opacity:.95;transform:scale(.65)}to{opacity:0;transform:scale(1.35)}}
+html[data-xz] :is(button,a.card,[role=button]){touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html[data-xz] :is(button,[role=button],canvas,#pad,#tstick){user-select:none;-webkit-user-select:none}
+html[data-xz] :is(#touch button,#tstick,#tlook,#pad,#brake,#left,#right,#realm,#view:is(canvas),#board,#stage:is(canvas),#c:is(canvas),#cv:is(canvas),#world:is(canvas)){touch-action:none;-webkit-touch-callout:none}
+html[data-xz] [data-press]{filter:brightness(1.17);box-shadow:inset 0 0 0 3px #ffd382,0 0 0 1px #3021108c!important}
+@media(any-pointer:coarse){
+ html[data-xz] :is(#langBtn,#lang,#langToggle,.langbtn,.lang-btn){min-height:40px;min-width:44px}
+ html[data-xz] #xzOrientBtn{width:39px;height:39px;opacity:.78}
+ html[data-xz=star] #xzOrientBtn{display:none}
+ html[data-xz=star] :is(.disc,#help){min-width:41px;min-height:41px}
+ html[data-xz=star] #touch{position:absolute;inset:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);pointer-events:none}
+ html[data-xz=star] :is(#gust,#summon,#echo,#ride,#petal){min-height:39px}
+ html[data-xz=star] #pad{border:2px solid #fff9;background:#17364496}
+ html[data-xz=star] #pad i{background:#fff1cfdd;box-shadow:0 3px 8px #0018}
+ html[data-xz=mist] select,html[data-xz=mist] #panel button{min-height:40px}
+ html[data-xz=climb] .screen{touch-action:pan-y;overscroll-behavior:contain;scroll-padding-block:12px}
+ html[data-xz=climb] :is(.ghost,#btnPause,#btnBack,#btnSfx,.chip){min-height:42px;min-width:42px}
+ html[data-xz=climb] .menu-wrap{padding-bottom:calc(52px + env(safe-area-inset-bottom))}
+ html[data-xz=climb]:has(#screen-menu:not(.hidden):not([hidden])) #xzOrientBtn{right:calc(60px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom))}
+ html[data-xz=gravity] .sheet button{min-height:40px}
+ html[data-xz=gravity] .mfoot button{min-width:44px}
+ html[data-xz=gravity] input[type=range],html[data-xz=space] input[type=range]{touch-action:pan-y}
+ html[data-xz=gravity] #xzOrientBtn{bottom:calc(8px + env(safe-area-inset-bottom));right:calc(6px + env(safe-area-inset-right))}
+ html[data-xz=lab] :is(.row.stack,.row) input[type=range]{height:40px;touch-action:pan-y;margin:0}
+ html[data-xz=lab] button{min-height:42px}
+ html[data-xz=face] .btn{min-height:44px}
+ html[data-xz=dash] #touch{padding:6px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));gap:10px}
+ html[data-xz=dash] #touch button{background:#221a35c7;border:1px solid #c9b5efab;font-weight:600;min-height:48px;padding:12px 2px;line-height:1.15;font-size:clamp(12px,2vw,16px);color:#fff}
+ html[data-xz=dash] #touch #tBoost{color:#ffe2a7;background:#462435d9;border-color:#ffd18d}
+ html[data-xz=dash] #panel .ph #pMin{display:grid;place-items:center;min-width:42px;min-height:40px;box-sizing:border-box}
+ html[data-xz=dash] #panel{max-height:calc(100dvh - 92px);overflow-y:auto}
+ html[data-xz=wave] .circle,html[data-xz=tide] :is(.icon,#power){min-width:40px;min-height:40px}
+ html[data-xz=bank] :is(#left,#right){min-width:44px;min-height:44px}
+}
+html[data-xz=dash] .ov:not(.off)~:is(#panel,#touch){display:none!important}
+html[data-xz=star] #mvp{overscroll-behavior:contain;touch-action:pan-y;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}
+html[data-xz=star] #mvp .mv-hd{position:sticky;top:0;z-index:2;background:#0c1729;padding:0 4px 0 9px;min-height:40px}
+html[data-xz=star] #mvp .mv-hd .mv-x{display:grid;place-items:center;min-width:41px;height:40px;font:22px system-ui;color:white}
+html[data-xz=star] #mvp .mv-btns{flex-wrap:wrap;position:sticky;bottom:0;padding:6px;background:#0b1626}
+html[data-xz=star] #mvp .mv-btns button{flex:1 1 58px;min-height:42px;white-space:normal;padding:4px 2px;letter-spacing:0}
+html[data-xz=star] #mvp.min{width:156px;max-height:none}
+html[data-xz=star] #mvp.min :is(.mv-err,.mv-btns){display:none!important}
+html[data-xz=star] #mvp.min .mv-view{height:42px;aspect-ratio:auto;display:flex;align-items:center;justify-content:center}
+html[data-xz=star] #mvp.min :is(video,canvas){opacity:0}
+html[data-xz=star] #mvp.min .mv-badge{position:relative;bottom:auto;left:auto;font-size:12px;text-align:center;pointer-events:none}
+html[data-xz=star]:has(#hud:not([hidden])) #mvp.min{top:calc(64px + env(safe-area-inset-top));bottom:auto}
+html[data-xz=star]:has(#hud:not([hidden])) #mvp.min .mv-hd span:first-child{display:none}
+html[data-xz=star]:has(#hud:not([hidden])) #mvp.min{display:flex;flex-direction:row-reverse}
+html[data-xz=star]:has(#hud:not([hidden])) #mvp.min .mv-hd{padding:0}
+@media(max-width:880px),(max-height:560px){
+ html[data-xz=lab] .side{width:min(52%,380px);flex-basis:min(52%,380px);overflow-y:auto;display:block;overscroll-behavior:contain}
+ html[data-xz=lab] .tune{overflow:visible}
+ html[data-xz=lab] .stage .hint{max-height:26%;overflow:auto;left:8px;bottom:6px;max-width:calc(100% - 16px);box-sizing:border-box}
+ html[data-xz=lab] .btns{gap:6px;padding:8px}
+ html[data-xz=lab] .btns button{flex:auto;padding:6px 8px;overflow-wrap:anywhere}
+}
+@media(max-width:580px) and (orientation:portrait){
+ html[data-xz=lab] .wrap{flex-direction:column;height:100dvh}
+ html[data-xz=lab] .side{width:100%;flex:1 1 60%;box-sizing:border-box}
+ html[data-xz=lab] .stage{flex:0 0 34%}
+ html[data-xz=star]:has(#hud:not([hidden])) #mvp.min{top:calc(205px + env(safe-area-inset-top))}
+}
+@media(max-height:480px) and (orientation:landscape){
+ html[data-xz=face] body{padding:10px}
+ html[data-xz=face] .container{display:grid;max-width:880px;grid-template-columns:45% 1fr;gap:10px 16px}
+ html[data-xz=face] header{margin:0;grid-column:1/-1}
+ html[data-xz=face] h1{font-size:22px}
+ html[data-xz=face] .camera-box{margin:0;align-self:start;position:sticky;top:4px}
+ html[data-xz=face] .hint{margin:0;grid-column:1/-1}
+ html[data-xz=face] .controls{align-self:center}
+ html[data-xz=dash] #panel{width:155px;top:6px;right:8px}
+ html[data-xz=dash] #panel .pv{aspect-ratio:16/9}
+ html[data-xz=dash] #langBtn{left:auto;right:16px;top:8px}
+ html[data-xz=dash]:has(.ov.off) #langBtn{left:10px;right:auto}
+ html[data-xz=climb] .menu-wrap{padding-top:12px}
+ html[data-xz=climb] .menu-head{margin-bottom:10px}
+ html[data-xz=climb] .mode-row{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ html[data-xz=climb] .mode-row .mode{min-height:142px;padding:12px 10px}
+ html[data-xz=climb] .mode-row .mode p{font-size:12px;line-height:1.35}
+ html[data-xz=gravity] #menu .sheet{gap:0 12px;padding:10px 14px}
+ html[data-xz=gravity] #menu .sheet>.mbig{margin:2px 0}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #hud{padding:8px 12px}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #center{margin-top:0}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #big{font-size:28px}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #note{display:none}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #camwrap{width:104px;right:10px;top:84px;bottom:auto;pointer-events:none}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #row{gap:6px;flex-wrap:wrap}
+ html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #row button{min-height:42px;padding:8px 11px}
+}
+html:is([data-xz=palm],[data-xz=duel],[data-xz=gun]) #err{max-height:30dvh;overflow-y:auto;font-size:13px;overflow-wrap:anywhere}
+html[data-xz=gun] #camwrap{pointer-events:none}
+html[data-xz=gun] #err{pointer-events:none}
+@media(max-height:380px) and (orientation:landscape){
+ html[data-xz=bank] .controls .buttons{gap:5px}
+ html[data-xz=bank] .controls .adjust{position:static;margin:0}
+ html[data-xz=bank] .controls .prompt{display:none}
+ html[data-xz=star] #pad{height:106px;width:106px;left:2%}
+}
+@media(any-pointer:coarse){
+ html[data-xz=climb] #i18nBtn{display:grid;place-items:center;min-height:40px;min-width:44px;padding:0 8px}
+ html[data-xz=climb]:has(#screen-menu:not(.hidden)) :is(#xzOrientBtn,#i18nBtn){top:calc(10px + env(safe-area-inset-top));bottom:auto}
+ html[data-xz=climb]:has(#screen-menu:not(.hidden)) #xzOrientBtn{right:calc(76px + env(safe-area-inset-right))}
+ html[data-xz=climb] #hud:not(.hidden)~#i18nBtn{display:none}
+ html[data-xz=climb] .menu-head .logo{max-width:calc(100% - 106px)}
+ html[data-xz=climb] :is(.mode,.map-card,#i18nBtn){touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+ html[data-xz=climb] .mode:active{border-color:#ffc379;box-shadow:inset 0 0 0 2px #ffc379}
+ html[data-xz=lab] .stage{min-height:0}
+ html[data-xz=face] .back-link{display:flex;min-height:42px;align-items:center}
+ html[data-xz=bank] .adjust{flex:none;width:144px;max-width:144px;justify-content:space-between}
+ html[data-xz=bank] #angle{min-width:0;font-size:12px}
+ html[data-xz=bank] .adjust button{padding:0}
+ html[data-xz=bank] .controls .buttons{max-width:100%;flex-wrap:nowrap}
+ html[data-xz=gravity] #xzOrientBtn{bottom:calc(5px + env(safe-area-inset-bottom))}
+ html[data-xz=gravity] body[data-screen=menu] #xzOrientBtn{left:50%;right:auto;margin-left:-20px}
+}
+@media(orientation:landscape) and (any-pointer:coarse) and (min-width:530px){
+ html[data-xz=space] .touch-ui #levels button{width:clamp(39px,7vw,44px)}
+}
+@media(orientation:landscape) and (max-height:480px){
+ html[data-xz=climb] .mode-row .mode .m-zh{margin-top:2px;font-size:19px}
+ html[data-xz=climb] .mode-row .mode .m-desc{margin-top:5px;line-height:1.35}
+ html[data-xz=climb] .mode-row .mode .m-go{margin-top:6px}
+ html[data-xz=climb] .menu-head .tagline{margin-top:5px}
+ html[data-xz=climb] .menu-head .logo-sub{margin-top:4px}
+ html[data-xz=climb] .menu-head .logo{font-size:32px;line-height:1.22}
+ html[data-xz=climb] .mode-row .mode{padding:10px 9px}
+ html[data-xz=climb] .menu-head{margin-bottom:6px}
+ html[data-xz=wave] :is(#start,#choose,#infinite),html[data-xz=tide] :is(#routes,#start,#endless){min-height:40px}
+}
+@media(max-width:350px) and (orientation:portrait){
+ html[data-xz=bank] .controls .buttons{gap:3px}
+ html[data-xz=bank] .adjust{width:120px}
+ html[data-xz=bank] .adjust :is(#left,#right){min-width:37px}
+ html[data-xz=bank] #fire{min-width:50px;padding-inline:5px}
+}
