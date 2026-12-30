@@ -142,6 +142,8 @@ async function startCam() {
   }
 }
 function stopCam() {
+  dropHand();capture.clear();
+  if(S.mode==='calib'){S.mode='idle';toIdleText();UI.btnPlay.disabled=false}
   try { if (stream) stream.getTracks().forEach(x => x.stop()); } catch (e) { }
   stream = null; video.srcObject = null; camReady = false; hands = []; hist.length = 0; tipBuf.length = 0;
   UI.stat.textContent = t('camClosed');
@@ -154,7 +156,7 @@ async function startModel() {
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks(
       'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+    landmarker = await XZInput.model(vision.HandLandmarker,fileset, {
       baseOptions: {
         modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
         delegate: 'GPU'
@@ -332,12 +334,12 @@ function triggerPull(now) {
 }
 function fireIntent(now) { if (now < glitchUntil) return false; return flickUp(now) || triggerPull(now); }
 
-/* ---- 抗抖：5 帧中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
+/* ---- 抗抖：3 个独立画面中值（压住单帧跳点）→ 自适应平滑（动得大跟得快）+ 死区 ---- */
 const tipBuf = [];
 function medOf(a) { const s = a.slice().sort((p, q) => p - q); return s[s.length >> 1]; }
 function smoothTip(cx, cy) {
   tipBuf.push({ x: cx, y: cy });
-  while (tipBuf.length > 5) tipBuf.shift();
+  while (tipBuf.length > 3) tipBuf.shift();
   return { x: medOf(tipBuf.map(p => p.x)), y: medOf(tipBuf.map(p => p.y)) };
 }
 function followAim(m) {
@@ -419,17 +421,37 @@ function shootStart(px, py) {
 
 /* ---------------- 主循环 ---------------- */
 let last = performance.now();
+const capture=XZInput.camera(video),track=XZInput.handTrack();
+let lastSample=0;
+function dropHand(){
+  hands=[];track.clear();lastSample=0;
+  S.calHold=0;S.calHoldFrom=null;S.gunOk=false;hist.length=tipBuf.length=0;resetRaw();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){dropHand();capture.clear()}});
+window.addEventListener('pagehide',()=>{dropHand();capture.clear();
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  video.srcObject=stream=null;camReady=false;
+});
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (landmarker && camReady && video.readyState >= 2 && now - lastDetect > 45) {
-    lastDetect = now;
-    try {
-      const res = landmarker.detectForVideo(video, now);
-      if (!(window.__GUN && window.__GUN.lockHands)) hands = res && res.landmarks && res.landmarks.length ? res.landmarks : [];
-      if (hands.length) handSeenAt = now;
-    } catch (e) { }
-  }
-  readHand(now);
+  const manual=window.__GUN;
+  let fresh=!!(manual&&(manual.lockHands||manual.fakeHand||manual.fakeGesture));
+  let sampleDt=0;
+  if(!fresh&&landmarker&&camReady&&capture.ready(now,32)){
+    const gap=now-lastSample;
+    if(gap>230)dropHand();
+    sampleDt=lastSample?gap/1000:0;
+    lastSample=now;fresh=true;
+    try{
+      const res=landmarker.detectForVideo(video,now);
+      const a=track.update(res?.landmarks?.[0],now,video.videoHeight?video.videoWidth/video.videoHeight:1);
+      if(a){hands=[a];handSeenAt=now}
+      else dropHand();
+    }catch(e){dropHand()}
+  }else if(!fresh&&capture.stale(now)&&hands.length)dropHand();
+  else if(fresh)sampleDt=dt;
+  if(fresh)readHand(now,sampleDt);
+
   if (S.mode === 'play') {
     S.time -= dt;
     if (S.time <= 0) { S.time = 0; endRound(); }
@@ -445,7 +467,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-function readHand(now) {
+function readHand(now,sampleDt) {
   const lm = window.__GUN && window.__GUN.fakeHand ? window.__GUN.fakeHand() : hands[0];
   const g = handGun(lm);
   S.gunOk = !!(g.ok);
@@ -475,7 +497,7 @@ function readHand(now) {
       tip.y - (S.calHoldFrom ? S.calHoldFrom.y : tip.y));
     if (!S.calHoldFrom) S.calHoldFrom = { x: tip.x, y: tip.y };
     if (d > .02) { S.calHoldFrom = { x: tip.x, y: tip.y }; S.calHold = 0; }
-    else S.calHold += 1 / 60;
+    else S.calHold += sampleDt;
     if (S.calHold >= .7) {
       S.calDraft.push({ cx: tip.x, cy: tip.y, tx: mark.x, ty: mark.y });
       S.calIdx++; S.calHold = 0; S.calHoldFrom = null;
@@ -500,6 +522,7 @@ function readHand(now) {
 
 /* ---------------- 轮次 ---------------- */
 function startPlay() {
+  UI.err.style.display='none';
   S.mode = 'play'; S.time = 30; S.score = 0; S.shots = 0; S.hits = 0; S.cool = .5;
   S.aimS = { x: S.aim.x, y: S.aim.y };
   S.shootAt = null; hist.length = 0; resetTargets();
@@ -702,21 +725,24 @@ function startCalib() {
 function clearCal() {
   S.cal = null;
   try { localStorage.removeItem(CAL_KEY); } catch (e) { }
-  if (S.mode === 'calib') S.mode = 'idle';
+  if (S.mode === 'calib'){S.mode='idle';UI.btnPlay.disabled=false}
   toIdleText();
   UI.sub.textContent = t('calCleared');
 }
 
-UI.btnPlay.onclick = () => { if (S.mode !== 'play') { if (!camReady || !landmarker) { UI.sub.textContent = t('loading'); return; } startPlay(); } };
+UI.btnPlay.onclick = () => { if (S.mode !== 'play') { UI.err.style.display='none'; startPlay(); } };
 /* 短按 = 校准；长按 0.7 秒 = 清除校准（回到「红点贴指尖」） */
 let calHoldT = 0, calWasHold = false;
-UI.btnCal.addEventListener('pointerdown', () => {
+XZInput.onCancel(()=>{clearTimeout(calHoldT);calHoldT=0;calWasHold=false});
+UI.btnCal.addEventListener('pointerdown', e => {
+  if(!e.isPrimary||e.button!==0)return;
+  clearTimeout(calHoldT);calWasHold=false;
   calHoldT = setTimeout(() => { calHoldT = 0; calWasHold = true; clearCal(); }, 700);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
   UI.btnCal.addEventListener(ev, () => { if (calHoldT) { clearTimeout(calHoldT); calHoldT = 0; } });
 });
-UI.btnCal.onclick = () => { if (calWasHold) { calWasHold = false; return; } startCalib(); };
+UI.btnCal.onclick = () => { if(!camReady||!landmarker){UI.sub.textContent=t('camOff');return;} if (calWasHold) { calWasHold = false; return; } startCalib(); };
 UI.btnStop.onclick = () => stopCam();
 $('#langBtn').onclick = () => {
   LANG = LANG === 'zh' ? 'en' : 'zh';
@@ -724,10 +750,11 @@ $('#langBtn').onclick = () => {
   applyLang();
 };
 cv.addEventListener('pointerdown', (e) => {
-  const p = { x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight };
+  if(e.button!==0||e.isPrimary===false)return;
+  const r=cv.getBoundingClientRect(),p={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};
   if (S.mode === 'play') {
     /* 没摄像头/没手时也能玩：点哪打哪 */
-    S.aimS = p;
+    S.aimS = p;S.aim={...p};
     fire();
     return;
   }
@@ -797,4 +824,5 @@ window.__GUN = {
   requestAnimationFrame(loop);      /* 先跑起来：模型慢/加载失败也不影响画面 */
   await startCam();
   await startModel();
+  if(!landmarker&&S.mode==="play")UI.err.style.display="none";
 })();
