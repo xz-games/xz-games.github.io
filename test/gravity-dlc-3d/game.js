@@ -1356,6 +1356,7 @@
     const x=e.clientX,y=e.clientY;
     canvas.setPointerCapture(e.pointerId);
     if(touch){
+      if(fingers.size>=2)return;
       fingers.set(e.pointerId,{x,y});
       if(fingers.size>1 || !e.isPrimary){
         stopGesture();
@@ -1399,6 +1400,8 @@
     if(!drag||e.pointerId!==drag.id)return;
     const d=drag;
     if(dragFrame)cancelAnimationFrame(dragFrame);
+    // A fast flick can finish between two video frames. Use the release position.
+    if(d.touch&&d.grip&&d.moved)pendingDrag={clientX:e.clientX,clientY:e.clientY};
     flushDrag();stopGesture();
     if(d.moved){
       if(panelMode==='play'){updateCamera();syncDepth();}
@@ -2576,15 +2579,20 @@
   function touchButton(button){
     let press=null,handled=false;
     button.addEventListener('pointerdown',e=>{
+      if(press)return;
       handled=false;
       press=e.pointerType==='touch'&&e.isPrimary&&!button.disabled
         ?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
     });
-    button.addEventListener('pointercancel',()=>{press=null;});
+    const abort=e=>{if(!e||press?.id===e.pointerId)press=null};
+    XZInput.onCancel(abort);
+    button.addEventListener('pointercancel',abort);
+    button.addEventListener('lostpointercapture',abort);
     button.addEventListener('pointermove',e=>{
-      if(press && Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;
+      if(press?.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)press=null;
     });
     button.addEventListener('pointerup',e=>{
+      if(press?.id!==e.pointerId)return;
       const start=press;press=null;
       if(!start||start.id!==e.pointerId||button.disabled)return;
       const r=button.getBoundingClientRect();
@@ -2612,8 +2620,8 @@
       moveDepth();return true;
     };
     button.onpointerdown=e=>{
-      endHold();repeated=false;
-      if(e.pointerType!=='touch'||!e.isPrimary)return;
+      if(held||e.pointerType!=='touch'||!e.isPrimary)return;
+      repeated=false;
       button.setPointerCapture(e.pointerId);
       const tick=()=>{
         if(!held||held.id!==e.pointerId||panelMode!=='play'){endHold();return;}
@@ -2628,9 +2636,9 @@
       repeated=false;
     };
     button.oncontextmenu=e=>e.preventDefault();
-    button.onlostpointercapture=button.onpointerup=button.onpointercancel=endHold;
+    button.onlostpointercapture=button.onpointerup=button.onpointercancel=e=>{if(held?.id===e.pointerId)endHold()};
   }
-  window.addEventListener('blur',endHold);
+  XZInput.onCancel(()=>{endHold();stopAll()});
   document.addEventListener('visibilitychange',endHold);
   seek.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'&&state.phase==='replay')setPlaying(false);
