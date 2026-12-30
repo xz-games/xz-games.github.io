@@ -250,7 +250,7 @@
     body[data-screen="edit"] #editBottom input[type=text]{width:8.7em}
   }
 </style>
-<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="gravity"></script></head>
+<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="gravity"></script><link rel="stylesheet" href="/test/visual.css?v=1"></head>
 <body>
 <canvas id="c"></canvas>
 
@@ -2081,6 +2081,9 @@ function drawWell(w, i){
   // 球面的明暗：手绘的几道弧线，右下密左上疏
   ctx.save();
   pathOf(body, true, .8, 240 + i, true); ctx.clip();
+  const wash=ctx.createRadialGradient(w.x-.4*w.r,w.y-.45*w.r,0,w.x,w.y,1.05*w.r);
+  wash.addColorStop(0,'#fffbed');wash.addColorStop(.56,polarityOf(w)>=0?'#97c6c7':'#f0ad85');
+  wash.addColorStop(1,polarityOf(w)>=0?'#396477':'#ab5039');ctx.fillStyle=wash;ctx.fillRect(w.x-w.r-2,w.y-w.r-2,w.r*2+4,w.r*2+4);
   for (let k = 0; k < 8; k++){
     const rr = w.r * (.50 + k * .095);
     const a0 = Math.PI * (.62 + k * .03), a1 = Math.PI * (2.05 - k * .02);
