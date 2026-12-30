@@ -159,10 +159,23 @@
             line-height: 1.6;
         }
         .back-link {
-            margin-top: 30px;
+            display:inline-flex;
+            min-height:44px;
+            align-items:center;
+            justify-content:center;
+            grid-column:1/-1;
+            justify-self:center;
+            padding:0 10px;
+            touch-action:manipulation;
+            margin-top: 4px;
             color: var(--red);
             text-decoration: none;
             border-bottom: 1px solid var(--red);
+        }
+    @media (max-width:650px){
+            html[data-xz=face] header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+            html[data-xz=face] .lang-btn{position:static;flex-shrink:0;min-height:44px}
+            html[data-xz=face] h1{font-size:clamp(16px,4.65vw,22px);letter-spacing:.04em;line-height:1.4}
         }
     </style>
 <link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="face"></script></head>
@@ -212,7 +225,7 @@
             * 本工具通过摄像头捕捉面部细微表情（眨眼频率、视线稳定性、嘴部抽动等）来模拟压力分析。仅供娱乐，请勿用于严肃场合。
         </div>
 
-        <a href="../cam/" class="back-link" data-i18n="back">返回测试列表</a>
+        <a href="../cam/?v=9" class="back-link" data-i18n="back">返回测试列表</a>
     </div>
 
     <script src="main.js?v=5"></script>
