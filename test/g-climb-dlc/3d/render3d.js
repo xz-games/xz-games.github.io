@@ -65,12 +65,12 @@ sun.shadow.radius = 1.4;
 scene.add(sun);
 const hemi = new THREE.HemisphereLight(0xa7bdd2, 0x2b241d, 1.72);
 scene.add(hemi);
-const fill = new THREE.DirectionalLight(0xc7d2e0, 0.58);
+const fill = new THREE.DirectionalLight(0xb9daf9, 0.44);
 /* 轮廓光：从墙壁背后上方打过来，人和岩壁之间有一道亮边，不再糊成一团 */
-const rim = new THREE.DirectionalLight(0xffe6c4, 0.55);
+const rim = new THREE.DirectionalLight(0xffd9a6, 0.84);
 scene.add(rim);
 /* 人物专属聚光：跟着镜头偏上左，光斑只罩住攀爬者，人物在任何关卡都有明暗结构 */
-const charKey = new THREE.SpotLight(0xfff3e6, 26, 30, 0.34, 0.80, 1.3);
+const charKey = new THREE.SpotLight(0xfff0dd, 27, 30, 0.34, 0.80, 1.3);
 charKey.castShadow = false;
 scene.add(charKey);
 scene.add(charKey.target);
@@ -4034,7 +4034,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v77';
+  d.textContent = '3D v78';
   document.body.appendChild(d);
   return d;
 })();
