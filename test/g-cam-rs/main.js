@@ -31,7 +31,7 @@ window.addEventListener('resize', resize); resize();
 const TIP = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
 const PIP = { thumb: 3, index: 6, middle: 10, ring: 14, pinky: 18 };
 const MCP = { thumb: 2, index: 5, middle: 9, ring: 13, pinky: 17 };
-const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const d2 = (a, b) => Math.hypot((a.x-b.x)*(video.videoHeight?video.videoWidth/video.videoHeight:1),a.y-b.y);
 
 function fingerExtended(lm, name) {
   const w = lm[0], tip = lm[TIP[name]], pip = lm[PIP[name]], mcp = lm[MCP[name]];
@@ -42,7 +42,7 @@ function fingerExtended(lm, name) {
 
 /* 返回 {g, conf, fingers:[bool x4], thumb, openness} */
 function classify(lm) {
-  if (!lm || lm.length < 21) return { g: 'unknown', conf: 0, fingers: [], openness: 0 };
+  if (!XZInput.valid(lm,21)||d2(lm[0],lm[9])<.008) return { g: 'unknown', conf: 0, fingers: [], openness: 0 };
   const f = {
     thumb: fingerExtended(lm, 'thumb'),
     index: fingerExtended(lm, 'index'),
@@ -53,7 +53,7 @@ function classify(lm) {
   const four = ['index', 'middle', 'ring', 'pinky'];
   const n = four.filter(k => f[k]).length;
   const palm = d2(lm[0], lm[9]) || 1e-6;
-  const openness = Math.min(1.5, n + (f.thumb ? .5 : 0)) / 4.5;
+  const openness = Math.min(4.5, n + (f.thumb ? .5 : 0)) / 4.5;
   let g = 'unknown', conf = 0;
   if (n === 0) g = 'rock';
   else if (n >= 4) g = 'paper';
@@ -108,7 +108,13 @@ function bobFeed(b, lm, now) {
 let stream = null, landmarker = null, hands = [], lastDetect = 0, camReady = false, modelErr = null;
 let handSeenAt = 0;
 
+let opening=false;
 async function startCam() {
+  if(opening||camReady)return;
+  opening=true;
+  try{ await connectCamera() }finally{opening=false}
+}
+async function connectCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
@@ -117,7 +123,7 @@ async function startCam() {
     await video.play();
     camReady = true;
     UI.stat.textContent = '摄像头已开';
-    UI.btnCam.disabled = true;
+    UI.btnCam.textContent='关闭摄像头';
   } catch (e) {
     showErr('打不开摄像头：' + (e && e.message ? e.message : e) +
       '<br><br>需要 HTTPS 或 localhost，并允许浏览器使用摄像头。');
@@ -131,7 +137,7 @@ async function startModel() {
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fileset = await vision.FilesetResolver.forVisionTasks(
       'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+    landmarker = await XZInput.model(vision.HandLandmarker,fileset, {
       baseOptions: {
         modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
         delegate: 'GPU'
@@ -191,7 +197,7 @@ function startRound() {
   S.samples = []; S.pred = null; S.predConf = 0;
   S.youG = null; S.aiG = null; S.verdict = '';
   bobReset(BOB);
-  UI.btnStart.disabled = true;
+  UI.btnStart.disabled = false;
   UI.btnStart.textContent = '直接出';
   UI.big.textContent = '3';
   UI.sub.textContent = '手跟着往下点三下：一、二、三，数到三就出';
@@ -204,6 +210,7 @@ function startRound() {
 
 function toThrow() {
   if (S.state === 'throw' || S.state === 'result') return;
+  UI.btnStart.disabled=true;
   S.state = 'throw'; S.t = 0; S.t0 = performance.now(); S.samples = [];
   UI.big.textContent = '出！';
   UI.sub.textContent = '';
@@ -256,26 +263,52 @@ window.addEventListener('keydown', (e) => {
 });
 
 UI.btnStart.onclick = () => startRound();
-UI.btnCam.onclick = () => { startCam(); };
+UI.btnCam.onclick = async () => {
+  if(camReady){
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    camReady=false;video.srcObject=stream=null;capture.clear();dropHand();S.state='idle';
+    UI.btnStart.disabled=false;UI.btnStart.textContent='开始一局';UI.btnCam.textContent='打开摄像头';
+    UI.big.textContent='—';UI.sub.textContent='';UI.err.style.display='none';
+  }else await startCam();
+};
 
 /* 双击画面：收起/展开角落预览 */
 cv.addEventListener('dblclick', () => UI.hud.classList.toggle('full'));
 
 /* ---------------- 主循环 ---------------- */
 let last = performance.now();
+const capture=XZInput.camera(video),track=XZInput.handTrack();
+let lastSample=0;
+function dropHand(){
+  hands=[];track.clear();lastSample=0;
+  
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){dropHand();capture.clear()}});
+window.addEventListener('pagehide',()=>{dropHand();capture.clear();
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  video.srcObject=stream=null;camReady=false;
+});
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   /* 识别（限速 ~22fps，省电） */
-  if (landmarker && camReady && video.readyState >= 2 && now - lastDetect > 45) {
-    lastDetect = now;
-    try {
-      const res = landmarker.detectForVideo(video, now);
-      if (!(window.__CAM && window.__CAM.lockHands)) hands = res && res.landmarks && res.landmarks.length ? res.landmarks : [];
-      if (hands.length) handSeenAt = now;
-    } catch (e) { }
-  }
+  const manual=window.__CAM;
+  let fresh=!!(manual&&(manual.lockHands||manual.fakeHand||manual.fakeGesture));
+  let sampleDt=0;
+  if(!fresh&&landmarker&&camReady&&capture.ready(now,32)){
+    const gap=now-lastSample;
+    if(gap>230)dropHand();
+    sampleDt=lastSample?gap/1000:0;
+    lastSample=now;fresh=true;
+    try{
+      const res=landmarker.detectForVideo(video,now);
+      const a=track.update(res?.landmarks?.[0],now,video.videoHeight?video.videoWidth/video.videoHeight:1);
+      if(a){hands=[a];handSeenAt=now}
+      else dropHand();
+    }catch(e){dropHand()}
+  }else if(!fresh&&capture.stale(now)&&hands.length)dropHand();
+  else if(fresh)sampleDt=dt;
   draw(now);
-  tick(dt, now);
+  tick(dt, now, fresh);
   requestAnimationFrame(loop);
 }
 
@@ -336,7 +369,7 @@ function drawHand(lm, vw, vh) {
   }
 }
 
-function tick(dt, now) {
+function tick(dt, now, fresh) {
   if (S.state === 'idle') {
     const seen = hands.length && performance.now() - handSeenAt < 600;
     if (!camReady) { UI.stat.textContent = '摄像头未开'; return; }
@@ -349,7 +382,7 @@ function tick(dt, now) {
     S.t = (performance.now() - S.t0) / 1000;
     const g = gestureNow();
     const lm = hands[0];
-    if (lm) bobFeed(BOB, lm, now);
+    if (fresh && lm) bobFeed(BOB, lm, now);
     const nBeats = BOB.beats;
     if (nBeats !== S.beats) {
       S.beats = nBeats;
@@ -361,7 +394,7 @@ function tick(dt, now) {
     }
     /* 随读随显示 */
     const d = dominant(S.samples.slice(-22));
-    if (g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
+    if (fresh && g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
     if (S.samples.length > 60) S.samples.splice(0, S.samples.length - 60);
     if (d && d.share > .4) {
       UI.taunt.textContent = '我在读你的手：' + GEST[d.g] + '（' + Math.round(d.share * 100) + '%），出什么我都接得住';
@@ -372,7 +405,7 @@ function tick(dt, now) {
   if (S.state === 'throw') {
     S.t = (performance.now() - S.t0) / 1000;
     const g = gestureNow();
-    if (g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
+    if (fresh && g.g !== 'unknown') S.samples.push({ t: S.t, g: g.g, conf: g.conf || 0 });
     if (S.t >= 0.85) {
       /* 前 0.22 秒还在挥手，丢掉，只看定住的那一段 */
       const steady = S.samples.filter(s => s.t > 0.22);
@@ -413,7 +446,7 @@ window.__CAM.bob = { reset: () => bobReset(BOB), feed: (lm, t) => bobFeed(BOB, l
 /* 启动 */
 (async function boot() {
   resize();
+  requestAnimationFrame(loop);
   await startCam();
   await startModel();
-  requestAnimationFrame(loop);
 })();
