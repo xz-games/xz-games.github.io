@@ -24,11 +24,11 @@
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.4, 8000);
-  scene.add(new T.AmbientLight(0x44597d, 1.5));
-  scene.add(new T.HemisphereLight(0xbcd8ff, 0x1a2230, 1.15));
-  const key = new T.DirectionalLight(0xfff4e2, 2.6); scene.add(key);
+  scene.add(new T.AmbientLight(0x405680, .82));
+  scene.add(new T.HemisphereLight(0xa4ceff, 0x1a2230, .60));
+  const key = new T.DirectionalLight(0xfff2dc, 3.25); scene.add(key);
   const rim = new T.DirectionalLight(0x6fa8ff, 1.15); scene.add(rim);
-  const fill = new T.DirectionalLight(0x8fb4e6, 0.85); fill.position.set(-70, 40, 110); scene.add(fill);
+  const fill = new T.DirectionalLight(0x8fb4e6, .28); fill.position.set(-70, 40, 110); scene.add(fill);
 
   /* ───────── 程序化贴图 ───────── */
   function makeTex(w, h, draw) {
@@ -127,10 +127,10 @@
     const img = g.createImageData(W, H), d = img.data;
     const lerp = (a, b, t) => a + (b - a) * t;
     const mix = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
-    const deep = moonish ? [52, 54, 60] : [16, 44, 78];
-    const mid = moonish ? [96, 98, 104] : [30, 84, 118];
-    const shallow = moonish ? [150, 152, 158] : [52, 126, 152];
-    const sand = moonish ? [176, 176, 180] : [186, 172, 132];
+    const deep = moonish ? [52, 54, 60] : [4, 22, 62];
+    const mid = moonish ? [96, 98, 104] : [9, 65, 130];
+    const shallow = moonish ? [150, 152, 158] : [23, 148, 173];
+    const sand = moonish ? [176, 176, 180] : [205, 155, 102];
     const grass = moonish ? [138, 140, 146] : [78, 118, 84];
     const rock = moonish ? [118, 120, 126] : [112, 106, 92];
     const snow = [238, 246, 253];
@@ -213,7 +213,8 @@
     const W = 2048, H = 1024;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
-    const rnd = Math.random;
+    let skySeed=712039;
+    const rnd=()=>((skySeed=Math.imul(1664525,skySeed)+1013904223>>>0)/4294967296);
 
     // 预烘四色「柔星」小图：之后全靠 drawImage 铺，比一个个画渐变快一个量级
     const SP = {};
@@ -240,122 +241,53 @@
       if (x > W - pad) fn(x - W);
     }
 
-    // 底：极暗的冷色，上下略深，中间偏亮一点
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#020307'); bg.addColorStop(.42, '#04060d');
-    bg.addColorStop(.66, '#05070e'); bg.addColorStop(1, '#020307');
-    g.fillStyle = bg; g.fillRect(0, 0, W, H);
-
-    // 银道中轴：不是一条直线，缓慢起伏（周期取 W 的整数倍，左右接缝才对得上）
-    const bandY = x => H * .46 + Math.sin(x / W * Math.PI * 2 + .6) * H * .068
-                            + Math.sin(x / W * Math.PI * 5 + 2.2) * H * .016;
-
-    // ① 银雾：三层大团 ＋ 一条很窄的核心亮带
-    g.globalCompositeOperation = 'lighter';
-    for (let pass = 0; pass < 3; pass++) {
-      const rad = 176 - pass * 40, a0 = .038 - pass * .007;
-      for (let x = 0; x < W; x += 19) {
-        const y = bandY(x) + (rnd() - .5) * 26;
-        wrapX(x, rad + 8, xx => {
-          const gr = g.createRadialGradient(xx, y, 0, xx, y, rad);
-          gr.addColorStop(0, `rgba(${138 + pass * 16},${152 + pass * 13},${196 + pass * 15},${a0})`);
-          gr.addColorStop(.5, `rgba(${92 + pass * 11},${104 + pass * 11},${150 + pass * 13},${a0 * .4})`);
-          gr.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = gr; g.beginPath(); g.arc(xx, y, rad, 0, 7); g.fill();
-        });
+    // Seamless, seeded dust lane. Bake once, at half resolution, before placing stars.
+    const sw=1024, sh=512, sc=document.createElement('canvas');
+    sc.width=sw;sc.height=sh;
+    const c2=sc.getContext('2d'), pixels=c2.createImageData(sw,sh), data=pixels.data;
+    const lut=new Float32Array(256*256);
+    for(let i=0;i<lut.length;i++)lut[i]=rnd();
+    function val(x,y,n){
+      let ix=Math.floor(x), iy=Math.floor(y);x-=ix;y-=iy;
+      x=x*x*(3-2*x);y=y*y*(3-2*y);
+      const i=ix&(n-1), j=(ix+1)&(n-1), a=(iy&255)*256, b=((iy+1)&255)*256;
+      return (lut[a+i]*(1-x)+lut[a+j]*x)*(1-y)+(lut[b+i]*(1-x)+lut[b+j]*x)*y;
+    }
+    for(let x=0;x<sw;x++){
+      const u=x/sw, angle=u*Math.PI*2;
+      const band=.484+.16*Math.sin(angle+.68)+.027*Math.sin(angle*3-.1);
+      const blue=.5+.5*Math.cos(angle*3-.4);
+      for(let y=0;y<sh;y++){
+        const v=y/sh, i=(y*sw+x)*4;
+        const warp=val(u*8,4*v,8)-.5;
+        const d=v-band+.095*warp+.025*(val(u*32,v*16,32)-.5);
+        let f=0;
+        for(let j=0,n=8;j<6;j++,n*=2)f+=(val(u*n,(v+.16*warp)*n*.7,n)-.5)/(1<<j);
+        const density=Math.max(.02,.5+f);
+        const veil=Math.exp(-72*d*d)*density;
+        const streak=d+.026*f, halo=Math.exp(-480*streak*streak);
+        const rift=1-.94*Math.exp(-4900*(d-.018*f)**2);
+        const glint=halo*rift*density*density, grain=(rnd()-.5)*1.5;
+        data[i]=3+veil*(24-20*blue)+glint*27+grain;
+        data[i+1]=8+veil*(12+18*blue)+glint*29+grain;
+        data[i+2]=20+veil*43+glint*36+grain;
+        data[i+3]=255;
       }
     }
-
-    // ② 银河细粒：一万多颗很小的柔点，向中轴聚拢，凑成雾里的颗粒感
-    for (let i = 0; i < 1300; i++) {
-      const x = rnd() * W;
-      const sp = (rnd() + rnd() + rnd() - 1.5) * .32;
-      const y = bandY(x) + sp * H * .12;
-      const r = 6 + rnd() * 9, a = .014 + rnd() * .028, k = pick();
-      wrapX(x, 12, xx => star(xx, y, r, a, k));
+    c2.putImageData(pixels,0,0);
+    g.drawImage(sc,0,0,W,H);
+    g.globalCompositeOperation='lighter';
+    for(let i=0;i<3900;i++){
+      const x=rnd()*W, u=x/W*2*Math.PI;
+      const y=(i<950?(.484+.16*Math.sin(u+.68)+.027*Math.sin(u*3-.1)+(rnd()+rnd()-1)*.12):rnd())*H;
+      const r=.55+rnd()*.8, a=.13+rnd()*.39, k=pick();
+      wrapX(x,5,xx=>star(xx,y,r,a,k));
     }
-
-    // 银河里星星更密：这一层是实实在在的星点，不是雾 —— 银河要看得出来是「星星堆出来的」
-    for (let i = 0; i < 2600; i++) {
-      const x = rnd() * W;
-      const sp = (rnd() + rnd() + rnd() - 1.5) * .3;
-      const y = bandY(x) + sp * H * .1;
-      const r = .95 + rnd() * 1.15, a = .12 + rnd() * .26, k = pick();
-      wrapX(x, 12, xx => star(xx, y, r, a, k));
+    for(let i=0;i<115;i++){
+      const x=rnd()*W,y=rnd()*H,k=pick();
+      wrapX(x,16,xx=>{star(xx,y,7,.09,k);star(xx,y,1.45,.72,k)});
     }
-
-    // ③ 尘埃暗带：沿银道挖掉几段，银河才有「中间断开」的层次
-    g.globalCompositeOperation = 'source-over';
-    for (let k = 0; k < 22; k++) {
-      const x0 = rnd() * W, len = 130 + rnd() * 380, th = 20 + rnd() * 56;
-      for (let x = x0; x < x0 + len; x += 13) {
-        const y = bandY((x + W) % W) + (rnd() - .5) * 34;
-        wrapX((x + W) % W, th + 8, xx => {
-          const gr = g.createRadialGradient(xx, y, 0, xx, y, th);
-          gr.addColorStop(0, 'rgba(3,4,9,.17)'); gr.addColorStop(1, 'rgba(3,4,9,0)');
-          g.fillStyle = gr; g.beginPath(); g.arc(xx, y, th, 0, 7); g.fill();
-        });
-      }
-    }
-
-    // ④ 背景星：铺满全天，暖白 / 冷蓝 / 淡黄按真实星等的比例分布
-    g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 7600; i++) {
-      const x = rnd() * W, y = rnd() * H, r = .85 + rnd() * .95, a = .14 + rnd() * .3, k = pick();
-      wrapX(x, 10, xx => star(xx, y, r, a, k));
-    }
-    // 中等亮度：带一圈很淡的光晕
-    for (let i = 0; i < 900; i++) {
-      const x = rnd() * W, y = rnd() * H, r = 1.3 + rnd() * 1.5, k = pick(), a1 = .16 + rnd() * .16, a2 = .5 + rnd() * .3;
-      wrapX(x, 16, xx => { star(xx, y, r * 2.9, a1, k); star(xx, y, r * .95, a2, k); });
-    }
-    // 亮星：带淡淡的十字光芒，数量很少
-    for (let i = 0; i < 74; i++) {
-      const x = rnd() * W, y = rnd() * H, r = 1.5 + rnd() * 1.3, c = pick(), L = 6 + rnd() * 14;
-      const rgb = c === 'b' ? '198,216,255' : c === 'y' ? '255,226,198' : '236,243,255';
-      const al = .26 + rnd() * .12;
-      wrapX(x, L + 6, xx => {
-        let lg = g.createLinearGradient(xx - L, y, xx + L, y);
-        lg.addColorStop(0, 'rgba(' + rgb + ',0)'); lg.addColorStop(.5, 'rgba(' + rgb + ',' + al + ')'); lg.addColorStop(1, 'rgba(' + rgb + ',0)');
-        g.fillStyle = lg; g.fillRect(xx - L, y - .5, L * 2, 1);
-        lg = g.createLinearGradient(xx, y - L, xx, y + L);
-        lg.addColorStop(0, 'rgba(' + rgb + ',0)'); lg.addColorStop(.5, 'rgba(' + rgb + ',' + al + ')'); lg.addColorStop(1, 'rgba(' + rgb + ',0)');
-        g.fillStyle = lg; g.fillRect(xx - .5, y - L, 1, L * 2);
-        star(xx, y, r * 3.4, .32, c);
-        star(xx, y, r * 1.1, .95, c);
-      });
-    }
-
-    // ⑤ 星云团：紫 / 青 / 暗红，很淡，只为破掉整片纯黑
-    const nebs = ['74,92,168', '110,72,152', '42,112,134', '134,72,94'];
-    for (let i = 0; i < 9; i++) {
-      const x = rnd() * W, y = bandY(x) + (rnd() - .5) * H * .26;
-      const R = 140 + rnd() * 300, c = nebs[i % 4], a = (.028 + rnd() * .035).toFixed(3);
-      wrapX(x, R + 8, xx => {
-        const gr = g.createRadialGradient(xx, y, 0, xx, y, R);
-        gr.addColorStop(0, `rgba(${c},${a})`);
-        gr.addColorStop(.45, `rgba(${c},${(a * .5).toFixed(3)})`);
-        gr.addColorStop(1, `rgba(${c},0)`);
-        g.fillStyle = gr; g.beginPath(); g.arc(xx, y, R, 0, 7); g.fill();
-      });
-    }
-    g.globalCompositeOperation = 'source-over';
-
-    // 收口①：canvas 画大渐变时浏览器会塞进「有序抖动」，放大两三倍后就是一层规整的方格。
-    // 撒一点随机颗粒把它打散——看上去才是星尘，不是屏幕门。
-    {
-      const id = g.getImageData(0, 0, W, H), dd = id.data;
-      for (let i = 0; i < dd.length; i += 4) {
-        if (dd[i] + dd[i + 1] + dd[i + 2] < 26) continue;
-        const n = (rnd() - .5) * 9;
-        dd[i] += n; dd[i + 1] += n; dd[i + 2] += n * .9;
-      }
-      g.putImageData(id, 0, 0);
-    }
-    // 收口②：天球贴图左右是绕着看的，把最右几列直接抄成最左几列，
-    // 数学上不保证两端的随机雾长得一样，抄一份就再也不会露那条竖直的接缝线。
-    g.putImageData(g.getImageData(0, 0, 6, H), W - 6, 0);
-
+    g.globalCompositeOperation='source-over';
     const tex = new T.CanvasTexture(cv);
     if ('colorSpace' in tex) tex.colorSpace = T.SRGBColorSpace;
     tex.wrapS = T.RepeatWrapping; tex.wrapT = T.ClampToEdgeWrapping;
@@ -387,12 +319,12 @@
       vertexShader: `attribute float asize; varying vec3 vC; uniform float uPix;
         void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=asize*uPix*1.15; gl_Position=projectionMatrix*mv; }`,
       fragmentShader: `varying vec3 vC;
-        void main(){ vec2 d=gl_PointCoord-vec2(.5); float r=length(d); float a=smoothstep(.5,.05,r); gl_FragColor=vec4(vC*(a*1.1),a*.9); }`
+        void main(){ vec2 d=gl_PointCoord-vec2(.5); float r=length(d); float a=1.-smoothstep(.05,.5,r); gl_FragColor=vec4(vC*(a*1.1),a*.9); }`
     })));
 
     // ⑦ 近景尘埃：半径 190~420，镜头一转就能看出自己在一片空间里，而不是贴着一张球
     {
-      const DN = 760, dp = new Float32Array(DN * 3), dcol = new Float32Array(DN * 3);
+      const DN = 235, dp = new Float32Array(DN * 3), dcol = new Float32Array(DN * 3);
       for (let i = 0; i < DN; i++) {
         const u2 = rnd() * 2 - 1, th2 = rnd() * Math.PI * 2, sr = Math.sqrt(1 - u2 * u2), R2 = 190 + rnd() * 230;
         dp[i * 3] = Math.cos(th2) * sr * R2; dp[i * 3 + 1] = u2 * R2; dp[i * 3 + 2] = Math.sin(th2) * sr * R2;
@@ -402,7 +334,7 @@
       const dgeo = new T.BufferGeometry();
       dgeo.setAttribute('position', new T.BufferAttribute(dp, 3));
       dgeo.setAttribute('color', new T.BufferAttribute(dcol, 3));
-      sky.add(new T.Points(dgeo, new T.PointsMaterial({ map: TEX.glow, size: 2.1, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending })));
+      sky.add(new T.Points(dgeo, new T.PointsMaterial({ map: TEX.glow, size: 1.2, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending })));
     }
   })();
 
@@ -714,7 +646,19 @@
         g.add(cloud); b.cloud = cloud;
         // 大气边缘
         const atmo = new T.Mesh(new T.SphereGeometry(r * 1.09, 40, 28),
-          new T.MeshBasicMaterial({ color: 0x8ec6ff, transparent: true, opacity: .13, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending }));
+          new T.ShaderMaterial({
+            transparent:true,side:T.BackSide,depthWrite:false,blending:T.AdditiveBlending,
+            vertexShader: `varying float fall; varying float lum;
+              void main(){
+                vec3 n=normalize(normalMatrix*normal);
+                vec4 p=modelViewMatrix*vec4(position,1.);
+                fall=abs(dot(n,normalize(-p.xyz)));
+                lum=.32+.68*max(0.,dot(n,normalize(vec3(-.86,.62,.0))));
+                gl_Position=projectionMatrix*p;
+              }`,
+            fragmentShader: `varying float fall;varying float lum;
+              void main(){gl_FragColor=vec4(.21,.72,1.,lum*smoothstep(.04,.46,fall)*.86);}`
+          }));
         g.add(atmo);
         g.add(glowSprite(0x86b6ff, r * 3.6, .16));
       } else if (isMoon) {
@@ -2750,7 +2694,7 @@
     cullFrameLabels();
     if (pickMark.visible) pickRing.lookAt(camera.position);
     if (selGuide.visible) selGuide.children[0].quaternion.copy(camera.quaternion);
-    key.position.copy(camera.position);
+    key.position.set(-.86,.62,.43).applyQuaternion(camera.quaternion).multiplyScalar(140);
     rim.position.copy(camera.position).multiplyScalar(-1).setY(camera.position.y * -.4 - 40);
 
     if (state.mode === 'play') {
