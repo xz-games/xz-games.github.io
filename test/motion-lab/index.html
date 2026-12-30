@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>动作模型试验台 · Motion Lab</title>
 <style>
   :root{--bg:#0a0d14;--fg:#e8f1ff;--dim:#8ba4c2;--line:rgba(150,200,255,.22);--ok:#7ef0b0;--warn:#ffd479}
@@ -37,7 +37,7 @@
   .row.stack .top{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:1px}
   .err{color:#ffb0a8;padding:8px 14px;font-size:12px;display:none}
 </style>
-</head>
+<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="lab"></script></head>
 <body>
 <div class="wrap">
   <div class="stage">
@@ -58,7 +58,7 @@
     <div class="tune" id="tune"></div>
   </div>
 </div>
-<script src="/js/motion-core.js?v=2"></script>
+<script src="/test/motion-core.js?v=3"></script>
 <script>
 (function () {
   var LANG = 'zh';
@@ -110,8 +110,9 @@
   document.getElementById('bClear').onclick = function () { m.clearTrail(); };
   document.getElementById('bCopy').onclick = function () {
     var json = JSON.stringify(diff(), null, 2);
-    navigator.clipboard && navigator.clipboard.writeText(json);
-    this.textContent = json.length > 400 ? '…' : json;
+    if(!navigator.clipboard){window.prompt(t.copy,json);return;}
+    navigator.clipboard.writeText(json).catch(()=>window.prompt(t.copy,json));
+    this.textContent = '✓';
     setTimeout(function () { document.getElementById('bCopy').textContent = t.copy; }, 900);
   };
   document.getElementById('bDefault').onclick = function () { M.clearSaved(); location.reload(); };
@@ -144,7 +145,7 @@
     var lab = document.createElement('label'); lab.textContent = k.split('.')[1];
     var val = document.createElement('span'); val.className = 'val';
     var inp = document.createElement('input');
-    inp.type = 'range'; inp.min = rg[0]; inp.max = rg[1]; inp.step = rg[2];
+    inp.setAttribute('aria-label',k);inp.type = 'range'; inp.min = rg[0]; inp.max = rg[1]; inp.step = rg[2];
     var cur = M.getPath(m.cfg, k);
     inp.value = cur; val.textContent = fmt(cur);
     inp.oninput = function () {
@@ -160,18 +161,20 @@
 
   /* ---------------- 画面 ---------------- */
   function resize() {
+    lastPaint=-1;
     var st = cv.parentElement.getBoundingClientRect();
-    cv.width = Math.max(320, Math.round(st.width));
-    cv.height = Math.max(240, Math.round(st.height));
+    cv.width = Math.max(1, Math.round(st.width));
+    cv.height = Math.max(1, Math.round(st.height));
   }
   window.addEventListener('resize', resize); resize();
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(cv.parentElement);
 
   function draw(s) {
-    var W = cv.width, H = cv.height;
+    var W = cv.width, H = cv.height, dw=W, dh=H;
     cx.fillStyle = '#05070c'; cx.fillRect(0, 0, W, H);
     /* 摄像头画面铺满（镜像） */
-    if (video.videoWidth) {
-      var sc = Math.max(W / video.videoWidth, H / video.videoHeight);
+    if (video.videoWidth && video.videoHeight && video.readyState>=2) {
+      var sc = Math.min(W / video.videoWidth, H / video.videoHeight);
       var dw = video.videoWidth * sc, dh = video.videoHeight * sc;
       cx.save();
       cx.translate(W, 0); cx.scale(-1, 1);
@@ -180,7 +183,7 @@
       cx.globalAlpha = 1;
       cx.restore();
     }
-    var mx = function (x) { return (1 - x) * W; }, my = function (y) { return y * H; };
+    var mx = function (x) { return (W-dw)/2+(1-x)*dw; }, my = function (y) { return (H-dh)/2+y*dh; };
 
     /* 骨架 */
     if (s.pose) {
@@ -255,9 +258,10 @@
     html += row(t.hands, hands);
     html += row(t.aim, s.aimRaw ? s.aimRaw.x.toFixed(2) + ', ' + s.aimRaw.y.toFixed(2) : t.none);
     html += row(t.fps, s.fps || 0);
-    read.innerHTML = html;
+    if(html!==lastRead){lastRead=html;read.innerHTML=html}
   }
 
+  var lastRead='',lastPaint=-1;
   function frame(s) {
     if (s.fire.count !== lastFire) { lastFire = s.fire.count; flash = 1; }
     draw(s);
@@ -266,7 +270,7 @@
 
   (function loop() {
     var s = m.state;
-    frame(s);
+    if(s.t!==lastPaint||flash>0||!acc){frame(s);lastPaint=s.t}
     acc++;
     if (acc % 7 === 0) paintRead(s);
     if (flash > 0) flash = Math.max(0, flash - .06);
