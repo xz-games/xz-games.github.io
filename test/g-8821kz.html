@@ -13,7 +13,7 @@
   canvas{display:block;background:#05070a;touch-action:none;box-shadow:0 0 0 1px #141a22}
 </style>
 <script src="../owner.js?v=2"></script>
-<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="floor"></script><meta name="robots" content="noindex,nofollow"></head>
+<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="floor"></script><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/test/visual.css?v=1"></head>
 <body>
 <div id="wrap"><canvas id="c"></canvas></div>
 <script>
@@ -853,6 +853,9 @@ function drawWorld(c, camx, camy, live) {
     c.fillRect(sx + 2, sy + 2, T - 4, T - 4);
     c.strokeStyle = 'rgba(8,12,20,.55)'; c.lineWidth = 1;
     c.strokeRect(sx + .5, sy + .5, T - 1, T - 1);
+    if(y>0&&grid[y-1][x].solid){c.fillStyle='rgba(4,9,20,.38)';c.fillRect(sx,sy,T,6)}
+    if(x>0&&grid[y][x-1].solid){c.fillStyle='rgba(4,9,20,.26)';c.fillRect(sx,sy,4,T)}
+    if((x+3*y)%15===1){c.fillStyle='rgba(155,213,243,.20)';c.fillRect(sx+4,sy+4,3,3);c.fillRect(sx+T-7,sy+T-7,3,3)}
     // 偶尔的裂纹 / 油渍
     if (hs % 13 === 0) {
       c.strokeStyle = 'rgba(10,14,22,.5)'; c.lineWidth = 1;
@@ -1718,9 +1721,26 @@ const introBtn = { x: 0, y: 0, w: 0, h: 0 };
 function drawIntro() {
   const PW = 700, PH = 320, PX = (VW - PW) / 2, PY = (VH - PH) / 2;
   ctx.save();
-  ctx.fillStyle = 'rgba(3,6,11,.88)'; ctx.fillRect(0, 0, VW, VH);
-  ctx.fillStyle = 'rgba(10,16,26,.96)'; ctx.fillRect(PX, PY, PW, PH);
-  ctx.strokeStyle = 'rgba(130,185,240,.55)'; ctx.lineWidth = 1.6; ctx.strokeRect(PX, PY, PW, PH);
+  const screen=ctx.createLinearGradient(0,0,VW,VH);
+  screen.addColorStop(0,'#1b3041');screen.addColorStop(.55,'#0d1925');screen.addColorStop(1,'#060b13');
+  ctx.fillStyle=screen;ctx.fillRect(0,0,VW,VH);
+  // Distant office towers, windows laid out with a fixed coordinate hash.
+  for(let x=-14;x<VW;x+=57){
+    const h=120+Math.round(Math.abs(Math.sin(x*6.73))*320);
+    ctx.fillStyle='#08111e';ctx.fillRect(x,VH-h,54,h);ctx.fillRect(x+10,VH-h-9,30,10);
+    for(let y=VH-h+10;y<VH;y+=13)for(let k=0;k<4;k++){
+      const lit=Math.sin(x*31+y*28+k*150);
+      ctx.fillStyle=lit>.95?'#eea45877':lit>.44?'#32628385':'#101f30';ctx.fillRect(x+k*12+4,y,8,5);
+    }
+  }
+  ctx.font='900 48px "Arial Black",sans-serif';ctx.textAlign='left';ctx.fillStyle='#e2eef7';ctx.fillText('FLOOR',PX,PY-32);
+  ctx.fillStyle='#ffb353';ctx.fillText('88',PX+194,PY-32);
+  ctx.font='bold 16px monospace';ctx.textAlign='right';ctx.fillStyle='#8fb9d5';ctx.fillText('B1   /   88',PX+PW,PY-34);
+  ctx.fillStyle='#050a1290';ctx.fillRect(PX+9,PY+11,PW,PH);
+  ctx.fillStyle='#101e2dfc';ctx.fillRect(PX,PY,PW,PH);
+  ctx.fillStyle='#ffb353';ctx.fillRect(PX,PY,80,4);
+  ctx.fillStyle='#6aa3b83d';ctx.fillRect(PX+29,PY+156,PW-58,1);
+  for(let k=0;k<14;k++){ctx.fillStyle='#8baec64d';ctx.fillRect(PX+PW-120+k*7,PY+PH-14,k%2?2:4,7)}
   ctx.textAlign = 'left';
   // 左：中文
   ctx.fillStyle = '#cfe6ff'; ctx.font = '700 26px "Microsoft YaHei"';

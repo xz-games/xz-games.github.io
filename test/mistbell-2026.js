@@ -9,7 +9,7 @@
  const post=!location.search.includes('nopost')&&typeof PostFX!=='undefined'?PostFX.create(renderer,T):null;
  if(post){renderer.toneMapping=T.NoToneMapping;window.__post=post}
  else {renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;}
- const scene=new T.Scene();scene.background=new T.Color(0xb9ced0);scene.fog=new T.FogExp2(0xb3c6c6,.0054);
+ const scene=new T.Scene();scene.background=new T.Color(0xb9ced0);scene.fog=new T.FogExp2(0xa7cbd6,.0054);
  const weatherClock={value:0}, cloudCover={value:.25};
  FrameBudget.windClock(weatherClock);
  const data=new Uint8Array(128*128);let skySeed=91423;
@@ -35,8 +35,8 @@
  // 出生点、相机远平面、地图边界都走这一份配置，扩图时只改这里
  const CONFIG={spawn:{x:0,y:0,z:5},cameraFar:610,boundary:W.MAP};
  const cam=new T.PerspectiveCamera(57,1,.15,CONFIG.cameraFar);
- scene.add(new T.HemisphereLight(0xf1f7ff,0x8dadab,1.18));
- const light=new T.DirectionalLight(0xffeace,2.9);light.position.set(-95,102,-83);light.target.position.set(0,0,0);scene.add(light,light.target);
+ scene.add(new T.HemisphereLight(0xe5f5ff,0x82a6a7,1.23));
+ const light=new T.DirectionalLight(0xffe6c1,2.9);light.position.set(-95,102,-83);light.target.position.set(0,0,0);scene.add(light,light.target);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;light.castShadow=true;
  // 阴影贴图 1024，定向光正交范围 ±60 米，只在玩家周围投影；远处的影子不渲染，省 GPU 与 shadow pass
  const SHADOW_SPAN=60,SHADOW_DIR=new T.Vector3(-95,102,-83).normalize();
