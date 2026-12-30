@@ -646,25 +646,40 @@
     ctx.restore();
   }
 
+  // Warm rim light and distinct scroll depths, all offsets tied to game distance.
+  const horizonPlate=new Image();
+  horizonPlate.src='valley.webp?v=1';
   function drawWorld() {
-    drawSky();
-    ridge(G.dist * 3.2, 352, 66, 1.2, '#3b2344');
-    ridge(G.dist * 6.5, 388, 52, 3.4, '#2a1732');
-    ridge(G.dist * 11, 412, 34, 5.6, '#1a0f22');
-
-    /* 地面 */
-    ctx.fillStyle = '#140d1c';
-    ctx.fillRect(-40, GROUND, VW + 80, VH - GROUND + 40);
-    ctx.fillStyle = '#c0432f';
-    ctx.fillRect(-40, GROUND - 3, VW + 80, 3);
-
-    /* 地面速度线 */
-    var step = 120, off = (G.dist * 11) % step;
-    ctx.fillStyle = 'rgba(200,170,220,.22)';
-    for (var x = -off; x < VW + step; x += step) {
-      ctx.fillRect(x, GROUND + 20, 46, 2);
-      ctx.fillRect(x + 60, GROUND + 42, 22, 2);
+    if (horizonPlate.naturalWidth) ctx.drawImage(horizonPlate,0,0,VW,VH);
+    else drawSky();
+    ctx.save();
+    const run=G.dist*11;
+    const fade=ctx.createLinearGradient(0,GROUND-147,0,GROUND);
+    fade.addColorStop(0,'#27172d00');fade.addColorStop(1,'#21132dee');
+    ctx.fillStyle=fade;ctx.fillRect(0,GROUND-147,VW,147);
+    // Thin stone parapet with warm reflected light.
+    for(let x=-((run*.55)%154);x<VW+154;x+=154){
+      ctx.fillStyle='#291a31';ctx.fillRect(x,390,8,42);ctx.fillRect(x-2,387,12,5);
+      ctx.fillStyle='#e88852';ctx.fillRect(x-2,387,12,1);
+      ctx.fillStyle='#2d1c32';ctx.fillRect(x,398,154,4);ctx.fillRect(x,411,154,2);
     }
+    const tile=ctx.createLinearGradient(0,GROUND,0,VH);
+    tile.addColorStop(0,'#593044');tile.addColorStop(.18,'#25172f');tile.addColorStop(.82,'#100d1e');
+    ctx.fillStyle=tile;ctx.fillRect(-10,GROUND,VW+20,VH-GROUND);
+    ctx.fillStyle='#ffbc7a';ctx.fillRect(0,GROUND-3,VW,3);
+    ctx.fillStyle='#b55038';ctx.fillRect(0,GROUND,VW,4);
+    ctx.fillStyle='#0b0816';ctx.fillRect(0,GROUND+12,VW,6);
+    for(let x=-(run%138);x<VW+138;x+=138){
+      ctx.fillStyle='#150f20';ctx.fillRect(x,GROUND,3,12);ctx.fillRect(x+32,GROUND+18,3,26);
+      ctx.fillStyle='#f8b16a5c';ctx.fillRect(x+6,GROUND+5,65,1);
+      ctx.fillStyle='#a460564d';ctx.fillRect(x+37,GROUND+20,123,1);
+      ctx.fillStyle='#eab98664';ctx.fillRect(x+43,GROUND+24,3,3);
+    }
+    for(let k=0;k<22;k++){
+      const x=VW-((k*293+G.t*(9+k*2)+run*.27)%(VW+20)),y=315+Math.sin(k*15.9+G.t*.55)*78;
+      ctx.fillStyle=k%3?'#ffdc9470':'#fff5cfaa';ctx.fillRect(x,y,1+k%4,1+k%2);
+    }
+    ctx.restore();
     /* 高速时的速度线 */
     if (G.speed > 430) {
       ctx.save();
@@ -747,7 +762,7 @@
     ctx.fill();
     ctx.restore();
 
-    var ink = '#140e1e', rim = '#f0a06a', red = '#c8432d', redDark = '#7e2517';
+    var ink = '#110d21', rim = '#ffcf8a', red = '#f14c28', redDark = '#a21e1e';
 
     ctx.save();
     ctx.translate(PX, y);
@@ -825,6 +840,8 @@
   /* ---------------- HUD ---------------- */
   function drawHUD() {
     ctx.save();
+    const compactHud=IS_TOUCH&&WINW>WINH;
+    if(compactHud)ctx.translate(Math.max(0,(52-OX)/SC),-16);
     /* 米数 */
     var dTxt = String(Math.floor(G.dist));
     ctx.font = '600 44px "Kaiti SC","KaiTi",serif';
@@ -850,7 +867,7 @@
     ctx.globalAlpha = 1;
 
     /* 速度条 */
-    var bw = 190, bx = 34, by = VH - 42;
+    var bw = compactHud ? 124 : 190, bx = 34, by = compactHud ? 155 : VH - 42;
     ctx.fillStyle = 'rgba(255,255,255,.14)';
     ctx.fillRect(bx, by, bw, 5);
     ctx.fillStyle = '#e0a35c';
@@ -863,7 +880,7 @@
     if (label) {
       ctx.font = '15px "Kaiti SC","KaiTi",serif';
       ctx.fillStyle = 'rgba(255,225,190,.85)';
-      ctx.fillText(label, bx, by - 24);
+      ctx.fillText(label, compactHud?bx+bw+10:bx, compactHud?by-7:by-24);
     }
     ctx.restore();
   }
@@ -898,7 +915,7 @@
       ctx.fillRect(0, 0, VW, VH);
     }
 
-    drawHUD();
+    if(G.mode!=='menu') drawHUD();
 
     if (G.mode === 'count') {
       var n = Math.ceil(G.countdown);
