@@ -45,6 +45,63 @@ function splashSkip() {
   pressed.clear(); vpressed.clear();
   mouse.clicked = mouse.down = mouse.dash = mouse.next = mouse.aiming = false;
 }
+// Layered pixel skyline. No game RNG or per-frame texture allocation.
+let cathedralPlate;
+function cathedral(frost){
+  if(cathedralPlate)return cathedralPlate;
+  const c=cathedralPlate=document.createElement('canvas'); c.width=480;c.height=270;
+  const q=c.getContext('2d'), seed=i=>Math.abs(Math.sin(i*192.17+1)*30171)%1;
+  function rect(x,y,w,h,t){q.fillStyle=t;q.fillRect(Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h))}
+  const amber=frost?'#a5f1ff':'#ffd280',fire=frost?'#377aaa':'#c8542c';
+  const halo=q.createRadialGradient(240,212,2,240,212,230);
+  halo.addColorStop(0,frost?'#549edbbd':'#e37344a1');halo.addColorStop(.48,frost?'#3158796e':'#6b3d596e');halo.addColorStop(1,'#16203900');
+  rect(0,0,480,270,halo);
+  for(let i=0;i<130;i++)rect(seed(i)*480,seed(230+i)*180,1,1,i%4?'#bfdffe4f':'#ffedc587');
+  for(let i=0;i<33;i++)rect(seed(i)*470-20,130+seed(i+4)*101,20+seed(i+7)*85,1+seed(i)*2,'#fad49b10');
+  for(let layer=0;layer<3;layer++){
+    const shade=['#20253ed9','#13182bef','#080c17'][layer];
+    for(let i=0;i<43;i++){
+      let x=i*12-9,y=164+layer*32+26*Math.sin(i*.46+layer)+24*seed(i+31*layer);
+      rect(x,y,16,270-y,shade);
+      for(let k=1;k<=6;k++)rect(x+k,y-k,16-2*k,1,shade);
+    }
+    for(const side of [-1,1])for(let i=0;i<5;i++){
+      const dist=(i*46+38+layer*26),x=240+side*dist, h=198+layer*25-dist*.39-38*seed(i+layer*3+side),w=6+layer*3;
+      rect(x-w,h,w*2,270-h,shade);rect(x-w-2,h-2,w*2+4,4,shade);
+      const height=16+Math.floor(seed(i+side)*22)+layer*9;
+      for(let j=0;j<height;j++){
+        const half=Math.ceil((w+2)*(1-j/height)**1.7);
+        rect(x-half,h-2-j,half*2+1,1,shade);
+      }
+      rect(x,h-height-10,1,12,shade);
+      rect(x-2,h-height-6,5,1,shade);
+      rect(x-side*w,h+3,1,90,'#ffd6aa17');
+      for(let row=0;row<3;row++)for(let k=-1;k<=1;k++){
+         const wy=h+6+row*13;
+         rect(x+k*3,wy,1,7,seed(i*7+11*k+row)<.35?amber:fire);
+      }
+    }
+  }
+  for(const x of [0,448]){
+    rect(x,0,32,270,'#080b13');rect(x+3,0,2,270,'#2f3445');
+    for(let i=0;i<12;i++)rect(x,21*i,32,1,'#0005');
+    for(const y of [38,43,200,213,230]){rect(x-6,y,44,6,'#0b101b');rect(x-6,y,44,1,'#3d3c47')}
+  }
+  for(let j=0;j<480;j++){
+    const h=Math.floor(62*Math.max(0,1-Math.min(j,479-j)/132)**2);
+    rect(j,0,1,h,'#080b13');
+  }
+  for(const x of [50,430]){
+    for(let i=0;i<30;i++)rect(x-(i%2),i*3,2,4,'#080b13');
+    rect(x-5,91,11,14,'#060811');rect(x-3,93,7,9,fire);rect(x-1,94,3,7,amber);rect(x,104,1,5,'#060811');
+    const a=q.createRadialGradient(x,97,0,x,97,28);a.addColorStop(0,frost?'#5abaff6a':'#ff782c73');a.addColorStop(1,'#00000000');rect(x-28,69,56,56,a);
+  }
+  return c;
+}
+function cathedralPaint(alpha){
+  ctx.save();ctx.imageSmoothingEnabled=false;ctx.globalAlpha=alpha;
+  ctx.drawImage(cathedral(true),0,0,VW,VH);ctx.restore();
+}
 function drawSplash() {
   if (!splash.active) return;
   const t = splash.t, en = settings.lang === 'en';
@@ -57,8 +114,9 @@ function drawSplash() {
   g1.addColorStop(0, 'rgba(58,92,146,.40)'); g1.addColorStop(.55, 'rgba(20,30,50,.20)'); g1.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g1; ctx.fillRect(0, 0, VW, VH);
   const g2 = ctx.createLinearGradient(0, VH, 0, VH * .55);
-  g2.addColorStop(0, 'rgba(120,26,26,.28)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+  g2.addColorStop(0, 'rgba(46,105,180,.32)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g2; ctx.fillRect(0, 0, VW, VH);
+  cathedralPaint(1);
   // 上升的火星（固定伪随机，不抖）
   for (let i = 0; i < 46; i++) {
     const r1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
@@ -4106,6 +4164,7 @@ function drawBg() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
 
   const mx = VW * .74 - camera.x * .04, my = 118 - camera.y * .06;
+  cathedralPaint(.65);
   // 远景柱廊
   for (let layer = 0; layer < 3; layer++) {
     const p = [.16, .34, .58][layer];
