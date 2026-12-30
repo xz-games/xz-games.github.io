@@ -61,6 +61,7 @@ const paths={
  flag:'M5 22V3M5 4Q9 1 13 4T21 4V14Q17 17 13 14T5 14',
  retry:'M3 11A9 9 0 1 1 5 18M3 5V11H9',
  left:'M14 5 6 12 14 19M6 12H21',right:'M10 5 18 12 10 19M18 12H3',down:'M5 12 12 19 19 12M12 19V3',up:'M5 12 12 5 19 12M12 5V21',
+ armor:'M12 2 21 5V11Q21 18 12 22Q3 18 3 11V5ZM8 11 11 14 16 9',
  a0:'M6 2V22M18 2V22M6 5H18M6 19H18M6 8 18 16M6 16 18 8',
  a1:'M12 22A10 10 0 1 0 12 2 10 10 0 1 0 12 22 M12 18A6 6 0 1 0 12 6 6 6 0 1 0 12 18 M12 10V14M10 12H14',
  a2:'M2 9H5L8 6H16V9H19V17H16L14 19H8L5 16H2ZM9 3H15M12 3V6 M22 10V16 M9 11H13L11 15',
@@ -81,16 +82,16 @@ function labels(){
  document.documentElement.lang=en?'en':'zh-CN';document.title=L('扭矩工坊 · TORQUE WORKS','Torque Works · XSZ Games');
  for(const [id,key,a,b] of [['undo','undo','撤销','Undo'],['redo','redo','重做','Redo'],['clear','clear','新建车辆','New build'],['help','help','帮助','Tips'],['audio',muted?'mute':'sound','音效','Sound'],['full','full','全屏','Full screen'],['retry','retry','重新起跑','Restart'],['pause','pause','暂停','Pause'],['focus','focus','镜头归位','Reset view']])label(id,key,L(a,b));
  $('lang').textContent=L('EN','中');
- document.querySelector('.kicker').lastChild.textContent=free?' FREE BUILD · V2':' GARAGE 07';
- $('classic').textContent=free?L('经典拼装 · 原存档 ↗','Classic · old save ↗'):L('自由造车 v2 ↗','Free build v2 ↗');
- $('classic').href=free?'motorworks.html?v=2&classic=1':'motorworks.html?v=2';
+ document.querySelector('.kicker').lastChild.textContent=free?' FREE BUILD · V3':' GARAGE 07';
+ $('classic').textContent=free?L('经典拼装 · 原存档 ↗','Classic · old save ↗'):L('自由造车 v3 ↗','Free build v3 ↗');
+ $('classic').href=free?'motorworks.html?v=3&classic=1':'motorworks.html?v=3';
  $('brand').title=mode==='home'?L('测试站','Playtests'):L('游戏首页','Title');
  $('library').title=L('定义、调用零件组合','Define or call a build');
  $('title').innerHTML=L('扭矩工坊','TORQUE <br>WORKS');
  $('headline').innerHTML=L('从第一根纵梁，到第一声轰鸣。<br>亲手造一辆能越野、能采矿的车。','From the first rail to the first rev.<br>Build a machine for the canyon.');
  $('begin').innerHTML=(Object.keys(build).length?L('继续造车','Continue'):L('开始造车','Start building'))+icon('next');
  if(free){
-  $('headline').innerHTML=L('逐格搭车架，接通动力，亲手装填。<br>带上脉冲环，挑战峡谷无人车。','Design your frame. Route the power.<br>Take on the canyon drones.');
+  $('headline').innerHTML=L('逐格搭车架，接通动力，亲手装填。<br>装上护板和脉冲环，挑战无人车。','Design your frame. Route the power.<br>Fit guards and take on the drones.');
   $('begin').innerHTML=(yard.present()?L('继续搭建','Continue'):L('自由造车','Free build'))+icon('next');
  }
  label('demo','split',exploded?L('合拢样车','Assemble'):L('拆解样车','Explode'),true);
@@ -423,7 +424,7 @@ function driveStep(dt){
 // Input & animation
 act('begin',()=>{workshop();fx()});
 act('demo',()=>{exploded=!!studio.spread();labels();fx(285)});
-act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw2'});
+act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw3'});
 act('lang',()=>{en=!en;labels();if(mode==='build'){if(free)yard.update();else render()}});
 act('full',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{say(L('浏览器不支持全屏','Full screen is unavailable'))}});
 act('audio',()=>{muted=!muted;labels();fx(540)});

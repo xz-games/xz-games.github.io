@@ -5,15 +5,16 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  let b=G.valid(file.board)?file.board:{},ammo=Number.isFinite(file.ammo)?Math.min(24,Math.max(0,Math.floor(file.ammo))):0;
  const defs=Object.create(null),past=[],future=[];
  for(const [k,obj] of Object.entries(file.defs||{}))if(safeName(k)&&G.valid(obj)&&Object.keys(obj).length)defs[k]=obj;
- let info=G.audit(b,L),cat=0,tool='deck',guide=false,tilt=false,stamping='',selectFrom=-1,marking=false,storage=true;
+ let info=G.audit(b,L),cat=0,preview=false,tool='deck',guide=false,tilt=false,stamping='',selectFrom=-1,marking=false,storage=true;
  const groups=[['底盘','Base'],['动力','Motor'],['传动','Gears'],['储能','Energy'],['挂件','Tools']];
- const palette=[['deck','wheel','seat'],['motor','inlet','out','axle'],['small','mid','large','shaft'],['bin','crystal'],G.tools];
+ const palette=[['deck','wheel','seat','armor'],['motor','inlet','out','axle'],['small','mid','large','shaft'],['bin','crystal'],G.tools];
  const names={
- deck:['车架板','Deck'],wheel:['车轮','Wheel'],seat:['驾驶座','Cockpit'],motor:['动力核心','Motor'],inlet:['进料口','Inlet'],out:['输出口','Output'],axle:['驱动桥','Axle'],
+ armor:['护板','Guard'],deck:['车架板','Deck'],wheel:['车轮','Wheel'],seat:['驾驶座','Cockpit'],motor:['动力核心','Motor'],inlet:['进料口','Inlet'],out:['输出口','Output'],axle:['驱动桥','Axle'],
  small:['12 齿','12 teeth'],mid:['20 齿','20 teeth'],large:['28 齿','28 teeth'],shaft:['传动轴','Shaft'],bin:['储能箱','Storage'],crystal:['爆能块','Charge'],
  drill:['钻头','Drill'],magnet:['电磁铁','Magnet'],pulse:['脉冲环','Pulse ring'],erase:['拆除','Erase']
  };
  const tips={
+ armor:['点空格制作，点车架切换材质。每块挡一次红球，每局恢复。','Tap to build or toggle a guard. Blocks one orb per run.'],
  deck:['点格子逐块铺设。车头朝上，左右留出轮胎位置。可打开参考图。','Tap each cell to build. Front is up. Leave room for wheels. Use Guide for an example.'],
  wheel:['点车架左右的空格，一行一对。轮距、轴距由你定。','Tap empty cells on both sides of the deck. Make a pair on each axle.'],
  seat:['在空车架上安装驾驶座和方向盘。','Choose an empty deck cell for the cockpit.'],
@@ -29,7 +30,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  drill:['放在空车架上，推荐靠车头。可采集矿石。','Mount near the front for mining.'],
  erase:['点中哪格拆哪格，先取出爆能块，再拆上层和底板。','Tap to remove one layer. Recover charges first, then equipment and deck.']
  };
- const symbols={deck:'a0',wheel:'a1',seat:'a4',motor:'a2',inlet:'down',out:'next',axle:'shift',shaft:'shift',bin:'split',crystal:'a2',pulse:'focus',magnet:'magnet',drill:'drill'};
+ const symbols={armor:'armor',deck:'a0',wheel:'a1',seat:'a4',motor:'a2',inlet:'down',out:'next',axle:'shift',shaft:'shift',bin:'split',crystal:'a2',pulse:'focus',magnet:'magnet',drill:'drill'};
  const driveNames=()=>[L('穿越峡谷','Canyon sprint'),L('矿石开采','Rock breaker'),L('磁力回收','Steel salvage'),L('无人车对抗','Drone arena')];
  const kit=$('yard');
  function store(){
@@ -44,21 +45,23 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   if(!from.length)return;
   to.push([b,ammo]);[b,ammo]=from.pop();cancel();refresh();fx(330)
  }
- function cancel(){marking=false;selectFrom=-1;stamping=''}
+ function cancel(){preview=false;studio.yard.wear(false);marking=false;selectFrom=-1;stamping=''}
  function refresh(){
-  info=G.audit(b,L);studio.layout(b,info);store();update()
+  preview=false;info=G.audit(b,L);studio.layout(b,info);store();update()
  }
  function button(id,s,cls=''){return '<button class="'+cls+'" id="'+id+'">'+s+'</button>'}
  function update(){
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('clear').disabled=!Object.keys(b).length&&!ammo;
   const q=info.issues[0],gearTip=L('两齿轮必须相邻且合计 40 齿。靠输出口的是主动轮。','Adjacent gears must total 40 teeth. The first touches the output.');
   const msg=marking?(selectFrom<0?L('点选区域的第一个角。','Tap the first corner.'):L('从 '+G.name(selectFrom)+' 到哪里？点对角保存。','Tap the opposite corner from '+G.name(selectFrom))):stamping?L('点目标区域左上角调用 ','Tap top left to call ')+stamping+'()':tips[tool]?T(tips[tool]):gearTip;
+  const guards=tool==='armor'&&!marking&&!stamping;
   const status=q?q.text:L('连接完成，可以试车。','Connected. Ready to drive.');
   const list=palette[cat].map(t=>'<button data-p="'+t+'" class="'+(!marking&&!stamping&&tool===t?'picked':'')+'">'+icon(symbols[t]||'a3')+T(names[t])+'</button>').join('');
   const last=$('yardscroll')?.scrollTop||0;
   kit.innerHTML='<aside id="workpanel"><nav id="categories">'+groups.map((g,i)=>'<button data-cat="'+i+'" class="'+(cat===i?'picked':'')+'">'+icon(['a0','a2','a3','split','a5'][i])+T(g)+'</button>').join('')+'</nav>'+
    '<div id="yardscroll"><div id="palette">'+list+'</div><p id="how">'+msg+'</p>'+
-   '<div id="metrics"><span>'+L('能量 ','Fuel ')+'<b>'+info.fuel+'/'+info.bins.length*4+'</b></span><span>'+L('弹量 ','Orbs ')+'<b>'+ammo+'</b></span><span>'+L('齿比 ','Ratio ')+'<b>'+(info.power.length?info.ratio.toFixed(2):'—')+'</b></span></div>'+
+   (guards?'<div id="guards"><span>'+icon('armor')+L('护板 ','Guard ')+info.armor.length+'/'+G.maxArmor+'</span><button id="wear" aria-pressed="'+preview+'" '+(info.armor.length?'':'disabled')+'>'+(preview?L('恢复外观','Restore'):L('预览破损','Show wear'))+'</button></div>':
+   '<div id="metrics"><span>'+L('能量 ','Fuel ')+'<b>'+info.fuel+'/'+info.bins.length*4+'</b></span><span>'+L('弹量 ','Orbs ')+'<b>'+ammo+'</b></span><span>'+L('齿比 ','Ratio ')+'<b>'+(info.power.length?info.ratio.toFixed(2):'—')+'</b></span></div>')+
    (cat===4||cat===3?button('craft',L('合成脉冲弹 · 1 块换 4 枚','Craft · 1 charge → 4 orbs')):'')+
    '<button id="warnings" class="'+(q?'fault':'good')+'"><span>'+(q?'◇ '+info.issues.length+' · ':'✓ ')+status+'</span> ›</button>'+
    '<p class="muted" id="yardfoot">'+L('拖动旋转 · 双指缩放 · 点击格子放置','Drag to rotate · Pinch to zoom · Tap to place')+'</p></div>'+
@@ -87,6 +90,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   if(t.dataset.cat!==undefined)return choose(+t.dataset.cat);
   if(t.dataset.p)return choose(cat,t.dataset.p);
   switch(t.id){
+   case 'wear':preview=!preview;studio.yard.wear(preview);update();break;
    case 'erase':choose(cat,tool==='erase'?palette[cat][0]:'erase');break;
    case 'guide':guide=!guide;studio.yard.guide(guide);update();if(guide)help(true);break;
    case 'warnings':diagnose();break;
@@ -110,6 +114,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
    L('③ D4 和 D5 分别放 12 齿、28 齿。D6 装传动轴。','③ Place 12 T at D4, 28 T at D5, shaft at D6.'),
    L('④ C2、C3 拼箱，选爆能块点箱格装填。每格最多 4 块。','④ Storage at C2 and C3. Select charge and tap to load, up to 4 per cell.'),
    L('⑤ E2 装脉冲环。合成 3 次共 12 枚，留几块供能，再点试车。','⑤ Pulse ring E2. Craft 12 orbs in 3 taps, keep fuel, then Drive.'),
+   L('可选 · 底盘里选护板，点车架换材质。蓝色护板每块挡一次红球，最多 4 块。每局恢复。','Optional · Base → Guard. Tap deck tiles to switch materials. Up to 4 blue tiles block one orb each and reset every run.'),
    L('方向键或 WASD 驾驶，空格用挂件。新模式按实际齿比单挡传动。','WASD or arrows to drive, Space for tools. One gear ratio in free build.')
   ].map(t=>'<p>'+t+'</p>').join('')+'</div><div class="actions">'+button('got',L('开始搭建','Build'),'primary')+'</div>','DESIGN / 07');
   act('got',shut)
@@ -142,13 +147,14 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   for(const [k,p] of Object.entries(d)){
    const u=G.X(k)+G.X(i)-x,w=G.Z(k)+G.Z(i)-z,j=u+w*7;
    if(u>6||w>8||next[j]&&!(next[j].deck&&!next[j].part&&next[j].bin===undefined&&p.deck))return say(L('超出边界或与已有零件重叠。','Out of bounds or occupied.'));
-   next[j]={...p}
+   next[j]=next[j]?.armor?{...p,armor:true}:{...p}
   }
+  if(G.list(next,'armor').length>G.maxArmor)return say(L('调用后护板会超过 4 块。','That build would exceed 4 guards.'));
   if(!G.valid(next))return say(L('已有同类核心或挂件，换个选区。','That would duplicate a unique part.'));
   cancel();record(next)
  }
  function tap(x,y){
-  const i=studio.gridHit(x,y,!tilt||tool==='deck'||tool==='wheel'||marking||!!stamping);
+  const i=studio.gridHit(x,y,!tilt||tool==='deck'||tool==='armor'||tool==='wheel'||marking||!!stamping);
   if(i<0)return;
   if(marking){
    if(selectFrom<0){selectFrom=i;update();return}
@@ -172,7 +178,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
    [3,0,1,2].map(i=>{
     const lock=i&&info.tool!==i,low=i===3&&ammo===0;
     return '<button class="mission" data-mission="'+i+'">'+icon(['flag','drill','magnet','focus'][i])+'<div><b>'+driveNames()[i]+'</b> '+(Number.isFinite(best[i])?best[i].toFixed(2)+' s':'')+'<span>'+desc[i]+'</span></div>'+(lock?L('装','Fit ')+T(names[G.tools[i-1]]):low?L('合成','Craft'):icon('next'))+'</button>'
-   }).join(''),'TW–02 / '+info.fuel+' ◆ '+ammo+' ◎');
+   }).join(''),'TW–03 / '+info.fuel+' ◆ '+ammo+' ◎'+(info.armor.length?'  '+info.armor.length+' ▣':''));
   kit.ownerDocument.querySelectorAll('[data-mission]').forEach(o=>o.onclick=()=>{
    const i=+o.dataset.mission;shut();
    if(i&&i!==info.tool||i===3&&!ammo){choose(4,G.tools[i-1]);say(i===3&&info.tool===3?L('点击合成脉冲弹。','Craft orbs first.'):L('请选择空车架放置挂件。','Select a free deck cell to mount it.'));return}
@@ -187,7 +193,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   hide();studio.layout(b,info,true);
   v.capacity=info.fuel*20;v.battery=v.capacity;v.arms=ammo;v.shield=100;v.cool=0;v.damage=0;
   if(i===3){
-   studio.yard.fight();v.shots=[];v.rings=[];
+   studio.yard.fight();v.spent=[];v.shots=[];v.rings=[];
    v.foes=[[0,-19],[-16,-42],[13,-61]].map(([x,z],i)=>({x,z,baseX:x,baseZ:z,a:0,hp:3,cd:3.6+i*1.2}));
    v.pickups=[[-8,-8],[8,-24],[-7,-37],[12,-49],[-7,-66]].map(([x,z])=>({x,z}));
   }
@@ -200,7 +206,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  }
  function defeat(v,reason,back,retry){
   v.finished=true;
-  modal(L('本次试车结束','Trial over'),'<p>'+reason+'</p><div class="actions">'+button('returnlab',L('回工坊','Workshop'))+button('retrylab',L('再试一次','Retry'),'primary')+'</div>','TW–02');
+  modal(L('本次试车结束','Trial over'),'<p>'+reason+'</p><div class="actions">'+button('returnlab',L('回工坊','Workshop'))+button('retrylab',L('再试一次','Retry'),'primary')+'</div>','TW–03');
   act('returnlab',back);act('retrylab',retry);act('x',back)
  }
  function step(v,dt,end,back,retry){
@@ -241,7 +247,12 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
    if(s.enemy&&hit<1.92||s.age>=s.life){
     s.spent=true;wave(s.x,s.z,s.enemy);
     if(s.enemy){
-     if(hit<2.68){v.shield-=20;v.damage=.33;fx(103,.27)}
+     if(hit<2.68){
+      const tile=info.armor[v.spent.length];
+      if(tile!==undefined){
+       v.spent.push(tile);v.blockUntil=v.time+1.5;fx(644,.12)
+      }else{v.shield-=20;v.damage=.33;fx(103,.27)}
+     }
     }else for(const e of v.foes)if(e.hp&&Math.hypot(s.x-e.x,s.z-e.z)<5.32){
      e.hp--;fx(225,.17);
      if(!e.hp){v.step++;studio.burst(e.x,e.z);wave(e.x,e.z)}
@@ -255,14 +266,14 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  }
  function hud(v,a){
   $('current').textContent=v.speed<-.15?'R':info.ratio.toFixed(2)+'×';
-  $('battery').textContent='◆ '+Math.ceil(v.battery/20)+' / '+info.fuel+(v.foes?'   ◈ '+Math.max(0,v.shield)+'%   ◎ '+v.arms:'');
+  $('battery').textContent='◆ '+Math.ceil(v.battery/20)+' / '+info.fuel+(v.foes?'   ◈ '+Math.max(0,v.shield)+'%   ◎ '+v.arms+(info.armor.length?'   ▣ '+(info.armor.length-v.spent.length)+'/'+info.armor.length:''):'');
   $('flash').style.opacity=v.damage>0?v.damage*1.84:0;
   if(!v.foes)return;
   $('power').firstChild.style.transform='scaleX('+Math.max(0,v.shield/100)+')';
   const locked=a.d<32&&Math.abs(a.angle)<.674;
   $('tool').classList.toggle('locked',locked&&v.arms>0);
   $('driveTip').hidden=false;
-  $('driveTip').textContent=!v.arms?L('开向青色补给，恢复 4 枚','Drive to cyan supply · +4'):locked?L('目标锁定 · 按住发射 / 空格','Locked · Hold Fire / Space'):a.d>32?L('靠近至 32 米内','Close to 32 m'):L('转向箭头，躲开红球','Face the target · Dodge red')
+  $('driveTip').textContent=v.time<v.blockUntil?G.name(v.spent.at(-1))+L(' 护板已抵挡 · 剩余 ',' blocked · left ')+(info.armor.length-v.spent.length):!v.arms?L('开向青色补给，恢复 4 枚','Drive to cyan supply · +4'):locked?L('目标锁定 · 按住发射 / 空格','Locked · Hold Fire / Space'):a.d>32?L('靠近至 32 米内','Close to 32 m'):L('转向箭头，躲开红球','Face the target · Dodge red')
  }
  function clamp(n,a,b){return Math.min(b,Math.max(a,n))}
  return {show,hide,clear,help,missions,library,launch,point,spec,step,hud,tap,update,resetView,

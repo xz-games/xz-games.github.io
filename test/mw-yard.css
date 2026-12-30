@@ -11,6 +11,12 @@
 #palette .picked,#benchbar .picked{border-color:var(--sun);background:#ffba2020;color:#ffcf68}
 #palette .picked svg{color:var(--sun)}
 #how{margin-block:16px;line-height:1.75;color:#d2e2ea}
+#guards{display:flex;align-items:center;gap:5px;justify-content:space-between;border-block:1px solid #ffffff20;padding-block:6px}
+#guards svg{width:20px;height:20px;flex:none}
+#guards span{white-space:nowrap;display:flex;align-items:center;gap:4px;color:#89ecff;font-size:13px;font-weight:700}
+#guards button{font-size:13px;padding:5px 9px;min-height:40px}
+#guards button[aria-pressed=true]{border-color:#ffa361;color:#ffc36d}
+#palette [data-p=armor]:not(.picked) svg{color:#87e8ff}
 #metrics{display:flex;gap:9px;justify-content:space-between;flex-wrap:wrap;border-block:1px solid #ffffff20;padding-block:13px;font-size:13px}
 #metrics b{color:var(--mint);font:700 14px Consolas,monospace}
 #craft{width:100%;margin-top:12px;color:var(--mint);border-color:#5dfbe572}

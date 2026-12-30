@@ -3,7 +3,7 @@ function yardArt(A){
  const {T,PI,tau,vec,box,cyl,hoop,link,bolt,mesh,group,dynamic,unlit,bake,discard,geo,texture,plate,sign,decal,wheel,gear,shadeMat,car,unit,scene,field,iron,rubber,edge,ink,silver,nickel,copper,gold,red,white,teal,lamp,signal,cyan,shadowTex}=A;
  const {X,Z,range,around,near}=GridKit,step=.77,x=i=>(X(i)-3)*step,z=i=>(Z(i)-4)*step;
  const board=group(scene),cursor=group(board),holo=group(board);
- let body=group(unit),animate=[],current={},drive=false,chargeIndex=0;
+ let body=group(unit),animate=[],current={},drive=false,preview=false,chargeIndex=0;
  const map=texture(1024,1280,c=>{
   c.fillStyle='#203644';c.fillRect(0,0,1024,1280);
   for(let i of range){
@@ -14,7 +14,7 @@ function yardArt(A){
    c.fillStyle='#8bb4bc';for(let a of [10,112])for(let b of [10,112])c.fillRect(u+a,v+b,5,5)
   }
   c.fillStyle='#ffca43';c.font='bold 36px Arial';c.fillText('▲      FRONT      ▲',512,46);
-  c.fillStyle='#85adae';c.fillText('7   ×   9    /    TW–02',512,1262)
+  c.fillStyle='#85adae';c.fillText('7   ×   9    /    TW–03',512,1262)
  });
  const mat=new T.MeshBasicMaterial({map});
  plate(board,mat,step*8,step*10,0,.045,0);
@@ -61,6 +61,36 @@ function yardArt(A){
    animate.push(a=>spin.rotation.z=a.drill)
   }
  }
+ // Swap two small, baked skins. Only trial state changes, never the saved deck.
+ function guard(p,i,clear){
+  const live=dynamic(p),worn=dynamic(p);
+  for(const skin of [live,worn]){
+   const on=skin===live;
+   box(skin,on?0x1776b7:0x3c4951,.739,.084,.739,0,.725,0,.021);
+   for(const s of [-1,1]){
+    const band=on?0x70efff:0x7b807e;
+    box(skin,band,.045,.024,.67,.334*s,.775,0);
+    box(skin,band,.67,.024,.045,0,.775,.334*s);
+   }
+  }
+  if(clear){
+   const points=[[-.175,-.15],[0,-.2],[.175,-.15],[.14,.06],[0,.186],[-.14,.06],[-.175,-.15]];
+   const crack=[[-.13,-.31],[-.043,-.12],[-.12,-.06],[.045,.032],[-.016,.15],[.163,.319]];
+   if(i%2)for(const point of crack)point[0]*=-1;
+   for(const line of [points,crack]){
+    const on=line===points;
+    for(let n=1;n<line.length;n++){
+     const [a,b]=line[n-1],[c,d]=line[n];
+     link(on?live:worn,on?0xd3fcff:0xff9756,.024,[a,.775,b],[c,.775,d],6)
+    }
+   }
+  }
+  worn.visible=false;
+  animate.push((a,t,v)=>{
+   const hit=drive?!!v?.spent?.includes(i):preview;
+   worn.visible=hit;live.visible=!hit
+  })
+ }
  function shape(b,info,i,p){
   const c=b[i],t=c.part;
   if(c.wheel){
@@ -71,12 +101,14 @@ function yardArt(A){
    animate.push(a=>{spin.rotation.x=a.roll;swivel.rotation.y=Z(i)===info.rows[0]?a.turn:0});
    plate(p,shadeMat,1,1.65,0,.059,0);return
   }
-  box(p,ink,.76,.16,.76,0,.613,0,.036);box(p,t?edge:0xb07727,.739,.084,.739,0,.725,0,.018);
+  box(p,ink,.76,.16,.76,0,.613,0,.036);
+  if(c.armor)guard(p,i,!t&&c.bin===undefined);
+  else box(p,t?edge:0xb07727,.739,.084,.739,0,.725,0,.018);
   for(const u of [-1,1])for(const v of [-1,1])bolt(p,.285*u,.775,.285*v,'y',.033);
   for(const [dx,dz] of [[1,0],[-1,0],[0,-1],[0,1]]){
    const j=i+dx+7*dz;
    if(!near(i,j)||!b[j]?.deck){
-    box(p,gold,dx?.062:.714,.184,dx?.714:.062,.347*dx,.717,.347*dz,.018);
+    box(p,c.armor?0x204e66:gold,dx?.062:.714,.184,dx?.714:.062,.347*dx,.717,.347*dz,.018);
     if(dz)box(p,dz<0?lamp:signal,.391,.069,.041,0,.692,.382*dz)
    }
   }
@@ -142,7 +174,7 @@ function yardArt(A){
   }
  }
  function draw(b,info,onRoad=false){
-  chargeIndex=0;current=b;updateGuide();arena.visible=false;discard(body);body=group(unit);animate=[];board.visible=!onRoad;cursor.visible=false;drive=onRoad;
+  chargeIndex=0;preview=false;current=b;updateGuide();arena.visible=false;discard(body);body=group(unit);animate=[];board.visible=!onRoad;cursor.visible=false;drive=onRoad;
   let ids=Object.keys(b).map(Number);
   const cx=(Math.max(...ids.map(x))+Math.min(...ids.map(x)))/2||0;
   const cz=(Math.max(...ids.map(z))+Math.min(...ids.map(z)))/2||0;
@@ -235,5 +267,5 @@ function yardArt(A){
   });
   pickups.forEach((o,i)=>{let s=v.pickups[i];o.visible=!s.used;o.position.set(s.x,0,s.z);o.rotation.y=t*2})
  }
- return {draw,hover,guide,cell,reset,fight,tick(a,t,v){animate.forEach(fn=>fn(a,t,v));if(arena.visible)update(v,t)}}
+ return {draw,hover,guide,cell,reset,fight,wear(on){preview=on},tick(a,t,v){animate.forEach(fn=>fn(a,t,v));if(arena.visible)update(v,t)}}
 }

@@ -1,7 +1,7 @@
 'use strict';
 // Seven columns, nine rows. Deck, equipment and upper storage are independent.
 const GridKit=(()=>{
- const N=63,range=Array.from({length:N},(_,i)=>i),X=i=>i%7,Z=i=>Math.floor(i/7),name=i=>'ABCDEFG'[X(i)]+(Z(i)+1);
+ const maxArmor=4,N=63,range=Array.from({length:N},(_,i)=>i),X=i=>i%7,Z=i=>Math.floor(i/7),name=i=>'ABCDEFG'[X(i)]+(Z(i)+1);
  const near=(i,j)=>Math.abs(X(i)-X(j))+Math.abs(Z(i)-Z(j))===1;
  const around=i=>range.filter(j=>near(i,j));
  const list=(b,t)=>range.filter(i=>b[i]?.[t]);
@@ -22,7 +22,7 @@ const GridKit=(()=>{
   return connected
  }
  function audit(b,L){
-  const deck=list(b,'deck'),wheels=list(b,'wheel'),bins=range.filter(i=>b[i]?.bin!==undefined);
+  const armor=list(b,'armor'),deck=list(b,'deck'),wheels=list(b,'wheel'),bins=range.filter(i=>b[i]?.bin!==undefined);
   const fuel=bins.reduce((n,i)=>n+b[i].bin,0),mass=deck.length+2*wheels.length+range.filter(i=>b[i]?.part).length*2+bins.length*2+fuel*.25;
   let issues=[],power=[],pair=[],flow=[],spans=[],connected=[];
   const error=(group,text)=>issues.push({group,text});
@@ -70,16 +70,24 @@ const GridKit=(()=>{
   if(!fuel)error(3,L('选爆能块，再点箱格装填。','Select charge, then tap a storage cell to load.'));
   const tool=tools.findIndex(t=>at(b,t).length)+1;
   const r=power.length?power[1]/power[0]:1;
-  return {deck,wheels,bins,fuel,mass,issues,pair,power,flow,spans,connected,tool,ratio:r,motor,axle,rows}
+  return {armor,deck,wheels,bins,fuel,mass,issues,pair,power,flow,spans,connected,tool,ratio:r,motor,axle,rows}
  }
  function place(b,i,t,L){
   const a=b[i]||{},c={...a};
   const no=(z,e)=>({error:L(z,e)});
-  if(t==='erase'){
+  if(t==='armor'){
+   if(c.wheel)return no('车轮不能加装护板。','Choose a deck tile, not a wheel.');
+   if(c.armor)delete c.armor;
+   else{
+    if(list(b,'armor').length>=maxArmor)return no('护板已满。点蓝色护板可换回普通板。','Guard limit reached. Tap a blue tile to free a slot.');
+    c.deck=true;c.armor=true
+   }
+  }else if(t==='erase'){
    if(c.bin>0)c.bin--;
    else if(c.bin!==undefined)delete c.bin;
    else if(c.inlet)delete c.inlet;
    else if(c.part)delete c.part;
+   else if(c.armor)delete c.armor;
    else if(c.deck||c.wheel){const out={...b};delete out[i];return {out}}
    else return no('这里是空的。','Empty cell.')
   }else if(lower.includes(t)){
@@ -110,9 +118,9 @@ const GridKit=(()=>{
  }
  function valid(b){
   if(!b||typeof b!=='object'||Array.isArray(b))return false;
-  if(!Object.entries(b).every(([key,c])=>range.includes(+key)&&String(+key)===key&&c&&Object.keys(c).every(k=>['wheel','deck','part','inlet','bin'].includes(k))&&
-    (c.wheel===true?Object.keys(c).length===1:c.deck===true&&(!c.part||equip.includes(c.part))&&(!c.inlet||c.part==='motor')&&(c.bin===undefined||(!c.part&&Number.isInteger(c.bin)&&c.bin>=0&&c.bin<=4)))))return false;
-  return ['motor','out','seat','axle'].every(t=>at(b,t).length<=1)&&tools.reduce((a,t)=>a+at(b,t).length,0)<=1&&range.filter(i=>gear(b[i]?.part)).length<=2
+  if(!Object.entries(b).every(([key,c])=>range.includes(+key)&&String(+key)===key&&c&&Object.keys(c).every(k=>['wheel','deck','part','inlet','bin','armor'].includes(k))&&
+    (c.wheel===true?Object.keys(c).length===1:c.deck===true&&(c.armor===undefined||c.armor===true)&&(!c.part||equip.includes(c.part))&&(!c.inlet||c.part==='motor')&&(c.bin===undefined||(!c.part&&Number.isInteger(c.bin)&&c.bin>=0&&c.bin<=4)))))return false;
+  return list(b,'armor').length<=maxArmor&&['motor','out','seat','axle'].every(t=>at(b,t).length<=1)&&tools.reduce((a,t)=>a+at(b,t).length,0)<=1&&range.filter(i=>gear(b[i]?.part)).length<=2
  }
- return {range,X,Z,name,near,around,list,at,gear,tools,equip,upper,lower,sample,audit,place,valid}
+ return {maxArmor,range,X,Z,name,near,around,list,at,gear,tools,equip,upper,lower,sample,audit,place,valid}
 })();
