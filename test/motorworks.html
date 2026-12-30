@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#11212a">
+<title>扭矩工坊 · TORQUE WORKS</title>
+<link rel="icon" href="../favicon.ico?v=1">
+<link rel="stylesheet" href="mw.css?v=1">
+</head>
+<body data-mode="home">
+<main id="stage"><canvas id="world" aria-label="3D"></canvas><button id="pin" hidden>＋</button></main>
+<div id="home">
+ <section id="intro">
+  <div class="kicker"><i></i> XSZ GAMES <b>/</b> GARAGE 07</div>
+  <h1 id="title">扭矩工坊</h1>
+  <div class="wordmark">TORQUE <em>WORKS</em></div>
+  <p id="headline"></p>
+  <div class="inline"><button class="primary" id="begin"></button><button id="demo"></button></div>
+ </section>
+ <div id="model"><span>TW–07</span> <strong id="modelText"></strong></div>
+</div>
+<header>
+ <button id="brand" aria-label="XSZ Games"><svg viewBox="0 0 38 40" fill="none"><path d="M19 2 35 11V29L19 38 3 29V11Z" stroke="currentColor" stroke-width="4"/><path d="M20 7 10 22H17L15 33 28 17H20L24 7Z" fill="currentColor"/></svg><span>TORQUE<span>WORKS</span></span></button>
+ <div id="saved"></div>
+ <div class="grow"></div>
+ <button id="undo"></button><button id="redo"></button><button id="clear"></button>
+ <button id="audio"></button><button id="help"></button><button id="lang"></button><button id="full"></button>
+ <button id="library" class="mono">ƒ&nbsp; def</button>
+ <button id="drive" class="primary"></button>
+</header>
+<div id="build">
+ <aside>
+  <nav id="tabs"></nav>
+  <div id="editor">
+   <div class="sectionhead"><span id="chapter"></span><span class="mono" id="fraction"></span></div>
+   <div id="slots"></div>
+   <h2 id="partName"></h2>
+   <div id="variants"></div>
+   <p id="tip"></p>
+   <div id="calc" class="mono"></div>
+   <button id="defchapter"></button>
+  </div>
+  <div id="actions"></div>
+ </aside>
+ <div id="readout" class="mono"></div>
+ <div id="views"><button id="all"></button><button id="split"></button><button id="run"></button><button id="gear"></button></div>
+ <div id="zoom"><button id="plus">＋</button><button id="focus"></button><button id="minus">−</button></div>
+</div>
+<div id="road">
+ <div id="meters"><div><strong id="speed">0</strong> <span>km/h</span> <b id="current"></b></div><div id="rpm"><i></i></div></div>
+ <div id="objective"><div id="task"></div><div id="arrow"><b>➤</b><span></span><time></time></div><div id="power"><i></i></div></div>
+ <div id="roadMenu"><button id="retry"></button><button id="pause"></button></div>
+ <div id="driveTip"></div>
+ <div id="steering" class="pads"><button data-hold="left"></button><button data-hold="right"></button></div>
+ <div id="pedals" class="pads"><button data-hold="down"></button><button data-hold="up"></button></div>
+ <div id="shift" class="pads"><button id="tool" data-hold="tool"></button><button id="change"></button></div>
+</div>
+<div id="toast" role="status"></div>
+<dialog id="dialog"><div id="sheet"></div></dialog>
+<noscript>需要启用 JavaScript。 Please enable JavaScript.</noscript>
+<script src="gravity-dlc-3d/lib/three.global.js?v=1"></script>
+<script src="mw-parts.js?v=1"></script><script src="mw-studio.js?v=1"></script><script src="mw-game.js?v=1"></script>
+</body></html>
