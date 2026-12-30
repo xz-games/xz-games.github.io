@@ -557,7 +557,7 @@ function size(){
 }
 new ResizeObserver(size).observe(canvas);
 function build(b,slot='',opt=1,home=false,added=''){
- yard.reset();cfg={...b};showcase=home;ghost=slot&&!b[slot]?slot:'';active=slot;
+ yard.reset();roadFit=1;roadHeight=0;cfg={...b};showcase=home;ghost=slot&&!b[slot]?slot:'';active=slot;
  if(slot)cfg[slot]=opt;
  const key=JSON.stringify(cfg)+ghost;
  if(lastBuild!==key){
@@ -569,6 +569,31 @@ function build(b,slot='',opt=1,home=false,added=''){
  }
  pop=added;when=clock;
 }
+let gridSize=0,cut=0,padX=0,padZ=0,roadFit=1,roadHeight=0;
+function benchAim(){
+ const [w,d]=GridKit.sizes[gridSize];
+ aim.set((w-7)*.385+padX,(mode===10?.48:.68)+cut*(mode===10?.77:.51),(d-9)*.385+padZ)
+}
+function gridView(n,h,show,point){
+ const changed=n!==gridSize;
+ gridSize=n;cut=h;
+ if(changed){padX=padZ=0;zoom=1}
+ floor.visible=!road&&!n;
+ yard.configure(n,h,show,point);
+ if(!road&&(mode===10||mode===11)){
+  benchAim();
+  if(changed){focus.copy(aim);distance=dist()}
+ }
+}
+function pan(dx,dy){
+ const s=distance*.65/height;
+ const limit=(v,size)=>Math.max(-size,Math.min(size,v));
+ const [w,d]=GridKit.sizes[gridSize];
+ const f=Math.max(.45,Math.sin(alt));
+ padX=limit(padX-s*(dx*Math.cos(az)+dy*Math.sin(az)/f),w*.39);
+ padZ=limit(padZ+s*(dx*Math.sin(az)-dy*Math.cos(az)/f),d*.39);
+ benchAim()
+}
 function view(n,reset=true){
  mode=n;zoom=1;goalSpread=0;
  const presets=[
@@ -578,14 +603,17 @@ function view(n,reset=true){
   [-2.13,.48,0,1,-.54],[-1.57,.275,-.19,1.63,-1.484],[.164,.41,0,1.35,1.37],[0,1.57,0,.48,0],[-.87,.67,0,.68,0]
  ];
  let [a,b,...t]=presets[n];aim.set(...t);if(reset){az=a;alt=b}
+ if(n===10||n===11){padX=padZ=0;benchAim()}
  if(showcase||road||n===10||n===11){focus.copy(aim);distance=dist()}
 }
 function dist(){
  const aspect=width/height;
  let d;
  if(showcase)d=aspect<=.94?Math.max(16.3,13.6/aspect):Math.max(10.25,19.8/aspect);
- else if(mode===10)d=Math.max(12.86,10.07/aspect);
- else if(mode===11)d=Math.max(13.4,14.6/aspect);
+ else if(mode===10||mode===11){
+  const [w,h]=GridKit.sizes[gridSize],margin=1+Math.min(.26,47/height);
+  d=(mode===10?Math.max(12.86*(h+1)/10,10.07*(w+1)/8/aspect):Math.max((gridSize?15.4:13.4)*(h+1)/10+cut*.64,(14.6*(w+h)/16)/aspect))*margin
+ }
  else if(mode===3)d=Math.max(4.69,5.56/aspect);
  else if(mode===4)d=Math.max(5.04,4.66/aspect);
  else d=Math.max(9.41,12.32/aspect);
@@ -618,23 +646,23 @@ function frame(dt,running,g,v){
  ghostMat.opacity=.53+.081*Math.sin(clock*4.2);
  if(road){
   roadVisual(v,dt);
-  camera.near=.08;camera.clearViewOffset();camera.fov=55+Math.min(8,Math.abs(v.speed)*.351);
-  const back=vec(Math.sin(v.yaw),0,Math.cos(v.yaw)),away=car.position.clone().addScaledVector(back,width/height<.94?14.2:10.8);
-  away.y=width/height<.94?6.56:5.03;
+  camera.far=340;camera.near=.08;camera.clearViewOffset();camera.fov=55+Math.min(8,Math.abs(v.speed)*.351);
+  const back=vec(Math.sin(v.yaw),0,Math.cos(v.yaw)),away=car.position.clone().addScaledVector(back,(width/height<.94?14.2:10.8)*roadFit);
+  away.y=(width/height<.94?6.56:5.03)*roadFit+roadHeight*.72;
   camera.position.copy(away);
-  let target=car.position.clone().addScaledVector(back,-5.1);target.y=1.1;camera.lookAt(target)
+  let target=car.position.clone().addScaledVector(back,-5.1);target.y=1.1+roadHeight*.32;camera.lookAt(target)
  }else{
   if(showcase&&mode===0)az+=dt*.032*Math.cos(clock*.42);
   focus.lerp(aim,f);distance+=(dist()-distance)*f;
   // Near-orthographic workbench view keeps the topmost cells in register.
   const plan=mode===10&&alt>1.56;
   const eye=plan?distance*6:distance;
-  scene.fog.density=Math.min(.031,.28/eye);camera.near=Math.max(.08,eye-6.4);
+  scene.fog.density=Math.min(.031,.28/eye);camera.near=Math.max(.08,eye-(mode>=10?30:6.4));camera.far=Math.max(340,eye+60);
   camera.fov=plan?Math.atan(Math.tan(PI/10)*(distance+.435)/(eye+.435))*360/PI:36;
   camera.position.set(Math.sin(az)*Math.cos(alt),Math.sin(alt),Math.cos(az)*Math.cos(alt)).multiplyScalar(eye).add(focus);
   camera.lookAt(focus);
   const tall=width/height<=.94;
-  camera.setViewOffset(width,height,showcase&&!tall?-width*.17:0,showcase&&tall?height*.116:0,width,height)
+  camera.setViewOffset(width,height,showcase&&!tall?-width*.17:0,showcase&&tall?height*.116:mode>=10?-Math.min(24,height*.064):0,width,height)
  }
  camera.updateProjectionMatrix();
  sun.position.copy(car.position).add(vec(-5,10,-4));sun.target.position.copy(car.position);
@@ -646,6 +674,11 @@ function layout(b,info,trial=false){
   for(const p of Object.values(pieces))discard(p);
   contact.visible=false;showcase=false;cfg={shaft:1};live=[];pieces={};lastBuild='grid';tone=gold;ghost=active='';goalSpread=spread=0;
  }
+ if(trial){
+  const xx=info.deck.map(GridKit.X),zz=info.deck.map(GridKit.Z);
+  roadFit=Math.max(1,(Math.max(...xx)-Math.min(...xx)+3)/9,(Math.max(...zz)-Math.min(...zz)+1)/10,1+Math.max(0,info.top-2)*.085);
+  roadHeight=info.top*.77
+ }
  yard.draw(b,info,trial)
 }
 function gridHit(x,y,flat){
@@ -653,9 +686,9 @@ function gridHit(x,y,flat){
  return yard.cell(ray,flat)
 }
 roadMode(false);size();
-return {build,view,yard,layout,gridHit,burst,hit,marker,frame,size,roadMode,collect,route,ores,boxes,crates,
+return {build,view,yard,layout,gridHit,gridView,pan,burst,hit,marker,frame,size,roadMode,collect,route,ores,boxes,crates,
   orbit(dx,dy){az-=dx*.008;alt=Math.min(1.51,Math.max(.098,alt+dy*.008))},
-  zoom(f){zoom=Math.max(.49,Math.min(1.82,zoom*f))},
+  zoom(f){zoom=Math.max(mode>=10?.19:.49,Math.min(1.82,zoom*f))},
   spread(){goalSpread=goalSpread?0:1;return goalSpread},
   resize:size
 };

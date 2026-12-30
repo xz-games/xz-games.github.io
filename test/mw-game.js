@@ -82,16 +82,16 @@ function labels(){
  document.documentElement.lang=en?'en':'zh-CN';document.title=L('扭矩工坊 · TORQUE WORKS','Torque Works · XSZ Games');
  for(const [id,key,a,b] of [['undo','undo','撤销','Undo'],['redo','redo','重做','Redo'],['clear','clear','新建车辆','New build'],['help','help','帮助','Tips'],['audio',muted?'mute':'sound','音效','Sound'],['full','full','全屏','Full screen'],['retry','retry','重新起跑','Restart'],['pause','pause','暂停','Pause'],['focus','focus','镜头归位','Reset view']])label(id,key,L(a,b));
  $('lang').textContent=L('EN','中');
- document.querySelector('.kicker').lastChild.textContent=free?' FREE BUILD · V3':' GARAGE 07';
- $('classic').textContent=free?L('经典拼装 · 原存档 ↗','Classic · old save ↗'):L('自由造车 v3 ↗','Free build v3 ↗');
- $('classic').href=free?'motorworks.html?v=3&classic=1':'motorworks.html?v=3';
+ document.querySelector('.kicker').lastChild.textContent=free?' 3D GARAGE · V4':' GARAGE 07';
+ $('classic').textContent=free?L('经典拼装 · 原存档 ↗','Classic · old save ↗'):L('立体造车 v4 ↗','3D build v4 ↗');
+ $('classic').href=free?'motorworks.html?v=4&classic=1':'motorworks.html?v=4';
  $('brand').title=mode==='home'?L('测试站','Playtests'):L('游戏首页','Title');
  $('library').title=L('定义、调用零件组合','Define or call a build');
  $('title').innerHTML=L('扭矩工坊','TORQUE <br>WORKS');
  $('headline').innerHTML=L('从第一根纵梁，到第一声轰鸣。<br>亲手造一辆能越野、能采矿的车。','From the first rail to the first rev.<br>Build a machine for the canyon.');
  $('begin').innerHTML=(Object.keys(build).length?L('继续造车','Continue'):L('开始造车','Start building'))+icon('next');
  if(free){
-  $('headline').innerHTML=L('逐格搭车架，接通动力，亲手装填。<br>装上护板和脉冲环，挑战无人车。','Design your frame. Route the power.<br>Fit guards and take on the drones.');
+  $('headline').innerHTML=L('逐层搭车架，横放或竖装齿轮。<br>让动力穿过车身，带动后轮。','Stack the frame. Turn the gears.<br>Run power through to the rear wheels.');
   $('begin').innerHTML=(yard.present()?L('继续搭建','Continue'):L('自由造车','Free build'))+icon('next');
  }
  label('demo','split',exploded?L('合拢样车','Assemble'):L('拆解样车','Explode'),true);
@@ -424,7 +424,7 @@ function driveStep(dt){
 // Input & animation
 act('begin',()=>{workshop();fx()});
 act('demo',()=>{exploded=!!studio.spread();labels();fx(285)});
-act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw3'});
+act('brand',()=>{if(mode==='build')home();else location.href='./?v=20261230mw4'});
 act('lang',()=>{en=!en;labels();if(mode==='build'){if(free)yard.update();else render()}});
 act('full',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{say(L('浏览器不支持全屏','Full screen is unavailable'))}});
 act('audio',()=>{muted=!muted;labels();fx(540)});
@@ -448,6 +448,7 @@ for(const b of $$('[data-hold]')){
 const bindings={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowLeft:'left',ArrowDown:'down',ArrowRight:'right',Space:'tool'};
 window.addEventListener('keydown',e=>{
  if(dialogs.open)return;
+ if(free&&mode==='build'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&yard.shortcut(e.code)){e.preventDefault();return}
  if(mode==='drive'){
   if(bindings[e.code]){keys.add(bindings[e.code]);e.preventDefault()}
   if(!e.repeat){if(e.code==='KeyE')shift();if(e.code==='Escape')pause()}
@@ -461,7 +462,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){release();
 canvas.onpointerdown=e=>{
  if(mode==='drive')return;
  canvas.setPointerCapture(e.pointerId);
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,drag:false});
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,drag:false,pan:free&&mode==='build'&&(e.shiftKey||e.button===2)});
  if(pointers.size>1)pointers.forEach(pt=>pt.drag=true)
 };
 canvas.onpointermove=e=>{
@@ -472,22 +473,25 @@ canvas.onpointermove=e=>{
  const dx=e.clientX-prev.x,dy=e.clientY-prev.y;
  if(pointers.size===1){
   if(!prev.drag&&Math.abs(dx)+Math.abs(dy)<5)return;
-  if(mode==='build'&&free)yard.turn();studio.orbit(dx,dy)
+  if(prev.pan)studio.pan(dx,dy);else{if(mode==='build'&&free)yard.turn();studio.orbit(dx,dy)}
  }else{
   const other=Array.from(pointers.values()).find(a=>a!==prev);
+  if(free&&mode==='build')studio.pan(dx*.5,dy*.5);
   studio.zoom(Math.hypot(other.x-prev.x,other.y-prev.y)/Math.max(1,Math.hypot(other.x-e.clientX,other.y-e.clientY)))
  }
  prev.x=e.clientX;prev.y=e.clientY;prev.drag=true
 };
 canvas.onpointerup=e=>{
  const prev=pointers.get(e.pointerId);pointers.delete(e.pointerId);
- if(prev&&!prev.drag&&mode==='build'){
+ if(prev&&!prev.pan&&!prev.drag&&mode==='build'){
   const rect=canvas.getBoundingClientRect();
   if(free)return yard.tap(e.clientX-rect.left,e.clientY-rect.top);
   const k=studio.hit(e.clientX-rect.left,e.clientY-rect.top);
   if(k&&build[k])pick(k,true);else if(k===selected)fit()
  }
 };
+canvas.oncontextmenu=e=>{if(free&&mode==='build')e.preventDefault()};
+canvas.onpointerleave=()=>{if(free&&mode==='build')yard.leave()};
 canvas.onpointercancel=canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(mode!=='drive')studio.zoom(Math.exp(clamp(e.deltaY,-100,100)*.002))},{passive:false});
 home();

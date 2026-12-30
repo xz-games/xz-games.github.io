@@ -1,11 +1,12 @@
 'use strict';
 function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,save,safeName}){
- const G=GridKit,key='xsz.torque.yard.2';
- let file={};try{file=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+ const G=GridKit,key='xsz.torque.yard.4';
+ let file={};try{file=JSON.parse(localStorage.getItem(key)||localStorage.getItem('xsz.torque.yard.2')||'{}')||{}}catch{}
  let b=G.valid(file.board)?file.board:{},ammo=Number.isFinite(file.ammo)?Math.min(24,Math.max(0,Math.floor(file.ammo))):0;
  const defs=Object.create(null),past=[],future=[];
  for(const [k,obj] of Object.entries(file.defs||{}))if(safeName(k)&&G.valid(obj)&&Object.keys(obj).length)defs[k]=obj;
  let info=G.audit(b,L),cat=0,preview=false,tool='deck',guide=false,tilt=false,stamping='',selectFrom=-1,marking=false,storage=true;
+ let area=Math.max(G.sizeFor(b),[0,1,2].includes(file.area)?file.area:0),level=info.top,lines=true,spot=-1,gearDir='y',shaftDir='auto';
  const groups=[['底盘','Base'],['动力','Motor'],['传动','Gears'],['储能','Energy'],['挂件','Tools']];
  const palette=[['deck','wheel','seat','armor'],['motor','inlet','out','axle'],['small','mid','large','shaft'],['bin','crystal'],G.tools];
  const names={
@@ -15,14 +16,14 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  };
  const tips={
  armor:['点空格制作，点车架切换材质。每块挡一次红球，每局恢复。','Tap to build or toggle a guard. Blocks one orb per run.'],
- deck:['点格子逐块铺设。车头朝上，左右留出轮胎位置。可打开参考图。','Tap each cell to build. Front is up. Leave room for wheels. Use Guide for an example.'],
+ deck:['点空格铺车架，再点顶面叠一层。侧视可点侧面延伸。','Tap to build, then tap the top to stack. In Orbit, tap a side to extend.'],
  wheel:['点车架左右的空格，一行一对。轮距、轴距由你定。','Tap empty cells on both sides of the deck. Make a pair on each axle.'],
  seat:['在空车架上安装驾驶座和方向盘。','Choose an empty deck cell for the cockpit.'],
  motor:['成品核心占一格。上方接进料口，侧面接输出口。','One sealed motor. Place the inlet on top and the output on a neighboring tile.'],
  inlet:['点动力核心，装在顶部。储能箱从这个入口向外延伸。','Tap the motor itself. Storage expands sideways from this port.'],
  out:['在核心旁的车架上接输出口，不可斜接。','Use a deck cell beside the motor, not diagonal.'],
- axle:['点最后一对轮之间的车架。再用传动轴接到从动齿轮。','Fit this between the rear wheels. Connect it to the driven gear by a shaft.'],
- shaft:['从从动轮朝驱动桥铺轴段，至少一格，可沿直角转弯。','Connect the second gear to the axle. Use at least one shaft. Corners are allowed.'],
+ axle:['点后轮之间的空板、齿轮或轴。装上驱动桥后，两侧车轮同步接通。','Tap a deck, gear or shaft between rear wheels to connect both hubs.'],
+ shaft:['自动轴可转弯。直轴只沿所选方向传动。再点已有轴可调整。','Auto turns corners. Fixed shafts run on one axis. Tap again to reorient.'],
  bin:['在进料口旁的空板拼箱格。每格 4 块，越大越重。','Join cells to the inlet. Each stores 4 charges and adds weight.'],
  crystal:['点箱格放入虚构的爆能块。每块供能约 20 秒，试车按出发配置重置。','Tap a cell to load fictional charges. About 20 s per block. Trials reset to the bench load.'],
  pulse:['在车架上装脉冲环，再合成脉冲弹。试车时按住发射。','Install a pulse ring and craft orbs. Hold Fire in the arena.'],
@@ -34,39 +35,86 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  const driveNames=()=>[L('穿越峡谷','Canyon sprint'),L('矿石开采','Rock breaker'),L('磁力回收','Steel salvage'),L('无人车对抗','Drone arena')];
  const kit=$('yard');
  function store(){
-  try{localStorage.setItem(key,JSON.stringify({board:b,ammo,defs}));storage=true}catch{storage=false}
+  try{localStorage.setItem(key,JSON.stringify({board:b,ammo,defs,area}));storage=true}catch{storage=false}
   $('saved').textContent=storage?L('✓ 自由模式 · 本机保存','✓ Local build'):L('本次会话','Session only')
  }
- function record(next,rounds=ammo){
-  if(!G.valid(next))return say(L('重复核心、挂件或齿轮超限。','Duplicate motor, gear or attachment.'));
-  past.push([b,ammo]);if(past.length>160)past.shift();future.length=0;b=next;ammo=rounds;refresh();fx(410,.063)
+ function record(next,rounds=ammo,h=level){
+  if(!G.valid(next))return say(L('检查核心、车桥和挂件是否重复。','Check for duplicate motor, axle or tool.'));
+  past.push([b,ammo,level]);if(past.length>160)past.shift();future.length=0;b=next;ammo=rounds;level=h;refresh();fx(410,.063)
  }
  function rewind(from,to){
   if(!from.length)return;
-  to.push([b,ammo]);[b,ammo]=from.pop();cancel();refresh();fx(330)
+  to.push([b,ammo,level]);[b,ammo,level]=from.pop();area=Math.max(area,G.sizeFor(b));cancel();refresh();fx(330)
  }
- function cancel(){preview=false;studio.yard.wear(false);marking=false;selectFrom=-1;stamping=''}
+ function cancel(){spot=-1;preview=false;studio.yard.wear(false);marking=false;selectFrom=-1;stamping=''}
  function refresh(){
   preview=false;info=G.audit(b,L);studio.layout(b,info);store();update()
  }
  function button(id,s,cls=''){return '<button class="'+cls+'" id="'+id+'">'+s+'</button>'}
+ function look(){
+  const issue=info.issues.find(o=>o.tool===tool&&o.cell!=null)||info.issues[0];
+  const point=marking?selectFrom:stamping?-1:spot>=0?spot:issue?.cell??-1;
+  studio.gridView(area,level,lines,point)
+ }
+ function setLevel(h){
+  level=clamp(h,0,G.H-1);spot=-1;update()
+ }
+ function space(){
+  const min=G.sizeFor(b);
+  const labels=[L('标准','Standard'),L('加宽','Wide'),L('巨型','XL')];
+  modal(L('建造范围','Build volume'),'<p>'+L('扩大场地保留原坐标。已有零件超出范围时无法缩小。','Expand without moving parts. All parts must fit to shrink.')+'</p>'+
+   G.sizes.map(([w,d],i)=>button('size'+i,'<span>'+labels[i]+'　'+w+' × '+d+' × '+G.H+'</span>'+(i===area?'✓':i<min?'—':'›'),'issue'+(i===area?' selectedSize':''))).join(''),'3D / GRID');
+  G.sizes.forEach((_,i)=>{
+   $('size'+i).disabled=i<min;
+   act('size'+i,()=>{shut();area=i;store();resetView(tilt)})
+  })
+ }
+ function dir(){return tool==='shaft'?shaftDir:gearDir}
+ function directions(){return tool==='shaft'?['auto',...G.axes]:G.axes}
+ function orient(a){
+  if(tool==='shaft')shaftDir=a;else gearDir=a;
+  update()
+ }
+ function shortcut(k){
+  if(k==='PageUp')setLevel(level+1);
+  else if(k==='PageDown')setLevel(level-1);
+  else if(k==='KeyR'&&(G.gear(tool)||tool==='shaft')){
+   const a=directions();orient(a[(a.indexOf(dir())+1)%a.length])
+  }else if(k==='Escape'&&(marking||stamping)){cancel();update()}
+  else return false;
+  return true
+ }
+ function bar(){
+  const [w,d]=G.sizes[area],cut=level<info.top;
+  return '<div id="levelbar"><div class="stepswitch"><button id="lower" aria-label="'+L('下一层','Layer down')+'" '+(!level?'disabled':'')+'>−</button>'+
+   '<button id="allLevels" class="'+(cut?'cut':'')+'" title="'+L('显示全车','Show all layers')+'">'+(cut?L('剖面 ','Cut '):L('层 ','L'))+(level+1)+' / '+G.H+'</button>'+
+   '<button id="higher" aria-label="'+L('上一层','Layer up')+'" '+(level===G.H-1?'disabled':'')+'>＋</button></div>'+
+   button('volume',w+'×'+d+' ⤢')+
+   '<button id="trace" aria-pressed="'+lines+'">'+icon('shift')+L('传动线','Flow')+'</button></div>'
+ }
+ function axisButtons(){
+  if(marking||stamping||!G.gear(tool)&&tool!=='shaft')return '';
+  const labels=tool==='shaft'?{auto:L('自动','Auto'),x:L('左右 X','X'),y:L('上下 Y','Y'),z:L('前后 Z','Z')}:{y:L('平放 Y','Flat Y'),x:L('侧立 X','Side X'),z:L('正立 Z','Front Z')};
+  return '<div id="axisOptions">'+directions().map(a=>'<button data-axis="'+a+'" aria-pressed="'+(dir()===a)+'">'+labels[a]+'</button>').join('')+'</div>'
+ }
  function update(){
+  look();
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('clear').disabled=!Object.keys(b).length&&!ammo;
-  const q=info.issues[0],gearTip=L('两齿轮必须相邻且合计 40 齿。靠输出口的是主动轮。','Adjacent gears must total 40 teeth. The first touches the output.');
-  const msg=marking?(selectFrom<0?L('点选区域的第一个角。','Tap the first corner.'):L('从 '+G.name(selectFrom)+' 到哪里？点对角保存。','Tap the opposite corner from '+G.name(selectFrom))):stamping?L('点目标区域左上角调用 ','Tap top left to call ')+stamping+'()':tips[tool]?T(tips[tool]):gearTip;
+  const q=info.issues[0],gearTip=L('相邻同向，齿数和 40。选方向后点已有齿轮转向。R 切换。','Match axes and 40 teeth total. Tap an existing gear to reorient. R cycles.');
+  const msg=marking?(selectFrom<0?L('点第一个角，可切层选另一个角。','Tap one corner. Change layer for a 3D selection.'):L('从 '+G.name(selectFrom)+' 到哪里？点对角保存。','Tap the opposite corner from '+G.name(selectFrom))):stamping?L('点目标区域左上角调用 ','Tap top left to call ')+stamping+'()':tips[tool]?T(tips[tool]):gearTip;
   const guards=tool==='armor'&&!marking&&!stamping;
   const status=q?q.text:L('连接完成，可以试车。','Connected. Ready to drive.');
   const list=palette[cat].map(t=>'<button data-p="'+t+'" class="'+(!marking&&!stamping&&tool===t?'picked':'')+'">'+icon(symbols[t]||'a3')+T(names[t])+'</button>').join('');
   const last=$('yardscroll')?.scrollTop||0;
   kit.innerHTML='<aside id="workpanel"><nav id="categories">'+groups.map((g,i)=>'<button data-cat="'+i+'" class="'+(cat===i?'picked':'')+'">'+icon(['a0','a2','a3','split','a5'][i])+T(g)+'</button>').join('')+'</nav>'+
-   '<div id="yardscroll"><div id="palette">'+list+'</div><p id="how">'+msg+'</p>'+
+   '<div id="yardscroll"><div id="palette">'+list+'</div>'+axisButtons()+'<p id="how">'+msg+'</p>'+
    (guards?'<div id="guards"><span>'+icon('armor')+L('护板 ','Guard ')+info.armor.length+'/'+G.maxArmor+'</span><button id="wear" aria-pressed="'+preview+'" '+(info.armor.length?'':'disabled')+'>'+(preview?L('恢复外观','Restore'):L('预览破损','Show wear'))+'</button></div>':
    '<div id="metrics"><span>'+L('能量 ','Fuel ')+'<b>'+info.fuel+'/'+info.bins.length*4+'</b></span><span>'+L('弹量 ','Orbs ')+'<b>'+ammo+'</b></span><span>'+L('齿比 ','Ratio ')+'<b>'+(info.power.length?info.ratio.toFixed(2):'—')+'</b></span></div>')+
    (cat===4||cat===3?button('craft',L('合成脉冲弹 · 1 块换 4 枚','Craft · 1 charge → 4 orbs')):'')+
-   '<button id="warnings" class="'+(q?'fault':'good')+'"><span>'+(q?'◇ '+info.issues.length+' · ':'✓ ')+status+'</span> ›</button>'+
-   '<p class="muted" id="yardfoot">'+L('拖动旋转 · 双指缩放 · 点击格子放置','Drag to rotate · Pinch to zoom · Tap to place')+'</p></div>'+
+   '</div><button id="warnings" class="'+(q?'fault':'good')+'"><span>'+(q?'◇ '+info.issues.length+' · ':'✓ ')+status+'</span> ›</button>'+
+   '<p class="muted" id="yardfoot">'+L('拖动旋转 · 双指或右键平移 · 滚轮缩放','Drag to orbit · Two fingers or right drag to pan')+'</p>'+
    '<div id="benchbar">'+button('erase',icon('clear')+T(names.erase),tool==='erase'&&!stamping&&!marking?'picked':'')+button('viewplan',tilt?L('俯视','Top'):L('侧视','Orbit'))+button('guide',guide?L('隐藏图','Hide'):L('参考图','Guide'),guide?'picked':'')+'</div></aside>'+
-   '<div id="boardkeys">'+button('zin','＋')+button('top',icon('focus'))+button('zout','−')+'</div>'+
+   bar()+'<output id="coord" hidden></output><div id="boardkeys">'+button('zin','＋')+button('top',icon('focus'))+button('zout','−')+'</div>'+
    ((marking||stamping)?button('cancelStamp',L('取消选区','Cancel'),'floating'):'');
   $('yardscroll').scrollTop=last;
   if(guide)$('guide').title=L('参考图可关闭，不会安装任何零件。','Guide never installs parts.')
@@ -78,21 +126,29 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   if(info.fuel<=1)return say(L('要给发动机留下 1 块。请再装一块。','Keep 1 charge for the motor. Load another.'));
   record({...b,[i]:{...b[i],bin:b[i].bin-1}},ammo+4);say(L('已合成 4 枚脉冲弹','Crafted 4 pulse orbs'))
  }
- function choose(c,t=palette[c][0]){cat=c;tool=t;cancel();update();$('yardscroll').scrollTop=0}
+ function choose(c,t=palette[c][0],target=-1){cat=c;tool=t;cancel();if(t==='wheel'||t==='axle')level=0;
+  if(target>=0){level=G.Y(target);spot=target;studio.view(10);tilt=false}
+  update();$('yardscroll').scrollTop=0}
  function diagnose(){
   const items=info.issues.map((o,i)=>button('go'+i,'<span>'+T(groups[o.group])+' · '+o.text+'</span> ›','issue')).join('');
-  modal(L('装配检查','Inspection'),items||'<p>'+L('动力和储能都已接通。','All checks passed.')+'</p>','WORKSHOP / 02');
-  info.issues.forEach((o,i)=>act('go'+i,()=>{shut();choose(o.group)}))
+  modal(L('装配检查','Inspection'),items||'<p>'+L('动力和储能都已接通。','All checks passed.')+'</p>','WORKSHOP / 04');
+  info.issues.forEach((o,i)=>act('go'+i,()=>{shut();choose(o.group,o.tool,o.cell)}))
  }
  function resetView(side=false){tilt=side;studio.view(side?11:10);studio.yard.hover(-1);update()}
  kit.onclick=e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.cat!==undefined)return choose(+t.dataset.cat);
+  if(t.dataset.axis)return orient(t.dataset.axis);
   if(t.dataset.p)return choose(cat,t.dataset.p);
   switch(t.id){
+   case 'higher':setLevel(level+1);break;
+   case 'lower':setLevel(level-1);break;
+   case 'allLevels':setLevel(info.top);break;
+   case 'volume':space();break;
+   case 'trace':lines=!lines;update();break;
    case 'wear':preview=!preview;studio.yard.wear(preview);update();break;
    case 'erase':choose(cat,tool==='erase'?palette[cat][0]:'erase');break;
-   case 'guide':guide=!guide;studio.yard.guide(guide);update();if(guide)help(true);break;
+   case 'guide':guide=!guide;if(guide){level=0;resetView()}studio.yard.guide(guide);update();if(guide)help(true);break;
    case 'warnings':diagnose();break;
    case 'viewplan':resetView(!tilt);break;
    case 'zin':studio.zoom(.85);break;
@@ -105,6 +161,12 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  function help(plan=false){
   const guideText=L('这只是一种布局，照图要自己逐格搭。上方为车头。','One possible layout. Place each part yourself. Front faces up.');
   modal(plan?L('参考图 · 无人车挑战','Arena blueprint'):L('自由搭建','Free build'),
+  (plan?'':'<div class="steps quick">'+[
+   L('立体搭建 · 用车架板点顶面向上搭。点层数两侧的 − / ＋ 切层，上层暂时隐藏。点层数看整车。','Stack decks on top. Use − / + or Page Down / Up to slice. Tap the layer number to see the whole build.'),
+   L('传动 · Y 平放，X 侧立，Z 正立。并排齿轮轴向相同且合计 40 齿才会啮合。同轴叠放保持转速，用自动轴转弯。','Gears lie flat on Y or stand on X and Z. Match axes and 40 teeth per pair. Coaxial gears keep speed. Auto shafts turn corners.'),
+   L('后轮 · 可以把驱动桥直接装在两轮之间的齿轮或轴上。青线表示接通，橙线表示待接。点装配检查定位。','Fit the drive axle on a gear or shaft between rear wheels. Mint shows a connected path, amber a gap. Tap an issue to locate it.'),
+   L('场地 · 点击尺寸扩大。双指或右键平移，捏合或滚轮缩放。','Tap the dimensions to expand. Pan with two fingers or right drag. Pinch or scroll to zoom.')
+  ].map(t=>'<p>'+t+'</p>').join('')+'</div>')+
   '<p>'+guideText+'</p><div id="blueprint">'+G.range.map(i=>{
    const v=G.sample[i];return '<span class="'+(v?.wheel?'tyre':v?.part||v?.bin!==undefined?'detail':v?'pad':'')+'">'+(v?G.name(i):'')+'</span>'
   }).join('')+'</div>'+
@@ -120,12 +182,12 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   act('got',shut)
  }
  function region(a,c){
-  return Object.fromEntries(Object.entries(b).filter(([j])=>(G.X(j)-G.X(a))*(G.X(j)-G.X(c))<=0&&(G.Z(j)-G.Z(a))*(G.Z(j)-G.Z(c))<=0))
+  return Object.fromEntries(Object.entries(b).filter(([j])=>(G.X(j)-G.X(a))*(G.X(j)-G.X(c))<=0&&(G.Z(j)-G.Z(a))*(G.Z(j)-G.Z(c))<=0&&(G.Y(j)-G.Y(a))*(G.Y(j)-G.Y(c))<=0))
  }
- const origin=obj=>[Math.min(...Object.keys(obj).map(G.X)),Math.min(...Object.keys(obj).map(G.Z))];
+ const origin=obj=>[Math.min(...Object.keys(obj).map(G.X)),Math.min(...Object.keys(obj).map(G.Z)),Math.min(...Object.keys(obj).map(G.Y))];
  function define(obj){
   if(!Object.keys(obj).length)return say(L('选区是空的','Empty selection'));
-  modal(L('保存自造组件','Save a module'),'<p>'+L('保留零件和相对位置。装填物与弹药不复制。','Stores parts and offsets. Charges and ammunition are not copied.')+'</p><div class="row">def <input id="name" maxlength="24" type="text" value="module_'+(Object.keys(defs).length+1)+'">()</div><p id="why" class="warn"></p><div class="actions">'+button('storeDef',L('保存定义','Save definition'),'primary')+'</div>','def / '+Object.keys(obj).length);
+  modal(L('保存自造组件','Save a module'),'<p>'+L('保留零件、层高和轴向。装填物与弹药不复制。','Stores parts, heights and axes. Charges and ammunition are not copied.')+'</p><div class="row">def <input id="name" maxlength="24" type="text" value="module_'+(Object.keys(defs).length+1)+'">()</div><p id="why" class="warn"></p><div class="actions">'+button('storeDef',L('保存定义','Save definition'),'primary')+'</div>','def / '+Object.keys(obj).length);
   act('storeDef',()=>{
    const n=$('name').value.trim();
    if(!safeName(n)||defs[n]){$('why').textContent=L('换个未用过的函数名，可用汉字、字母、数字、下划线。','Choose a new identifier. Letters, digits and _ only.');return}
@@ -133,7 +195,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   })
  }
  function library(){
-  modal(L('自由搭建 · 函数库','Build functions'),'<p class="muted">'+L('用两个角圈出组件，或保存整车。调用后亲自点选落点。旧版函数在经典拼装里。','Pick two corners or save the vehicle. Call a function and choose its new origin. Classic definitions remain in Classic.')+'</p><div class="actions">'+button('area',L('框选定义','Select area'))+button('whole',L('保存整车','Save vehicle'),'primary')+'</div>'+
+  modal(L('自由搭建 · 函数库','Build functions'),'<p class="muted">'+L('点两个对角框选，可以切层。调用时点左上角，组件从当前层向上搭。','Choose opposite corners, switching layers as needed. Place the saved volume at its top-left cell on the current layer.')+'</p><div class="actions">'+button('area',L('框选定义','Select area'))+button('whole',L('保存整车','Save vehicle'),'primary')+'</div>'+
   Object.keys(defs).map((n,j)=>'<div class="row">'+button('call'+j,'▶ '+n+'() · '+Object.keys(defs[n]).length,'mono')+button('del'+j,icon('clear'),'danger')+'</div>').join(''),'def / GRID');
   $('area').disabled=$('whole').disabled=!Object.keys(b).length;
   act('area',()=>{shut();cancel();marking=true;resetView()});act('whole',()=>define(b));
@@ -143,33 +205,73 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
   })
  }
  function stamp(i){
-  const d=defs[stamping],next={...b},[x,z]=origin(d);
+  const d=defs[stamping],next={...b},[x,z,h]=origin(d);let highest=level;
   for(const [k,p] of Object.entries(d)){
-   const u=G.X(k)+G.X(i)-x,w=G.Z(k)+G.Z(i)-z,j=u+w*7;
-   if(u>6||w>8||next[j]&&!(next[j].deck&&!next[j].part&&next[j].bin===undefined&&p.deck))return say(L('超出边界或与已有零件重叠。','Out of bounds or occupied.'));
+   const u=G.X(k)+G.X(i)-x,w=G.Z(k)+G.Z(i)-z,j=G.id(u,w,G.Y(k)+level-h);
+   if(!G.inside(j,area)||next[j]&&!(next[j].deck&&!next[j].part&&next[j].bin===undefined&&p.deck))return say(L('超出边界或与已有零件重叠。','Out of bounds or occupied.'));
+   if(G.Y(j)>0&&(p.wheel||p.bridge||p.part==='axle'))return say(L('带车轮或驱动桥的组件只能装在第 1 层。','Wheels and drive axles require layer 1.'));
+   highest=Math.max(highest,G.Y(j));
    next[j]=next[j]?.armor?{...p,armor:true}:{...p}
   }
   if(G.list(next,'armor').length>G.maxArmor)return say(L('调用后护板会超过 4 块。','That build would exceed 4 guards.'));
-  if(!G.valid(next))return say(L('已有同类核心或挂件，换个选区。','That would duplicate a unique part.'));
-  cancel();record(next)
+  if(!G.valid(next))return say(L('已有同类核心、驱动桥或挂件，换个选区。','That would duplicate a unique part.'));
+  if(highest>0){
+   const copy=new Set(G.ids(next).filter(j=>G.Y(j)&&!b[j]?.deck));
+   const q=[...copy].filter(j=>G.around(j).some(k=>next[k]?.deck&&!copy.has(k)));
+   for(const j of q)if(copy.delete(j))for(const k of G.around(j))if(copy.has(k))q.push(k);
+   if(copy.size)return say(L('组件要贴住现有车架。','Attach the module to the frame.'))
+  }
+  cancel();record(next,ammo,highest)
+ }
+ function pickCell(x,y){
+  const part=marking||stamping?'plane':!tilt?'plane':tool==='deck'?'face':tool==='wheel'?'plane':'solid';
+  const i=studio.gridHit(x,y,part);
+  if(i<0||marking||stamping)return i;
+  if(tool==='deck'&&part==='plane'&&b[i]?.deck){
+   const j=G.move(i,0,0,1);
+   return j<0?-3:j
+  }
+  return i
+ }
+ function candidate(i){
+  const t=G.gear(tool)&&G.gear(b[i]?.part)?b[i].part:tool;
+  return G.place(b,i,t,L,dir())
+ }
+ function hover(x,y){
+  const i=pickCell(x,y),label=$('coord');
+  if(!label)return;
+  label.hidden=i<0;
+  if(i<0){studio.yard.hover(-1);return}
+  const check=marking||stamping?null:candidate(i),ok=!check?.error;
+  const rotor=!marking&&!stamping&&(G.gear(tool)||tool==='shaft');
+  const teeth=G.gear(b[i]?.part)||G.gear(tool);
+  const txt=G.name(i)+'  ·  '+(check?.error|| (marking?L('选取','Select'):stamping?stamping+'()':T(names[G.gear(tool)&&teeth&&G.gear(b[i]?.part)?b[i].part:tool])+(rotor?' / '+dir().toUpperCase():'')));
+  if(label.textContent!==txt)label.textContent=txt;
+  label.classList.toggle('blocked',!ok);
+  studio.yard.hover(i,ok,rotor?dir():null,teeth)
  }
  function tap(x,y){
-  const i=studio.gridHit(x,y,!tilt||tool==='deck'||tool==='armor'||tool==='wheel'||marking||!!stamping);
+  const i=pickCell(x,y);
+  if(i===-3)return say(L('已到第 10 层。点 − 向下编辑。','Layer 10 is the ceiling. Press − to edit below.'));
+  if(i===-2)return say(L('已到边界或相邻面被占用。可点尺寸扩展场地。','Edge reached or face blocked. Tap dimensions to expand.'));
   if(i<0)return;
   if(marking){
    if(selectFrom<0){selectFrom=i;update();return}
    const d=region(selectFrom,i);cancel();update();define(d);return
   }
   if(stamping)return stamp(i);
-  const next=G.place(b,i,tool,L);
+  const next=candidate(i);
   if(next.error){say(G.name(i)+' · '+next.error);return}
-  record(next.out)
+  spot=-1;
+  const h=G.Y(i);
+  const show=tool==='erase'&&h>0&&!G.ids(next.out).some(j=>G.Y(j)===h)?h-1:h;
+  record(next.out,ammo,show)
  }
  function show(){
   kit.hidden=false;document.body.classList.add('lab');cancel();refresh();resetView();studio.yard.guide(guide)
  }
  function hide(){kit.hidden=true;document.body.classList.remove('lab')}
- function clear(){confirmAction(L('新建车辆？','New vehicle?'),L('清空当前装配台和弹仓，保留函数库。可撤销。','Clear the build and ammo. Functions are kept. You can undo.'),()=>{cancel();record({},0);choose(0)})}
+ function clear(){confirmAction(L('新建车辆？','New vehicle?'),L('清空当前装配台和弹仓，保留函数库。可撤销。','Clear the build and ammo. Functions are kept. You can undo.'),()=>{cancel();record({},0,0);choose(0)})}
 // Trials
  function missions(best){
   if(info.issues.length)return diagnose();
@@ -178,7 +280,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
    [3,0,1,2].map(i=>{
     const lock=i&&info.tool!==i,low=i===3&&ammo===0;
     return '<button class="mission" data-mission="'+i+'">'+icon(['flag','drill','magnet','focus'][i])+'<div><b>'+driveNames()[i]+'</b> '+(Number.isFinite(best[i])?best[i].toFixed(2)+' s':'')+'<span>'+desc[i]+'</span></div>'+(lock?L('装','Fit ')+T(names[G.tools[i-1]]):low?L('合成','Craft'):icon('next'))+'</button>'
-   }).join(''),'TW–03 / '+info.fuel+' ◆ '+ammo+' ◎'+(info.armor.length?'  '+info.armor.length+' ▣':''));
+   }).join(''),'TW–04 / '+info.fuel+' ◆ '+ammo+' ◎'+(info.armor.length?'  '+info.armor.length+' ▣':''));
   kit.ownerDocument.querySelectorAll('[data-mission]').forEach(o=>o.onclick=()=>{
    const i=+o.dataset.mission;shut();
    if(i&&i!==info.tool||i===3&&!ammo){choose(4,G.tools[i-1]);say(i===3&&info.tool===3?L('点击合成脉冲弹。','Craft orbs first.'):L('请选择空车架放置挂件。','Select a free deck cell to mount it.'));return}
@@ -206,7 +308,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  }
  function defeat(v,reason,back,retry){
   v.finished=true;
-  modal(L('本次试车结束','Trial over'),'<p>'+reason+'</p><div class="actions">'+button('returnlab',L('回工坊','Workshop'))+button('retrylab',L('再试一次','Retry'),'primary')+'</div>','TW–03');
+  modal(L('本次试车结束','Trial over'),'<p>'+reason+'</p><div class="actions">'+button('returnlab',L('回工坊','Workshop'))+button('retrylab',L('再试一次','Retry'),'primary')+'</div>','TW–04');
   act('returnlab',back);act('retrylab',retry);act('x',back)
  }
  function step(v,dt,end,back,retry){
@@ -278,7 +380,7 @@ function freeYard({$,L,T,studio,act,icon,fx,say,modal,shut,confirmAction,start,s
  function clamp(n,a,b){return Math.min(b,Math.max(a,n))}
  return {show,hide,clear,help,missions,library,launch,point,spec,step,hud,tap,update,resetView,
   present:()=>Object.keys(b).length>0,undo:()=>rewind(past,future),redo:()=>rewind(future,past),
-  tool:()=>info.tool,hover:(x,y)=>studio.yard.hover(studio.gridHit(x,y,true)),
-  turn(){if(!tilt){tilt=true;$('viewplan').textContent=L('俯视','Top')}}
+  tool:()=>info.tool,hover,shortcut,leave(){studio.yard.hover(-1);if($('coord'))$('coord').hidden=true},
+  turn(){studio.yard.hover(-1);if($('coord'))$('coord').hidden=true;if(!tilt){tilt=true;$('viewplan').textContent=L('俯视','Top')}}
  }
 }
