@@ -250,7 +250,7 @@
     body[data-screen="edit"] #editBottom input[type=text]{width:8.7em}
   }
 </style>
-</head>
+<link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="gravity"></script></head>
 <body>
 <canvas id="c"></canvas>
 
@@ -1512,7 +1512,15 @@ function toField(e){
   const r = cvs.getBoundingClientRect();
   return { x:(e.clientX - r.left - field.x) / field.scale, y:(e.clientY - r.top - field.y) / field.scale };
 }
-function wellAt(p){
+function wellAt(p,touch=false){
+  if(touch){
+    let best=-1,dist=Infinity;
+    for(let i=wells.length-1;i>=0;i--){
+      const w=wells[i],d=Math.hypot(p.x-w.x,p.y-w.y);
+      if(d<Math.max(w.r,26,Math.min(76,21/field.scale))&&d<dist){dist=d;best=i}
+    }
+    return best;
+  }
   for (let i = wells.length - 1; i >= 0; i--)
     if (Math.hypot(p.x - wells[i].x, p.y - wells[i].y) < Math.max(26, wells[i].r)) return i;
   return -1;
@@ -1551,7 +1559,20 @@ function setAimFromPoint(p){
 cvs.addEventListener('contextmenu', e => {
   if (screen === 'edit' || screen === 'play') e.preventDefault();
 });
+let heldFinger=null;
+function cancelFinger(e){
+  if(heldFinger===null || (e&&e.pointerId!==heldFinger))return;
+  heldFinger=null;
+  grabTimer();edit.aimDrag=false;edit.aimPending=false;edit.aimAt=null;edit.drag=null;
+  endDrag();
+}
+XZInput.onCancel(cancelFinger);
+cvs.addEventListener('lostpointercapture',cancelFinger);
 cvs.addEventListener('pointerdown', e => {
+  if(heldFinger!==null||!(screen==='edit'||(screen==='play'&&mode==='aim')))return;
+  const fieldPt=toField(e);
+  if(e.pointerType==='touch'&&(fieldPt.x<0||fieldPt.y<0||fieldPt.x>VW||fieldPt.y>VH))return;
+  heldFinger=e.pointerId;
   if (screen === 'edit'){
     cvs.setPointerCapture(e.pointerId);
     const p = toField(e);
@@ -1586,7 +1607,7 @@ cvs.addEventListener('pointerdown', e => {
   // 玩的时候不能转朝向 —— 筒子的角度是关卡定的
   if (e.button === 2){ toast('发射筒的朝向是关卡定死的，只有造关时能转'); return; }
   if (onDelBadge(p)){ snapPlay(); deleteWell(sel); click(); return; }
-  const hit = wellAt(p);
+  const hit = wellAt(p,e.pointerType==='touch');
   if (hit >= 0){
     snapPlay();
     sel = hit; drag = hit; dragOff = { x:p.x - wells[hit].x, y:p.y - wells[hit].y };
@@ -1599,6 +1620,7 @@ cvs.addEventListener('pointerdown', e => {
   syncPanel();
 });
 cvs.addEventListener('pointermove', e => {
+  if(heldFinger!==e.pointerId)return;
   if (screen === 'edit'){
     if (edit.hold){
       const h = edit.hold;
@@ -1616,11 +1638,14 @@ cvs.addEventListener('pointermove', e => {
   if (aimDrag && mode === 'aim'){ aimPending = false; setAimFromPoint(toField(e)); return; }
   if (drag === null || mode !== 'aim') return;
   const p = toField(e), w = wells[drag];
+  if(!w){endDrag();return}
   w.x = Math.max(26, Math.min(VW - 26, p.x - dragOff.x));
   w.y = Math.max(26, Math.min(VH - 20, p.y - dragOff.y));
 });
 function endDrag(){ drag = null; aimDrag = false; aimPending = false; }
 cvs.addEventListener('pointerup', e => {
+  if(heldFinger!==e.pointerId)return;
+  heldFinger=null;
   if (screen === 'edit'){
     if (edit.hold){
       const h = edit.hold; grabTimer();
@@ -1634,14 +1659,7 @@ cvs.addEventListener('pointerup', e => {
   }
   endDrag();
 });
-cvs.addEventListener('pointercancel', () => {
-  if (screen === 'edit'){
-    grabTimer();
-    if (edit.aimDrag){ edit.aimDrag = false; edit.aimPending = false; edit.aimAt = null; }
-    edit.drag = null; return;
-  }
-  endDrag();
-});
+cvs.addEventListener('pointercancel',cancelFinger);
 cvs.addEventListener('wheel', e => {
   if (screen !== 'play') return;
   if (mode !== 'aim') return;
