@@ -7769,6 +7769,7 @@ function touchRelease(ev) {
     const wasPan = touchGesture.mode === 'pan' && touchGesture.id === ev.pointerId;
     const wasSwipe = touchGesture.mode === 'swipe' && touchGesture.id === ev.pointerId;
     if (touchGesture.id === ev.pointerId) touchGesture.mode = 'none';
+    if (ev.type !== 'pointerup') return; // Losing capture is never an attack.
     if (wasPan) return;                        // 移动画面：抬手不算攻击
     if (wasSwipe) return;                      // 滑动式攻击：攻击已经在滑动时打出去了
     // 按住满 1 秒（即便低帧率下计时没跟上）= 已经是滑动式攻击，抬手不再补一刀
@@ -7830,6 +7831,7 @@ cvs.addEventListener('pointerdown', ev => {
     return;
   }
   ev.preventDefault();
+  if (fieldPts.size) return; // only one aiming finger
   fieldPts.set(ev.pointerId, { t0: performance.now(), x: p.x, y: p.y });
   touchAim.has = true; touchAim.id = ev.pointerId; touchAim.t0 = performance.now();
   touchAim.x = p.x + camera.x; touchAim.y = p.y + camera.y;
@@ -7842,7 +7844,17 @@ cvs.addEventListener('pointerdown', ev => {
 });
 // 按住在战场上滑动：改方向（朝手指指的那边打）
 cvs.addEventListener('pointermove', ev => {
-  if (btnEdit) { btnEditMove(ev); return; }        // 摆位模式：拖着走
+  if (btnEdit) { btnEditMove(ev); return; }
+  // Roll a thumb between the two movement keys without releasing shield/jump.
+  const held = touchPts.get(ev.pointerId);
+  if (held && (held.id === 'left' || held.id === 'right')) {
+    const pos = toLogical(ev), next = touchAt(pos.x, pos.y);
+    if (next && next !== held && (next.id === 'left' || next.id === 'right')) {
+      touchPts.set(ev.pointerId, next);
+      touchUp(held); touchDown(next);
+    }
+    return;
+  }        // 摆位模式：拖着走
   if (!ipadMode()) return;
   const fp = fieldPts.get(ev.pointerId);
   if (!fp) return;
@@ -7893,7 +7905,7 @@ function clearTouchInput() {
   touchGesture.mode = 'none'; touchGesture.id = null; touchGesture.holdT = 0;
   vkeys.clear(); vpressed.clear(); vMelee=false;
 }
-addEventListener('blur', clearTouchInput);
+XZInput.onCancel(clearTouchInput);
 document.addEventListener('visibilitychange', () => { if(document.hidden) clearTouchInput(); });
 cvs.addEventListener('lostpointercapture', touchRelease);
 cvs.addEventListener('pointerup', touchRelease);
