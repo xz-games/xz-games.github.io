@@ -4034,7 +4034,7 @@ const orbitTag = (function () {
 const buildTag = (function () {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;right:10px;top:62px;font:10px/1 system-ui;color:rgba(226,238,244,.34);pointer-events:none;z-index:30';
-  d.textContent = '3D v76';
+  d.textContent = '3D v77';
   document.body.appendChild(d);
   return d;
 })();
@@ -4279,7 +4279,7 @@ window.__R3D = {
     state.vpitch = state.pitch - p0;
     state.lastOrbitT = performance.now();
   },
-  resetOrbit: () => { state.yaw = 0; state.pitch = 0; },
+  resetOrbit: () => { state.yaw = state.pitch = state.vyaw = state.vpitch = 0; },
   /* 调试：换个角度看岩壁厚度 */
   orbit: (deg, pitch) => {
     state.yaw = deg; state.pitch = pitch || 0;
