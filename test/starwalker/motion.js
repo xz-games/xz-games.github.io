@@ -1,5 +1,5 @@
 /* ==========================================================================
-   星野行者 · 体感控制 motion.js  v7
+   星野行者 · 体感控制 motion.js  v8
    —— 由 js/motion-core.js 提供关键点和手势。行走和转向在本游戏内单独判定。
    这一层只做「把信号接到游戏上」：
      · 扭头      → 转向
@@ -106,7 +106,17 @@
     s.textContent = row[1] + ' · ' + row[2];
     leg.appendChild(s);
   });
-  $('mvMin').onclick = function () { root.classList.toggle('min'); };
+  var mini=$('mvMin'),compact=matchMedia('(any-pointer:coarse), (max-width:760px), (max-height:540px)');
+  function minimize(yes){
+    root.classList.toggle('min',yes);
+    mini.textContent=yes?'+':'−';mini.setAttribute('aria-expanded',String(!yes));
+    mini.setAttribute('aria-label',LANG==='zh'?'展开或收起体感面板':'Toggle motion panel');
+    root.scrollTop=0;
+  }
+  mini.setAttribute('role','button');mini.tabIndex=0;
+  mini.onclick=function(){minimize(!root.classList.contains('min'))};
+  mini.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();mini.click()}};
+  minimize(compact.matches);
 
   /* ---------- 识别引擎（全站共用） ---------- */
   var eng = MotionCore.create({video:vid,cfg:{
@@ -479,12 +489,13 @@
 
   eng.onFrame(function(s,event){
     // 引擎可能在一帧内发出多次事件。等所有信号算完后只处理一次。
+    if(event==='stale'){clear(true);refreshRows(performance.now());setBadge(LANG==='zh'?'等待画面':'Waiting for video')}
     if(event)return;
     var playing=isPlay(),now=performance.now();
     if(lastMode!==mode){clear(false);lastMode=mode;}
     if(eng.state.on && vid.readyState>=2){
-      if(lastImage===vid.currentTime)return;
-      lastImage=vid.currentTime;
+      if(lastImage===s.t)return;
+      lastImage=s.t;
       if(vid.videoHeight>0)ratio=vid.videoWidth/vid.videoHeight;
     }
     if(now-s.t>230){clear(false);return;}
@@ -573,12 +584,14 @@
   /* ---------- 开关 ---------- */
   function startCam(){
     if(started||eng.state.on)return;
+    minimize(false);
     started=true;setBadge(t.loading);setErr('');clear(true);
     eng.start().then(function(){
       started=false;
       if(root.style.display==='none'){stop();return;}
       $('mvCal').disabled=false;
       setBadge(LANG==='zh'?'面向镜头对准':'Face forward');
+      if(compact.matches)minimize(true);
       guard=requestAnimationFrame(watch);
     }).catch(function(e){
       started=false;stop();setBadge(t.on);setErr(t.err+String((e&&e.message)||e));
@@ -591,7 +604,10 @@
   };
   var view = root.querySelector('.mv-view');
   view.style.cursor = 'pointer';
-  view.onclick = function () { if (!eng.state.on) startCam(); };
+  view.setAttribute('role','button');view.tabIndex=0;
+  view.setAttribute('aria-label',t.on);
+  view.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();view.click()}};
+  view.onclick = function () { if (!eng.state.on) startCam(); else minimize(!root.classList.contains('min')); };
   setBadge(t.on);
   setErr(t.need);
   renderRows(0, false, false, '');

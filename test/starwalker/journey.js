@@ -474,6 +474,7 @@ cnv.onpointerdown=e=>{
  if(mode!=='play')return;
  if(e.pointerType==='mouse'&&!locked){lockOn();if(e.button===0)push('KeyJ');return}
  if(locked){if(e.button===0)push('KeyJ');return}
+ if(e.pointerType!=='mouse' && drag)return;
  cnv.setPointerCapture(e.pointerId);
  if(e.pointerType==='mouse'&&e.button===0)push('KeyJ');else drag={x:e.clientX,y:e.clientY,id:e.pointerId}
 };
@@ -482,22 +483,32 @@ cnv.onpointermove=e=>{
  yaw+=(e.clientX-drag.x)*.006;pitch=clamp(pitch+(e.clientY-drag.y)*.004,-.62,1.05);
  drag.x=e.clientX;drag.y=e.clientY
 };
-cnv.onpointercancel=cnv.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null;if(e.pointerType==='mouse')keys.delete('KeyJ')};
+cnv.onlostpointercapture=cnv.onpointercancel=cnv.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null;if(e.pointerType==='mouse')keys.delete('KeyJ')};
 addEventListener('mouseup',e=>{if(e.button===0)keys.delete('KeyJ');if(e.button===2)drag=null});
 for(let b of document.querySelectorAll('[data-key]')){
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);push(b.dataset.key)};
- b.onpointercancel=b.onlostpointercapture=b.onpointerup=()=>keys.delete(b.dataset.key)
+ const pressedBy=new Set();
+ XZInput.onCancel(()=>{if(pressedBy.size)keys.delete(b.dataset.key);pressedBy.clear()});
+ b.onpointerdown=e=>{
+   if(mode!=='play')return;
+   e.preventDefault();b.setPointerCapture(e.pointerId);
+   pressedBy.add(e.pointerId);
+   if(pressedBy.size===1)push(b.dataset.key)
+ };
+ b.onpointercancel=b.onlostpointercapture=b.onpointerup=e=>{if(pressedBy.delete(e.pointerId)&&!pressedBy.size)keys.delete(b.dataset.key)}
 }
 const pad=$('pad');
-pad.onpointerdown=e=>{e.preventDefault();stickId=e.pointerId;pad.setPointerCapture(stickId);pad.onpointermove(e)};
+pad.onpointerdown=e=>{e.preventDefault();if(mode!=='play'||stickId!==null)return;stickId=e.pointerId;pad.setPointerCapture(stickId);pad.onpointermove(e)};
 pad.onpointermove=e=>{
  if(e.pointerId!==stickId)return;
  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,z=e.clientY-r.top-r.height/2;
- const d=Math.max(r.width*.31,map(x,z));sticky.x=x/d;sticky.z=z/d;
+ const n=map(x,z),dead=r.width*.055;
+ const gain=n>dead?Math.min(1,(n-dead)/(r.width*.31-dead))/n:0;
+ sticky.x=x*gain;sticky.z=z*gain;
  pad.firstChild.style.transform='translate('+sticky.x*r.width*.28+'px,'+sticky.z*r.width*.28+'px)'
 };
-pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{sticky.x=sticky.z=0;stickId=null;pad.firstChild.style.transform=''};
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(stickId!==e.pointerId)return;sticky.x=sticky.z=0;stickId=null;pad.firstChild.style.transform=''};
 
+XZInput.onCancel(()=>{drag=null;if(stickId!==null)pad.onpointercancel({pointerId:stickId})});
 let lateFrames=0,old=performance.now(),hudTimer=0,fpsSince=0,frames=0,lowCount=0,highCount=0;
 function frame(now){
  requestAnimationFrame(frame);
