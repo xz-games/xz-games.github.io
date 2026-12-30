@@ -128,7 +128,9 @@
     burst(PX + 10, GROUND, 6, '#cfd6e6');
   }
   function doBoost(on) { kbBoost = !!on; }
-  var kbBoost = false;
+  var kbBoost=false,boostFinger=null;
+  function clearFingers(){boostFinger=null;kbBoost=false}
+  XZInput.onCancel(clearFingers);
 
   window.addEventListener('keydown', function (e) {
     var k = e.key;
@@ -156,8 +158,20 @@
     touch.className = '';
     $('tJump').textContent = T.tJump;
     $('tSlide').textContent = T.tSlide;
-    $('tJump').addEventListener('touchstart', function (e) { e.preventDefault(); if (G.mode === 'menu') startWith(false); else doJump(); }, { passive: false });
-    $('tSlide').addEventListener('touchstart', function (e) { e.preventDefault(); doSlide(); }, { passive: false });
+    $('tBoost').textContent=LANG==='zh'?'按住加速':'HOLD TO RUN';
+    for(const [id,action] of [['tJump',doJump],['tSlide',doSlide]]){
+      const b=$(id);
+      b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();action()};
+      b.onclick=e=>{if(!e.detail)action()};
+    }
+    const boost=$('tBoost');
+    boost.onpointerdown=e=>{
+      if(e.button!==0||boostFinger!==null)return;
+      e.preventDefault();boost.setPointerCapture(e.pointerId);boostFinger=e.pointerId;
+    };
+    boost.onpointerup=boost.onpointercancel=boost.onlostpointercapture=e=>{
+      if(boostFinger===e.pointerId)boostFinger=null;
+    };
   }
   cv.addEventListener('pointerdown', function () {
     if (G.mode === 'menu') startWith(false);
@@ -381,7 +395,7 @@
   function stopCamera() {
     M.ready=M.on=false;
     if (M.stream)M.stream.getTracks().forEach(function(track){track.stop();});
-    M.stream=null;vid.srcObject=null;
+    capture.clear();M.stream=null;vid.srcObject=null;
     panel.style.display='none';clearTracking();
   }
   function openCam(onOk){
@@ -401,7 +415,7 @@
       return loadModels();
     }).then(function(){
       M.on=M.ready=true;
-      if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(nextFrame);
+      capture.clear();
       onOk(true);
     }).catch(function(e){
       M.err=String((e&&e.message)||e);stopCamera();onOk(false);
@@ -435,12 +449,8 @@
         });
       });
   }
-  var lastDetect=-Infinity,lastVideo=-1,frameId=0,lastHand=-Infinity;
-  function nextFrame(){
-    if(!M.ready)return;
-    frameId++;
-    vid.requestVideoFrameCallback(nextFrame);
-  }
+  var capture=XZInput.camera(vid),lastDetect=-Infinity,lastHand=-Infinity;
+  window.addEventListener('pagehide',stopCamera);
   function motionDrive(now,hands){
     var cmd=tracker.sample(M.pose,hands,M.aspect,now,G.mode==='play',G.p.air);
     Object.assign(M,tracker.state);
@@ -451,15 +461,12 @@
   function detect(now){
     if(!M.ready || document.hidden || (G.mode!=='play'&&G.mode!=='count'))return;
     // 同一个视频帧只算一次，断流时清空速度，不允许用旧坐标继续触发技能。
-    var id=frameId || vid.currentTime;
-    if(vid.readyState<2 || id===lastVideo){
-      if(now-lastDetect>230 && (M.pose||M.run)){
-        M.pose=null;M.hands=[];motionDrive(now,[]);M.run=tracker.state.run=0;
-      }
+    if(!capture.ready(now,32)){
+      if(capture.stale(now)&&(M.pose||M.run))clearTracking();
       return;
     }
-    if(now-lastDetect<32)return;
-    lastVideo=id;lastDetect=now;
+    if(now-lastDetect>230)clearTracking();
+    lastDetect=now;
     var ts=Math.round(now), hands=[];
     M.aspect=vid.videoHeight ? vid.videoWidth/vid.videoHeight : 1;
     try{
@@ -467,11 +474,16 @@
       M.pose=out.landmarks[0]||null;
     }catch(e){M.pose=null;}
     if(!M.pose){M.hands=[];motionDrive(now,[]);return;}
+    // Shoulders are needed by both recognizers. Don't run a second model on an empty frame.
+    if(!tracker.valid(M.pose[11])||!tracker.valid(M.pose[12])){
+      M.hands=[];motionDrive(now,[]);return;
+    }
     var weak=!tracker.valid(M.pose[15])||!tracker.valid(M.pose[16]);
-    if(M.handModel && M.pose[11] && M.pose[12] && (weak || now-lastHand>=85)){
+    if(M.handModel && (weak || now-lastHand>=85)){
       lastHand=now;
       try{ hands=M.handModel.detectForVideo(vid,ts).landmarks||[]; }
       catch(e){hands=[];}
+      hands=hands.filter(h=>XZInput.valid(h,21));
       M.hands=hands;M.handTime=now;
     }
     motionDrive(now,hands);
@@ -541,7 +553,7 @@
 
     /* 速度：摆臂越起劲越快，另外随距离缓慢加难 */
     var camBoost = M.on ? M.run * 300 : 0;
-    var target = 240 + camBoost + (kbBoost ? 110 : 0) + Math.min(140, G.dist * 0.05);
+    var target = 240 + camBoost + (kbBoost||boostFinger!==null ? 110 : 0) + Math.min(140, G.dist * 0.05);
     G.speed += (target - G.speed) * Math.min(1, dt * 3.2);
     G.dist += G.speed * dt * 0.062;
 
@@ -991,19 +1003,20 @@
     ovCtl.innerHTML = T.ctl;
     ovScore.style.display = 'none';
     btnMain.textContent = T.btnCam;
-    btnAlt.textContent = T.btnKey;
+    btnAlt.textContent=IS_TOUCH?(LANG==='zh'?'触屏玩':'Touch controls'):T.btnKey;
     btnAlt.style.display = '';
     ovNote.textContent = T.note;
   }
 
   function showOver() {
+    clearFingers();
     ovKicker.textContent = T.over;
     ovTitle.innerHTML = T.title + '<small>' + T.bestTag + ' ' + Math.floor(G.best) + ' ' + (LANG === 'zh' ? '米' : 'm') + '</small>';
     ovCtl.innerHTML = '';
     ovScore.style.display = '';
     ovScore.innerHTML = T.scoreLine.replace('%m%', String(Math.floor(G.dist))).replace('%b%', String(Math.floor(G.best)));
     btnMain.textContent = T.again;
-    btnAlt.textContent = T.btnKey;
+    btnAlt.textContent=IS_TOUCH?(LANG==='zh'?'触屏玩':'Touch controls'):T.btnKey;
     btnAlt.style.display = 'none';
     ovNote.textContent = M.on ? '' : T.note;
     ov.className = 'ov';
@@ -1066,6 +1079,7 @@
     $('labSlide').textContent = T.slide;
     $('tJump').textContent = T.tJump;
     $('tSlide').textContent = T.tSlide;
+    $('tBoost').textContent=LANG==='zh'?'按住加速':'HOLD TO RUN';
     if (G.mode === 'menu') showMenu();
     else if (G.mode === 'over') showOver();
   });
