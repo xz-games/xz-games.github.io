@@ -90,16 +90,26 @@
     var ctx = canvas.getContext('2d');
     var faceLandmarker = null;
     var running = false;
+    const frames=XZInput.camera(video);
+    let validSince=null,calibMs=0,scanMs=0;
+    function lostFace(){
+        if(validSince!==null)ctx.clearRect(0,0,canvas.width,canvas.height);
+        validSince=null;lastIrisPos=null;gazeJitter=0;lastShapes={};
+        $('status').textContent=LANG==='zh'?'请正对镜头，计时已暂停':'Face the camera to resume';
+    }
+    document.addEventListener('visibilitychange',()=>{if(running&&document.hidden)lostFace()});
+    addEventListener('pagehide',()=>{
+        running=false;frames.clear();
+        video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;
+    });
     var isScanning = false;
     var isCalibrating = false;
-    var scanStartTime = 0;
-    var calibStartTime = 0;
     var scanDuration = 3000; // 3 seconds scan
     var calibDuration = 3000; // 3 seconds calibration
     var stressHistory = [];
     var calibHistory = [];
     var baselineShapes = {};
-    var lastIrisPos = { x: 0.5, y: 0.5 };
+    var lastIrisPos = null;
     var gazeJitter = 0;
     var stressDetails = { gaze: 0, brows: 0, mouth: 0 };
     var lastShapes = {};
@@ -120,7 +130,7 @@
                 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
             );
             
-            faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
+            faceLandmarker = await XZInput.model(vision.FaceLandmarker,fileset, {
                 baseOptions: {
                     modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
                     delegate: 'GPU'
@@ -163,7 +173,7 @@
     $('calibBtn').onclick = function() {
         if (!running || isCalibrating || isScanning) return;
         isCalibrating = true;
-        calibStartTime = performance.now();
+        calibMs=0;validSince=null;
         calibHistory = [];
         $('calibText').textContent = t.calibrating;
         $('calibBtn').disabled = true;
@@ -172,7 +182,7 @@
     $('scanBtn').onclick = function() {
         if (!running || isScanning || isCalibrating) return;
         isScanning = true;
-        scanStartTime = performance.now();
+        scanMs=0;validSince=null;
         stressHistory = [];
         microSpikes = 0;
         $('resultPanel').textContent = t.scanning;
@@ -215,7 +225,7 @@
             if (irisL && irisR) {
                 const currentIrisX = (irisL.x + irisR.x) / 2;
                 const currentIrisY = (irisL.y + irisR.y) / 2;
-                const dist = Math.hypot(currentIrisX - lastIrisPos.x, currentIrisY - lastIrisPos.y);
+                const dist = !lastIrisPos?0:Math.hypot(currentIrisX - lastIrisPos.x, currentIrisY - lastIrisPos.y);
                 gazeJitter = gazeJitter * 0.8 + dist * 0.2;
                 gazeVal = Math.min(1, gazeJitter * 25);
                 lastIrisPos = { x: currentIrisX, y: currentIrisY };
@@ -226,7 +236,7 @@
         // 4. Micro-expression Spikes (Rapid changes)
         let spikeDetected = false;
         shapes.forEach(c => {
-            const last = lastShapes[c.categoryName] || 0;
+            const last = lastShapes[c.categoryName] ?? c.score;
             if (Math.abs(c.score - last) > 0.15) { // Rapid change threshold
                 spikeDetected = true;
             }
@@ -244,18 +254,23 @@
         if (!running) return;
         window.loopCount = (window.loopCount || 0) + 1;
 
-        if (video.readyState >= 2) {
-            const startTimeMs = performance.now();
-            const result = faceLandmarker.detectForVideo(video, startTimeMs);
-            
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
+        const now=performance.now();
+        if(!frames.ready(now,33)){
+            if(frames.stale(now)&&validSince!==null)lostFace();
+        }else{
+            let result;
+            try{result=faceLandmarker.detectForVideo(video,now)}catch(e){lostFace();requestAnimationFrame(loop);return}
+            if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){
+                canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+            }
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             const hasBlendshapes = result.faceBlendshapes && result.faceBlendshapes.length > 0;
             const hasLandmarks = result.faceLandmarks && result.faceLandmarks.length > 0;
 
-            if (hasBlendshapes || hasLandmarks) {
+            if (hasBlendshapes && hasLandmarks && XZInput.valid(result.faceLandmarks[0],474)) {
+                const elapsedMs=validSince==null||now-validSince>230?0:now-validSince;
+                validSince=now;
                 const stress = calculateStress(result);
                 $('meterBar').style.width = (stress * 100) + '%';
                 if (hasBlendshapes) window.lastFaceData = result.faceBlendshapes[0].categories;
@@ -273,9 +288,9 @@
                 }
 
                 if (isCalibrating) {
-                    const currentShapes = hasBlendshapes ? JSON.parse(JSON.stringify(result.faceBlendshapes[0].categories)) : [];
+                    const currentShapes = hasBlendshapes ? result.faceBlendshapes[0].categories.map(({categoryName,score})=>({categoryName,score})) : [];
                     calibHistory.push(currentShapes);
-                    const elapsed = performance.now() - calibStartTime;
+                    const elapsed = (calibMs+=elapsedMs);
                     const progress = Math.min(100, (elapsed / calibDuration) * 100);
                     $('calibText').textContent = t.calibrating + ` (${Math.round(progress)}%)`;
                     if (elapsed >= calibDuration) {
@@ -286,7 +301,7 @@
 
                 if (isScanning) {
                     stressHistory.push(stress);
-                    const elapsed = performance.now() - scanStartTime;
+                    const elapsed = (scanMs+=elapsedMs);
                     const progress = Math.min(100, (elapsed / scanDuration) * 100);
                     $('resultPanel').textContent = t.scanning + ` (${Math.round(progress)}%)`;
 
@@ -296,13 +311,9 @@
                     }
                 }
             } else {
-                if (isCalibrating || isScanning) {
-                     $('status').textContent = "FACE LOST!";
-                }
+                lostFace();
             }
-
-            // Optional: Draw simple face wireframe to show it's working
-            if (result.faceLandmarks && result.faceLandmarks[0]) {
+            if(validSince!==null) {
                 const landmarks = result.faceLandmarks[0];
                 
                 // Draw techy face outline
