@@ -366,8 +366,8 @@ function scenery(){
  scene.fog.color.copy(fogColor.copy(raining?wetColor:dayColor).lerp(darkColor,1-fade));
  scene.fog.near=night?3:camera.far*.205;scene.fog.far=night?H.torch?C.torch:C.night:camera.far;
  sun.intensity=fade*(raining?.89:1.69);ambient.intensity=night?.88:1.61+fade*.16;
- const mode=night?'#262932':raining?'#cfd8d5':'';
- backdrop(mode);
+ const mode=fade<.3?'#262932':fade<.72?'#3a3450':raining?'#cfd8d5':'';
+ backdrop(mode,fade);
  signs();
  for(let i=0;i<64;i++){
   const z=H.z-50+(i*7.13+tick*(H.z<0?2.4:.94))%92;
