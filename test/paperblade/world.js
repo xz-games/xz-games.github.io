@@ -1,5 +1,5 @@
 'use strict';
-const land=new Batch(36000,mat,false),air=new Batch(5200,mat),light=new Batch(1600,bright);
+const land=new Batch(60000,mat,false),air=new Batch(5200,mat),light=new Batch(1600,bright);
 const sky=$('sky'),fogColor=new T.Color(),dayColor=new T.Color(0xf8f3e9),wetColor=new T.Color(0xcfd8d5),darkColor=new T.Color(0x262932);
 const field=new T.Vector3(),cutaway=new T.Vector3();
 land.layer=1;
@@ -26,7 +26,12 @@ function inside(x,z){
 function shapeHeight(x,z){
  let h=bank(x);
  for(let j=0;j<C.summits.length;j++){
-  let k=C.summits[j];const a=abs(x-k[0]),b=abs(z-k[1]);h+=max(0,1-(max(a,b)+.44*min(a,b)+sin(x*.34+z*.25))/k[2])*k[3]
+  const k=C.summits[j],a=abs(x-k[0]),b=abs(z-k[1])*(k[5]||1);
+  const d=max(a,b)+.44*min(a,b);
+  // Twenty-three folds have to cost what two used to, so a ridge that cannot
+  // reach this cell is skipped before it is allowed to pay for its sine.
+  if(d>k[2]+1.2)continue;
+  h+=max(0,1-(d+sin(x*.34+z*.25+(k[4]||0)*2.3))/k[2])*k[3]
  }
  for(let j=0;j<5;j++){
   const v=C.towns[j];let d=abs(x-v[0]-16)+abs(z-v[1]+12);
@@ -35,7 +40,7 @@ function shapeHeight(x,z){
  return h
 }
 function height(x,z){
- if(x<0||x>312)return shapeHeight(x,z);
+ if(x<C.bounds[0]||x>C.bounds[1])return shapeHeight(x,z);
  const X=floor(x/5)*5,Z=floor(z/5)*5,u=(x-X)/5,v=(z-Z)/5;
  const a=shapeHeight(X,Z),b=shapeHeight(X+5,Z+5);
  return u>v?a*(1-u)+b*v+shapeHeight(X+5,Z)*(u-v):a*(1-v)+b*u+shapeHeight(X,Z+5)*(v-u)
@@ -239,8 +244,8 @@ function terrain(){
    else if(n<.22)land.quad(0xb4bfaa,x,l+.026,z,X,a+.026,z,X,a+.026,z+.26,x,l+.026,z+.26)
   }
   if(cold&&abs(l-e)>1){
-   for(let j=1;j<4;j++){
-    let t=j/4,y=l+(f-l)*t,Y=a+(e-a)*t;
+   for(let j=1;j<3;j++){
+    let t=j/3,y=l+(f-l)*t,Y=a+(e-a)*t;
     land.quad(0xffffff,x,y+.055,z+d*t,X,Y+.055,z+d*t,X,Y+.12,z+d*t,x,y+.12,z+d*t)
    }
   }
@@ -412,7 +417,7 @@ function signs(){
  }
 }
 function scenery(){
- if(refresh||lastTier!==tier||hypot(lastX-H.x,lastZ-H.z)>5)terrain();
+ if(refresh||lastTier!==tier||hypot(lastX-H.x,lastZ-H.z)>5)if(refresh||lastTier!==tier||hypot(lastX-H.x,lastZ-H.z)>5)terrain();
  air.n=light.n=actors.n=edges.n=shadow.n=0;
  const t=S.time%C.day,fade=clamp(min(t,C.dusk-t)/C.fade,0,1);
  field.set(H.x,night?1:0,H.z);
