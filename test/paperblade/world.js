@@ -53,7 +53,7 @@ function makeProps(){
  }
 }
 let lastX=Infinity,lastZ=Infinity,lastTier=-1,refresh=true;
-const straw=0xffe5b7,umber=0x998775,ruby=0xac725d,inkBlue=0x506c79,cream=0xf4ebd9,reed=0x8c9b8e;
+const straw=0xffe5b7,umber=0x998775,ruby=0xac725d,inkBlue=0x506c79,cream=0xf4ebd9,reed=0x8c9b8e,paperLeaf=0xdce5d6;
 function panel(b,k,x,y,z,w,h,d){
  b.quad(k,x-w,y,z-d,x+w,y,z+d,x+w,y+h,z+d,x-w,y+h,z-d);
  // Every standing sheet is a piece of cut paper: a lit rim along the top and a
@@ -68,6 +68,15 @@ function pole(b,k,x,y,z,h,w=.07){
 }
 function flat(b,k,x,y,z,w,d){
  b.quad(k,x-w,y,z-d,x+w,y,z-d,x+w,y,z+d,x-w,y,z+d)
+}
+// Grass reads as paper only if it is a cut sheet with a torn notch along its top
+// edge instead of a painted triangle, so each blade is a narrow quad plus one
+// notch triangle. Two triangles per blade keeps a three-blade tuft inside the
+// vertex budget the old three flat triangles already used.
+function blade(b,k,x,y,z,h,lean,seed){
+ const w=.072+seed*.045,tz=z-.016,tx=x+lean,tz2=tz-.012;
+ b.quad(k,x-w,y,z,x+w,y,z,tx+w*.28,y+h,tz2,tx-w*.40,y+h,tz2);
+ b.tri(dim(k,.86),tx-w*.40,y+h,tz2,tx+w*.28,y+h,tz2,tx-w*.06,y+h*.87,tz2-.014)
 }
 // A wall only reads as a cut sheet once its rim escapes the straight line, so
 // the three visible borders are handed to the same torn-strip builder the roofs
@@ -219,9 +228,16 @@ function terrain(){
  for(let x=x0;x<endX;x+=d)for(let z=z0;z<endZ;z+=d){
   const X=min(b[1],x+d),Z=min(b[3],z+d),l=shapeHeight(x,z),a=shapeHeight(X,z),e=shapeHeight(X,Z),f=shapeHeight(x,Z);
   let n=rnd(x+z*349),cold=l>bank(x)+.3;
-  const k=cold?0xafc3bf:n>.68?0xc6d1c5:n>.34?0xd0d7c9:0xc5d0c2;
+  const k=cold?0xcfd9c7:n>.68?0xdde4d3:n>.34?0xe7ead9:0xd8ded0;
   land.tri(k,x,l,z,X,a,z,X,e,Z);
-  land.tri(cold?0x879e9e:0xcbd6c8,x,l,z,X,e,Z,x,f,Z);
+  land.tri(cold?0xb9c8bd:0xd3dac9,x,l,z,X,e,Z,x,f,Z);
+  // Two sheets of ground paper never meet flush: a lit lip of the lower sheet
+  // shows along one edge of every cell. Without it the ground is a painted
+  // green surface no matter what colour it is given.
+  if(!cold&&hypot(x-H.x,z-H.z)<42){
+   if(n>.62)land.quad(0xf7f2e3,x,l+.028,z,X,a+.028,z,X,a+.028,z+.32,x,l+.028,z+.32);
+   else if(n<.22)land.quad(0xb4bfaa,x,l+.026,z,X,a+.026,z,X,a+.026,z+.26,x,l+.026,z+.26)
+  }
   if(cold&&abs(l-e)>1){
    for(let j=1;j<4;j++){
     let t=j/4,y=l+(f-l)*t,Y=a+(e-a)*t;
@@ -411,13 +427,13 @@ function scenery(){
   const x=river(z)+(rnd(i)-.5)*width(z)*1.8;
   light.tri(0xffffff,x,.073,z,x+.13,.073,z,x+.03,.073,z+.85)
  }
- for(let i=0;i<140;i++){
-  const x=floor(H.x/6)*6+(rnd(i*5)-.5)*43,z=floor(H.z/6)*6+(rnd(i+4)-.5)*43;
+ for(let i=0;i<115;i++){
+  const x=floor(H.x/6)*6+(rnd(i*5)-.5)*40,z=floor(H.z/6)*6+(rnd(i+4)-.5)*40;
   if(abs(z-144)<2.7||abs(x-pathX(z))<2||abs(x-river(z))<width(z)||!inside(x,z))continue;
-  const y=height(x,z),f=sin(tick*2+x)*.14;
-  air.tri(reed,x-.18,y,z,x+.08,y,z-.1,x+f-.17,y+.51,z);
-  air.tri(0xd9e5d6,x-.12,y,z,x+.02,y,z-.07,x+f-.15,y+.42,z);
-  air.tri(straw,x-.02,y,z,x+.19,y,z+.04,x+.19+f,y+.32,z)
+  const y=height(x,z),f=sin(tick*2+x)*.13;
+  blade(air,reed,x,y,z,.53+f*.7,f*.85,rnd(i*3));
+  blade(air,paperLeaf,x+.035,y,z-.03,.45+f*.6,-f*.65,rnd(i*7));
+  blade(air,straw,x-.045,y,z+.025,.38+f*.5,f*1.15,rnd(i*11))
  }
  // Little clusters along the ribbon road, rooted in fixed world positions.
  if(abs(H.x-pathX(H.z))<16)for(let q=-5;q<=5;q++){
