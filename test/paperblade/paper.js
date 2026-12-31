@@ -139,6 +139,8 @@ function bake(a){
   function add(p,k,z=0,thick=0,side=0,cut=true){
    if(cut)for(const l of part.cuts){p=clipped(p,l,l.keep);if(!p)return}
    if(!p||p.length<3)return;
+   // A hair of irregularity along the contour: hand-cut edges, never a lathed board.
+   p=p.map((v,j)=>[v[0]+(rnd(j*7.13+part.i*31.7+.5)-.5)*.0017,v[1]+(rnd(j*3.71+part.i*17.3+2.2)-.5)*.0017]);
    if(thick){
     const sh=new T.Shape();sh.moveTo(...p[0]);for(let j=1;j<p.length;j++)sh.lineTo(...p[j]);sh.closePath();
     const g=new T.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:false,steps:1,curveSegments:1});
@@ -207,20 +209,20 @@ function sheetPose(a,x,y,z){
  const moving=a.walk&&!dead&&!prone;
  const wave=moving?sin(a.phase*PI):0,breathe=dead||prone?0:sin(tick*2.6+a.id)*.008;
  const strafe=moving&&hero?sin(strideYaw-a.a):0,run=moving&&hero?cos(strideYaw-a.a):1;
- const bend=(prone||dead)?0:beat.bend+wave*wave*.032+(ready?.035:0);
+ const bend=(prone||dead)?0:beat.bend+wave*wave*.047+(ready?.035:0);
  const twist=beat.twist+wave*.12*run+turn*.31+(ready&&hero?.09*hand:0);
  const facing=a.a+twist,fc=cos(facing),fs=sin(facing);
  const head=a.a+turn*.83+twist*.29,hc=cos(head),hs=sin(head);
  const ca=cos(a.a),sa=sin(a.a);
- const drift=wave*.044+beat.sway+strafe*.052+turn*.061;
+ const drift=wave*.058+beat.sway+strafe*.058+turn*.061;
  for(let i=0;i<5;i++){
   const g=a.model[i],sign=i%2?-1:1,arm=i===1||i===2,leg=i>2;
   const step=wave*sign;
   let angleZ=0,lift=0,forward=0,across=0;
   if(arm){
    const weapon=sign===hand,carry=ready&&weapon;
-   angleZ=sign*((carry?.16:.018)+step*.12*run+(weapon?beat.raise:beat.counter)+a.air*.31);
-   forward=-.22*step*run+(carry?.095:0)+(weapon?beat.reach:-.21*p);
+   angleZ=sign*((carry?.16:.052)+step*.20*run+(weapon?beat.raise:beat.counter)+a.air*.31);
+   forward=-.30*step*run+(carry?.095:0)+(weapon?beat.reach:-.21*p);
    if(ready&&!hero){
     angleZ=sign*(-.11+beat.load*.48+beat.push*.12);
     forward=.18+.21*beat.push;
@@ -230,9 +232,9 @@ function sheetPose(a,x,y,z){
    if(prone){lift=across=0;angleZ=sign*(.77+sin(a.phase*PI)*sign*.47);forward=.3+.1*sin(a.phase*PI)*sign}
   }else if(leg){
    const side=sign*hand;
-   forward=step*.31*run+side*(p*.24+(ready?.076:0)+a.air*.2);
-   across=step*.23*strafe+sign*(p*.115+(ready?.045:0));
-   lift=(moving?max(0,cos(a.phase*PI)*sign)*.148:0)+a.air*(side>0?.21:.055)
+   forward=step*.40*run+side*(p*.24+(ready?.076:0)+a.air*.2);
+   across=step*.26*strafe+sign*(p*.115+(ready?.045:0));
+   lift=(moving?max(0,cos(a.phase*PI)*sign)*.185:0)+a.air*(side>0?.21:.055)
   }
   const s=sin(angleZ),c=cos(angleZ),u=C.pivots[i][0],v=C.pivots[i][1];
   const anchored=leg&&a.legs===1,bc=anchored?cos(a.anchor):ca,bs=anchored?sin(a.anchor):sa;
