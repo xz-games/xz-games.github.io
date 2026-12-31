@@ -14,49 +14,32 @@
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=8"></script>
+<script src="data.js?v=9"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(C.fov,1,C.near,C.far[0]);
-const sun=new T.DirectionalLight(0xfffdf9,.66),ambient=new T.AmbientLight(0xfffaf1,.46),fill=new T.DirectionalLight(0xf8f3ff,.26);
+const sun=new T.DirectionalLight(0xfffdf9,.74),ambient=new T.AmbientLight(0xfffaf1,.39),fill=new T.DirectionalLight(0xf8f3ff,.22);
 sun.position.set(-5,8,5);fill.position.set(6.5,3.4,-7);
 sun.castShadow=false;fill.castShadow=false;
 scene.add(sun,ambient,fill);
-scene.fog=new T.Fog(0xf6f1e6,20,C.far[0]);
+scene.fog=new T.Fog(0xf6f1e6,32,C.far[0]);
 function grain(n){
  const a=document.createElement('canvas');a.width=a.height=n;
  const g=a.getContext('2d'),img=g.createImageData(n,n);
+ // Nearly clean stock. Paper reads as paper from its cut edge, not its surface,
+ // so the face stays almost one flat tone and only a few fibres survive.
  for(let j=0;j<n*n;j++){
-  const r=clamp(239+(random()+random()-1)*37,0,255);
+  const r=clamp(250+(random()+random()-1)*5,0,255);
   img.data[j*4]=r;img.data[j*4+1]=r;img.data[j*4+2]=r;img.data[j*4+3]=255
  }
  g.putImageData(img,0,0);
- // Broad cloudy unevenness: hand-pulled sheets never dry to one flat tone.
- for(let i=0;i<7;i++){
-  const cx=n*(.14+.72*random()),cy=n*(.14+.72*random()),rr=n*(.13+random()*.31);
-  const gg=g.createRadialGradient(cx,cy,rr*.08,cx,cy,rr);
-  gg.addColorStop(0,i%2?'rgba(255,255,255,0.11)':'rgba(118,96,62,0.065)');
-  gg.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle=gg;g.fillRect(0,0,n,n)
- }
- // Two lengths of pulp fibres, drawn once and shared by every sheet.
  g.lineCap='round';
- for(let i=0;i<n*6;i++){
-  const x=random()*n,y=random()*n,l=(.002+random()**4*.046)*n,d=random()*PI;
-  g.strokeStyle=i%3?'#fffef57f':'#7769523d';
-  g.lineWidth=max(.46,n*.0014);g.beginPath();g.moveTo(x,y);
+ for(let i=0;i<n*.2;i++){
+  const x=random()*n,y=random()*n,l=(.002+random()**4*.05)*n,d=random()*PI;
+  g.strokeStyle=i%3?'#fffef510':'#7d6f520e';
+  g.lineWidth=max(.4,n*.0012);g.beginPath();g.moveTo(x,y);
   g.quadraticCurveTo(x+l*.5*cos(d+.26),y+l*.5*sin(d+.26),x+l*cos(d),y+l*sin(d));g.stroke()
- }
- // Pressed streaks and torn flecks at a second, coarser scale.
- for(let i=0;i<n*1.4;i++){
-  const x=rnd(i*3)*n,y=rnd(i*8)*n;
-  g.fillStyle=i%3?'#63512c17':'#fffef7a5';
-  g.beginPath();g.ellipse(x,y,.004*n*rnd(i)+.38,n*.00135+.16,i*3.48,0,TAU);g.fill()
- }
- for(let i=0;i<28;i++){
-  const y=rnd(i*37)*n;g.strokeStyle=i%2?'#8067440a':'#ffffff22';g.lineWidth=n*.0038;
-  g.beginPath();g.moveTo(0,y);g.quadraticCurveTo(n*.46,y+n*.016,n,y);g.stroke()
  }
  const t=new T.CanvasTexture(a);t.wrapS=t.wrapT=T.RepeatWrapping;
  t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());return t;
@@ -103,9 +86,9 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=8"></script>
-<script src="world.js?v=5"></script>
-<script src="combat.js?v=8"></script>
+<script src="paper.js?v=9"></script>
+<script src="world.js?v=9"></script>
+<script src="combat.js?v=9"></script>
 <script src="economy.js?v=5"></script>
 <script src="save.js?v=5"></script>
 <script src="game.js?v=5"></script>
