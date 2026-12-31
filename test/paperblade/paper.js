@@ -258,9 +258,12 @@ function bake(a){
    // Trousers. The legs are separate sheets, so the robe below the sash has to
    // be painted onto them or it would not move with the stride. Split into two
    // bands so the knee still folds instead of dragging one rigid rectangle.
+   const grm=(a===H?(S&&S.gear?S.gear.armor|0:2):2);
+   if(grm>0){
    card(u,.300,.158,.300,3+i,0xe6e1d4,.0122);
    card(u,.148,.158,.156,9+i,0xddd8ca,.0124);
    card(u,.118,.172,.034,15+i,0xa79e8b,.0128);
+   }
    // Horizontal folds across the trouser: creases, not a printed stripe.
    paint(rect(u-.003,.300,.164,.0055),0xa79e8b,.0130);
    paint(rect(u-.003,.148,.164,.0055),0xa79e8b,.0130)
@@ -272,7 +275,7 @@ function bake(a){
    // reading as flat sticks when the figure is only 40 pixels tall.
    card(s*.300-.050,.624,.100,.082,21+i,dim(skin,.912),.0086);
    card(s*.300-.050,.700,.100,.013,27+i,dim(skin,.84),.0092);
-   cardBand(s*.198,.938,s*.242,.758,.072,33+i,0xdad4c5,.0076)
+   if(a===H?(S&&S.gear?S.gear.armor|0:2):2)cardBand(s*.198,.938,s*.242,.758,.072,33+i,0xdad4c5,.0076)
   }
   if(i===0){
    // A robe front. Two bands run from the collarbones down to the sash, the way
@@ -291,9 +294,10 @@ function bake(a){
    paint(rect(-.0035,.690,.007,.212),dim(skin,.925),.0066,0);
    // The gap under the chin is what separates the head sheet from the body one.
    paint(rect(-.068,1.176,.136,.015),dim(skin,.855),.0080,0);
-   // The helmet is a paper shell dropped over the head, not a band printed on a
-   // circle. Four large pieces hold it: the front dome, the back shell, a pair
-   // of ear flaps and the strap under the chin. Big shapes, no hairline detail.
+   // Unarmoured, the head is a bare sheet: no kabuto, no side boards, no sash.
+   // The armour is bought in a village and laced on over the head.
+   const grm=(a===H?(S&&S.gear?S.gear.armor|0:2):2);
+   if(grm>0){
    // ---- a paper kabuto: bowl, brow visor, horns, flared side boards, strap.
    // Every piece is nearly white paper; the folds, not the paint, draw the shape.
    cardPoly(dome(0,1.452,.218,.170,8),81,0xe3ded0,.0092,1);
@@ -319,6 +323,7 @@ function bake(a){
    // several sheets layered on top of one another.
    card(-.172,.598,.344,.068,71,0xa79e8b,.0075);
    card(-.028,.598,.056,.068,77,0xb2ab99,.0095);
+   }
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
     const x=s*.073;
