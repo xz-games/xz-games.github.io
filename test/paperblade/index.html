@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 <title>PAPERBLADE · 纸刃</title>
 </head>
 <body>
@@ -12,10 +12,11 @@
 <div id="far" aria-hidden="true"></div>
 <canvas id="view"></canvas>
 <header><button id="menu"><b></b><span id="place"></span></button><button id="sound"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M15.5 9a4.3 4.3 0 0 1 0 6M18.5 6a8.4 8.4 0 0 1 0 12"/><path id="muteX" d="m16 10 5 5m0-5-5 5"/></svg></button><span id="compass"></span><output id="fps" aria-live="off"></output></header>
+<div id="tags" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=13"></script>
+<script src="data.js?v=14"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
@@ -78,6 +79,7 @@ function frame(now){
  update(dt);
  if(paused)return;
  renderer.render(scene,camera);
+ nameTags();
  raf=requestAnimationFrame(frame);
 }
 function resume(){
@@ -87,11 +89,11 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=13"></script>
-<script src="world.js?v=13"></script>
-<script src="combat.js?v=13"></script>
+<script src="paper.js?v=14"></script>
+<script src="world.js?v=14"></script>
+<script src="combat.js?v=14"></script>
 <script src="economy.js?v=5"></script>
 <script src="save.js?v=5"></script>
-<script src="game.js?v=13"></script>
+<script src="game.js?v=14"></script>
 </body>
 </html>
