@@ -1,0 +1,433 @@
+'use strict';
+let sound,master;
+function unlock(){
+ if(!sound){
+  const Engine=window.AudioContext||window.webkitAudioContext;if(!Engine)return;
+  sound=new Engine();master=sound.createGain();master.gain.value=.26;master.connect(sound.destination)
+ }
+ if(sound.state==='suspended')sound.resume()
+}
+function tone(i,d){
+ if(!sound||d>C.hearing||document.hidden)return;
+ const t=sound.currentTime,osc=sound.createOscillator(),gain=sound.createGain();
+ const f=C.audio[i],len=i===8?.46:i===5?.24:.116;
+ osc.type=i===6?'sine':i===2||i===0?'sawtooth':'triangle';
+ osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*(i===6?1.6:.28),t+len);
+ gain.gain.setValueAtTime((i===1?.15:.34)/(1+d*.19),t);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+ osc.connect(gain);gain.connect(master);osc.start(t);osc.stop(t+len)
+}
+function populate(c){
+ if(c.ash)return;
+ c.clear=false;c.returns=0;
+ if(!c.noMedic&&!S.people.some(a=>a.alive&&a.role==='sewer'&&a.home===c.i))
+  addPerson('sewer',c.x+3,c.z-2.6,c.i);
+ if(c.i===5){
+  if(!S.bossDead)addPerson('boss',c.x,c.z,c.i,5)
+ }else{
+  const n=C.campForce+floor(c.i/2);
+  for(let j=0;j<n;j++)addPerson('raider',c.x+(j-1)*2.4,c.z+j%2*2,c.i,1+(c.i+j)%5);
+  S.villages[c.i].freed=false
+ }
+ refresh=true
+}
+function shift(a,dx,dz){
+ const x=a.x+dx,z=a.z+dz;
+ if(!inside(x,z))return false;
+ a.x=x;a.z=z;a.y=groundAt(x,z);return true
+}
+function stepTo(a,x,z,speed,dt,face=true){
+ let dx=x-a.x,dz=z-a.z,d=hypot(dx,dz);
+ if(a.legs===0||a.role==='boss'&&a.legs<2||d<.06||a.stuck||a.repair||a.swing){a.walk=false;return}
+ const dir=atan2(dx,-dz);
+ if(face){
+  a.a=a.legs===2?dir:a.anchor+clamp(wrap(dir-a.anchor),-C.twist,C.twist)
+ }
+ const old=floor(a.phase);
+ a.phase+=dt/C.step;
+ const stride=min(d,dt*speed*(a.legs===1?C.legLoss:1)*(1-C.boost*cos(a.phase*TAU)));
+ a.walk=shift(a,dx/d*stride,dz/d*stride);
+ if(old!==floor(a.phase))tone(1,dist(a,H))
+}
+function stopWalk(){H.walk=false;H.goal=false;H.phase=0}
+function heroStep(dt){
+ if(!H.alive){H.fall+=dt;if(H.fall>=C.wind+.7)respawn();return}
+ actionStep(H,dt);
+ if(H.torch)H.torch=raining?0:max(0,H.torch-dt);
+ if(H.repair||grabbed){stopWalk();return}
+ if(H.goal&&H.legs&&H.swing<=0&&!H.duck){
+  const dx=H.tx-H.x,dz=H.tz-H.z;
+  if(hypot(dx,dz)<C.rest)stopWalk();
+  else{
+   const upstream=abs(dz)>abs(dx)?dz<0:dx>0;
+   const v=C.route/(upstream?C.uphill:C.downhill);
+   stepTo(H,H.tx,H.tz,v,dt,false);if(!H.walk)stopWalk()
+  }
+ }else H.walk=false;
+ collect()
+}
+function campCount(c){
+ let fighters=0;
+ for(let j=0;j<S.people.length;j++){
+  const a=S.people[j];
+  if(a.alive&&a.home===c.i&&(a.role==='boss'||a.role==='raider'))fighters++
+ }
+ return fighters
+}
+function requestAid(c){
+ c.alert=C.alarm;
+ for(let j=0;j<S.camps.length;j++){
+  const o=S.camps[j];if(o!==c&&!o.ash&&!o.clear&&dist(o,c)<C.active)o.call=c.i
+ }
+}
+function doctorAI(a,b,dt){
+ if(a.role==='boss'||b.ash||b.noMedic||!a.hurt||a.repair)return false;
+ if(a.alive&&!a.saved&&hostile(a)){
+  for(let i=S.loot.length-1;i>=0;i--){
+   let l=S.loot[i];
+   if(l.owner===a.id&&dist(a,l)<2&&dist(H,l)>C.loot){a.saved=l.part;S.loot.splice(i,1);break}
+  }
+ }
+ if(a.legs===2&&a.hands===2&&dist(H,a)<4)return false;
+ const x=b.x+(hostile(a)?3:-2.9),z=b.z+(hostile(a)?-2:1);
+ if(hypot(a.x-x,a.z-z)<C.aidRadius||a.legs===0&&dist(a,b)<C.visit){
+  a.walk=false;return startRepair(a,b)
+ }
+ if(!a.legs||!b.stock[0]&&!b.stock[5])return false;
+ stepTo(a,x,z,C.pace,dt);return true
+}
+function civilian(a,dt){
+ const v=S.villages[a.home];
+ if(a.role==='cart'){
+  const target=S.villages[a.route];
+  if(dist(a,target)<2){
+   target.cutoff=false;target.sales+=max(1,floor(v.cash/7));
+   restock(target,true);target.cash+=2;a.route=a.home;a.home=target.i;return
+  }
+  stepTo(a,target.x,target.z,C.pace,dt);return
+ }
+ if(doctorAI(a,v,dt))return;
+ if(v.raid||v.fire){
+  stepTo(a,v.x-7,v.z+(a.id%2?-4:4),C.pace,dt);return
+ }
+ if(dist(a,H)<3){a.a=angle(a,H);a.walk=false;return}
+ if(a.wait>0)return;
+ let n=floor(S.time/12)+a.id,X=v.x+(rnd(n)-.5)*5,Z=v.z+(rnd(n*7)-.5)*8;
+ if(hypot(X-a.x,Z-a.z)<.3){a.wait=3;a.walk=false}
+ else stepTo(a,X,Z,.78,dt)
+}
+function targetFor(a){
+ if(a.raid<0||S.won)return H;
+ let out=H,d=dist(H,a);
+ for(let i=0;i<S.people.length;i++){
+  const b=S.people[i];if(!b.alive||hostile(b)||b===a)continue;
+  if(a.ambush&&b.role!=='cart')continue;
+  if(dist(a,b)<d){d=dist(a,b);out=b}
+ }
+ return out
+}
+function bossAI(a,d,dt){
+ if(!a.hands||a.flying||a.stuck)return;
+ a.a=angle(a,H);
+ if(a.hands===1){if(d<C.clash)begin(a,'single',H);else stepTo(a,H.x,H.z,C.pace,dt);return}
+ let n=giantMoves[a.chain%4];
+ if(n==='grip'&&d>1.55||n==='sweep'&&d>C.sweep){
+  if(a.legs===2){stepTo(a,H.x,H.z,C.pace,dt);return}
+  n='spin'
+ }
+ begin(a,n,H);a.chain++
+}
+function enemy(a,dt){
+ const c=S.camps[a.home],d=dist(a,H);a.walk=false;
+ if(a.swing||a.stuck||a.wait||a.repair||a.empty)return;
+ if(a.role==='boss'){
+  if(d<C.patrol&&H.alive)bossAI(a,d,dt);return
+ }
+ if(doctorAI(a,c,dt))return;
+ const b=targetFor(a),r=dist(a,b),reach=a.rank===5?C.bow:C.clash;
+ let known=b.alive&&r<(night&&!H.torch?C.night:C.notice)+(a.anger||c.grudge?6:0);
+ if(a.raid>=0&&!known){
+  const v=S.villages[a.raid];
+  if(a.ambush){
+   if(!night&&S.time>a.until){a.ambush=false;a.raid=-1;return}
+   stepTo(a,v.x+1,v.z+22,C.pace,dt);return
+  }
+  if(dist(a,v)>3)stepTo(a,v.x,v.z,C.pace,dt);
+  else{
+   v.raid=true;
+   const count=night?1:3;
+   for(let j=0;j<count;j++){
+    const i=floor(random()*9);
+    if(v.stock[i]){v.stock[i]--;c.stock[i]++}
+   }
+   v.cash=max(0,v.cash-count*3);v.robbed=true;v.gift=0;
+   if(!raining&&random()<C.spark*.55)v.fire=C.burn;
+   a.raid=-1;a.wait=1;refresh=true
+  }
+  return
+ }
+ if(!known&&!a.anger&&c.call!==undefined){
+  const aid=S.camps[c.call];if(aid.alert>0&&campCount(c)>1&&a.rank%2===0){
+   stepTo(a,aid.x,aid.z,C.pace,dt);return
+  }
+ }
+ if(!known&&!c.revenge&&!S.won&&!a.anger){
+  const phase=tick*.13+a.id;
+  if(dist(a,c)>5)stepTo(a,c.x+sin(phase)*3,c.z+cos(phase)*3,C.pace,dt);
+  else a.a=phase;return
+ }
+ if(!b.alive||b.immune>0)return;
+ if(!c.alert)requestAid(c);
+ const dir=angle(a,b);a.a=a.legs===2?dir:a.legs?a.anchor+clamp(wrap(dir-a.anchor),-C.twist,C.twist):a.a;
+ let friends=0;
+ for(let j=0;j<S.people.length;j++){
+  const q=S.people[j];
+  if(q!==a&&q.role==='raider'&&q.alive&&!q.repair&&dist(a,q)<C.notice)friends++
+ }
+ if(!a.hands||!friends&&!c.grudge&&!c.revenge&&!a.anger&&!S.won&&b===H&&a.legs){
+  const k=angle(b,a)+.83;
+  stepTo(a,b.x+sin(k)*6,b.z-cos(k)*6,C.pace,dt,false);return
+ }
+ if(a.rank===3&&cos(b.a-angle(b,a))>-.48&&r<6&&r>1.1){
+  const k=angle(b,a)+.87;
+  stepTo(a,b.x+sin(k)*2.2,b.z-cos(k)*2.2,C.pace*1.34,dt,false);return
+ }
+ if(r>reach){stepTo(a,b.x,b.z,C.pace,dt);return}
+ if(abs(wrap(dir-a.a))>.9||!a.hands)return;
+ a.combo=a.rank===2?1:0;
+ begin(a,a.rank===2?'twice':a.rank===4?'charge':a.rank===5?'throw':'snip',b)
+}
+function raidEvent(){
+ const i=floor(random()*5),v=S.villages[i],c=S.camps[i];
+ if(S.won||c.clear||c.ash||v.freed||v.ash||dist(H,c)>C.active)return;
+ let dispatched=0,ambush=random()<(night?C.nightRaid:C.dayRaid);
+ let victim=i;
+ if(!S.won&&(v.defended>1&&dist(H,v)<C.visit)){
+  const j=i===4?3:i===3?(random()<.5?0:2):i;
+  if(!S.villages[j].freed)victim=j
+ }
+ for(let k=0;k<S.people.length&&dispatched<C.swarm;k++){
+  const a=S.people[k];
+  if(a.alive&&a.home===i&&a.role==='raider'&&!a.swing&&!a.hurt&&a.raid<0){
+   if(S.won)a.anger=true;
+   else{a.raid=victim;a.ambush=ambush;a.until=S.time+C.raid}
+   dispatched++
+  }
+ }
+ if(dispatched&&!ambush&&!S.won){
+  S.villages[victim].raid=true;toast(L('raid')+' · '+L('region')[victim])
+ }
+}
+function monitor(){
+ let total=0;
+ for(let i=0;i<6;i++){
+  const c=S.camps[i],v=S.villages[i];
+  if(!c.clear&&campCount(c)===0){
+   c.clear=true;c.returns=S.time+C.rebuild;refresh=true;
+   if(v){v.freed=true;if(dist(H,c)<C.visit){defend(v);toast(L('freed')+' · '+L('region')[i])}}
+  }
+  if(i!==5&&c.clear&&!c.ash&&!c.noMedic&&S.time>c.returns&&dist(c,H)>C.visit&&dist(c,H)<C.active){
+   populate(c);toast(L('return')+' · '+L('region')[i])
+  }
+  if(v){
+   if(v.freed)total++;
+   if(dist(H,v)>C.active)continue;
+   let fighters=0,injured=0;
+   for(let j=0;j<S.people.length;j++){
+    const a=S.people[j];if(!a.alive)continue;
+    if(a.raid===i&&!a.ambush)fighters++;
+    if(!hostile(a)&&a.home===i&&a.hurt)injured++
+   }
+   v.injured=injured;
+   if(v.raid&&!fighters){if(dist(H,v)<C.visit&&!v.robbed)defend(v);else v.raid=false}
+  }
+ }
+ if(total===5&&!S.won&&H.alive){
+  S.won=true;
+  for(let n=0;n<S.people.length;n++)if(hostile(S.people[n]))S.people[n].raid=-1;
+  S.post=S.time+C.rebuild;record('win');writeSave();toast(L('win'));showBook(2)
+ }
+ if(S.won&&S.time>=S.post){
+  const v=S.villages[floor(random()*5)],x=v.x+25,z=v.z+15;
+  const i=S.camps.length;
+  const c={i,x,z,stock:[1,1,0,0,0,0,0,0,1],grudge:true,noMedic:true,clear:false,ash:false,alert:0,fire:0,returns:0,revenge:true,zone:v.i};
+  if(v.freed){S.camps.push(c);v.freed=false;addPerson('raider',x,z,i,5);addPerson('raider',x+1,z,i,3);toast(L('return'))}
+  S.post=S.time+C.rebuild
+ }
+ for(let i=6;i<S.camps.length;i++){
+  const c=S.camps[i];if(!c.clear&&!campCount(c)){c.clear=true;S.villages[c.zone].freed=true}
+ }
+}
+function kindle(kind){
+ if(raining){message=L('water');return false}
+ const c=nearCamp(H.x,H.z,C.fire),v=nearTown(H.x,H.z,C.fire);
+ const p=nearest(S.loot,H.x,H.z,C.fire);
+ const b=c||v;
+ if(kind!=='torch'&&(!b||b.ash||b.fire)&&!p)return false;
+ if(!S.flint){if(!consume(4))return false;S.flint=C.charge}
+ S.flint--;
+ if(kind==='torch')H.torch=C.torchTime;
+ else if(b&&!b.ash&&!b.fire){
+  b.fire=C.burn;S.hate+=2;
+  for(let j=0;j<S.camps.length;j++)S.camps[j].grudge=true
+ }else S.loot.splice(S.loot.indexOf(p),1);
+ tone(8,0);return true
+}
+function burn(b,dt){
+ if(!b.fire)return;
+ if(raining){b.fire=0;return}
+ b.fire=max(0,b.fire-dt);
+ if(b.fire)return;
+ b.ash=true;b.noMedic=true;refresh=true;
+ if(b.cash!==undefined){b.cash=0;b.gift=0;b.stock.fill(0)}
+ for(let j=-1;j<S.people.length;j++){
+  const a=j<0?H:S.people[j];if(!a.alive)continue;
+  const r=dist(a,b);
+  if(r<C.fire){
+   if(a.role==='boss'){a.stuck=2;continue}
+   die(a,4,H);
+   if(a===H)a.log.push({singe:true,x:-.22,y:.6,len:.41,ang:0,n:a.log.length+1,i:0})
+  }else if(r<C.fire+2){a.log.push({singe:true,x:-.22,y:.6,len:.41,ang:0,n:a.log.length+1,i:0});invalidate(a)}
+ }
+ for(let i=S.loot.length-1;i>=0;i--)if(dist(S.loot[i],b)<C.fire)S.loot.splice(i,1);
+ if(random()<C.spark){
+  const p=nearest(S.props,b.x,b.z,30);if(p){p.gone=true;scatter(p.x,p.z)}
+  S.charred.push({x:b.x+9,z:b.z+4});toast(L('smoke'))
+ }
+}
+function simulation(dt){
+ S.time+=dt;night=S.time%C.day>=C.dusk;
+ if(S.time>S.nextWeather){S.nextWeather=S.time+C.weather;S.rain=random()<C.shower}
+ raining=S.rain;
+ if(S.time>S.nextRaid){raidEvent();S.nextRaid=S.time+C.raid}
+ if(S.time>S.nextCart){
+  const road=C.roads[floor(random()*4)],v=S.villages[road[0]];
+  if(!v.ash&&dist(H,v)<C.active&&!S.people.some(a=>a.role==='cart'&&a.alive&&a.home===v.i)){
+   const a=addPerson('cart',v.x,v.z,v.i);a.route=road[1]
+  }
+  S.nextCart=S.time+C.caravan
+ }
+ if(S.time>S.nextShop){
+  for(let i=0;i<5;i++)if(dist(S.villages[i],H)<C.active)restock(S.villages[i]);
+  S.nextShop=S.time+C.shopCycle
+ }
+ for(let i=0;i<S.camps.length;i++){
+  const c=S.camps[i];c.alert=max(0,c.alert-dt);burn(c,dt);
+  if(i<5)burn(S.villages[i],dt)
+ }
+ heroStep(dt);
+ for(let i=S.people.length-1;i>=0;i--){
+  const a=S.people[i];
+  if(!a.alive){a.fall+=dt;if(a.fall>C.wind+.75)S.people.splice(i,1);continue}
+  if(dist(a,H)>C.active)continue;
+  actionStep(a,dt);if(medic(a)||a.repair||a.swing)continue;
+  if(hostile(a))enemy(a,dt);else civilian(a,dt)
+ }
+ flight(dt);
+ for(let i=0;i<loose.length;i++)loose[i].time-=dt;
+ for(let i=0;i<splinters.length;i++)splinters[i].time-=dt
+}
+let finger=null,xx,yy,when,origin,goal=0,drag=false,vertical=false,tapPending=false,tx,ty;
+const ray=new T.Vector3(),pick=new T.Vector3();
+function turnStep(dt){
+ if(!drag||vertical||!H.legs||H.repair||!H.alive||grabbed)return;
+ const speed=(H.legs===1?PI:TAU)*dt;
+ let yaw=H.a+clamp((goal-H.a)*(1-Math.exp(-dt/C.smooth)),-speed,speed);
+ H.a=H.legs===1?clamp(yaw,H.anchor-C.twist,H.anchor+C.twist):yaw
+}
+function stopTouch(){finger=null;drag=vertical=false}
+view.oncontextmenu=e=>e.preventDefault();
+view.onpointerdown=e=>{
+ if(paused||finger!==null||e.button!==0||!H.alive)return;
+ unlock();view.setPointerCapture(finger=e.pointerId);
+ xx=e.clientX;yy=e.clientY;when=performance.now();origin=goal=H.a
+};
+view.onpointermove=e=>{
+ if(e.pointerId!==finger)return;
+ const dx=e.clientX-xx,dy=e.clientY-yy;
+ if(!drag&&hypot(dx,dy)<C.swipe)return;
+ if(!drag)vertical=abs(dy)>abs(dx)*1.45;
+ drag=true;goal=origin+TAU*dx/view.clientWidth
+};
+view.onpointerup=e=>{
+ if(e.pointerId!==finger)return;
+ const span=(performance.now()-when)/1000,dy=e.clientY-yy;
+ if(!drag&&hypot(e.clientX-xx,dy)<C.swipe&&span<C.tap){tx=e.clientX;ty=e.clientY;tapPending=true}
+ else if(vertical&&abs(dy)>=C.vertical&&!H.repair&&!H.jump&&!H.swing&&!grabbed){
+  if(dy<0&&H.legs===2)H.jump=C.jump;else H.duck=C.duck
+ }else if(drag&&!vertical)turnStep(clamp((performance.now()-last)/1000,0,C.dt));
+ stopTouch()
+};
+view.onpointercancel=view.onlostpointercapture=e=>{if(e.pointerId===finger)stopTouch()};
+addEventListener('blur',stopTouch);
+function cameraStep(){
+ H.y=groundAt(H.x,H.z);
+ const s=sin(H.a),c=cos(H.a);
+ let back=C.view;
+ for(let j=.3;j<C.view;j+=.17){
+  if(height(H.x-s*j,H.z+c*j)>H.y+C.focus+j*(C.eye-C.focus)/C.view-.1){back=max(.82,j-.21);break}
+ }
+ const h=H.y+C.eye+H.air*.58;
+ const target=selectTarget();
+ cutaway.set(back-.16,H.y,target&&abs(wrap(angle(H,target)-H.a))<.23?1:0);
+ camera.position.set(H.x-s*back,h,H.z+c*back);
+ camera.rotation.set(-C.pitch*rad,-H.a,0,'YXZ');
+ camera.updateMatrixWorld()
+}
+function handleTap(){
+ tapPending=false;
+ if(!H.alive||H.repair)return;
+ const b=selectTarget();if(b){attack(b);return}
+ let best=null,r=C.range;
+ for(let i=0;i<S.props.length;i++){
+  const p=S.props[i],d=dist(H,p);
+  if(!p.gone&&d<=r&&abs(wrap(angle(H,p)-H.a))<=C.cone){best=p;r=d}
+ }
+ if(best){attack(null,best);return}
+ const nx=2*tx/view.clientWidth-1,ny=1-2*ty/view.clientHeight;
+ for(let i=0;i<S.people.length;i++){
+  const a=S.people[i];if(!a.alive||hostile(a)||dist(H,a)>6)continue;
+  pick.set(a.x,a.y+.92,a.z).project(camera);
+  if(pick.z<1&&abs(pick.x-nx)<.1&&abs(pick.y-ny)<.2){showBook(1);return}
+ }
+ ray.set(nx,ny,.5).unproject(camera).sub(camera.position).normalize();
+ let x=H.x,z=H.z,hit=false;
+ for(let d=.4;d<camera.far;d+=.19){
+  const X=camera.position.x+ray.x*d,Z=camera.position.z+ray.z*d;
+  if(!inside(X,Z))break;
+  x=X;z=Z;
+  if(camera.position.y+ray.y*d<=groundAt(x,z)){hit=true;break}
+ }
+ if(!hit||hypot(H.x-x,H.z-z)<C.rest||!H.legs){attack(null);return}
+ if(!grabbed){H.tx=x;H.tz=z;H.goal=true}
+}
+let nextHud=0,nextSave=0,nextCheck=0,nextSound=0;
+function hud(){
+ const v=nearTown(H.x,H.z),c=nearCamp(H.x,H.z);
+ $('menu').firstChild.textContent=L('seal');
+ const n=v?L('region')[v.i]:c?L(c.i===5?'boss':'camp'):L('region')[6];
+ $('place').innerHTML=n+hint(L('sky')[raining?2:night?1:0]+' · '+(floor(S.time/C.day)+1));
+ $('compass').textContent=L('heading')[(round(H.a*4/PI)%8+8)%8];
+ $('menu').title=L('book');
+ if(tick>=noticeUntil)$('toast').textContent='';
+ if(H.repair)$('toast').textContent=L('rest')+' · '+Math.ceil(H.repair);
+ if(grabbed)$('toast').textContent=L('flee');
+ if(tick>=nextSound){
+  const k=nearTown(H.x,H.z,45);if(k)tone(k.i===1?5:k.i===4?9:k.i===2?4:7,dist(k,H));
+  nextSound=tick+2.4
+ }
+}
+function update(dt){
+ if(paused)return;
+ tick+=dt;
+ if(finger!==null&&!drag&&(performance.now()-when)/1000>=C.hold){showBook(0);return}
+ if(tapPending)handleTap();
+ if(paused)return;
+ turnStep(dt);simulation(dt);
+ if(tick>=nextCheck){monitor();nextCheck=tick+C.alarmPeriod}
+ cameraStep();display();
+ if(tick>=nextHud){hud();nextHud=tick+C.hudInterval}
+ if(tick>=nextSave||dirty){writeSave();nextSave=tick+C.autoSave}
+}
+$('menu').onclick=()=>{unlock();showBook(0)};
+addEventListener('resize',()=>{resize();resume()});
+loadSave();resize();cameraStep();hud();resume();
