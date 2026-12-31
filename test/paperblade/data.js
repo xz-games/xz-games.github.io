@@ -41,7 +41,7 @@ const CONFIG={
  [[.19,.65],[.025,.6],[.07,.025],[.222,.025]]],
  ids:['body','LH','RH','LF','RF'],pivots:[[0,.65],[-.23,1.1],[.23,1.1],[-.12,.6],[.12,.6]],
  skins:[0xfdfaf3,0xfbf6ec,0xf3f7fa,0xfaf5ea],prime:0xfdfdfd,
- names:['hero','folk','healer','sewer','raider','cart','boss'],stepRate:2.4,handicap:.6,glueTime:3,guard:.14,
+ names:['hero','folk','healer','sewer','raider','cart','boss'],stepRate:2.4,handicap:.45,glueTime:3,guard:.14,
  audio:[420,95,190,580,112,220,820,180,62,300],wake:3,grass:14,beam:.18
 };
 const C=CONFIG;
