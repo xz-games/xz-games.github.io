@@ -221,7 +221,7 @@ function choose(a,b){
 }
 function begin(a,name,b){
  let m=C.moves[name];
- a.move=name;a.duration=a.swing=m[0];a.serial=++S.seq;a.done=false;
+ a.move=name;a.duration=a.swing=m[0]*(a===H?1:(C.foeSlow||1));a.serial=++S.seq;a.done=false;
  a.windup=a!==H;a.target=b?b.id:0;a.aim=b?angle(a,b):a.a;
  a.markX=b?b.x:a.x;a.markZ=b?b.z:a.z;a.heading=a.a;
  if(a===H){a.chain=tick-(a.chainAt??-9)<=C.chainHold?a.chain+1:1;a.chainAt=tick}
