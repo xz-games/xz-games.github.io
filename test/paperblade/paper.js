@@ -327,7 +327,13 @@ function sheetPose(a,x,y,z){
   }
  }
  if(dead||prone||!ready)return;
- if(hero)drawKatana(a,wrist,beat,hand);
+ if(hero){
+  drawKatana(a,wrist,beat,hand);
+  // The second blade is a real second weapon: lose either hand and that arm
+  // leaves both the model and the damage output, which is what makes losing the
+  // off hand feel like losing a blade instead of nothing.
+  if(a.parts[1].attached&&a.parts[2].attached)drawKatana(a,offhand,beat,-hand,true)
+ }
  else if(!(a.role==='boss'&&(a.move==='fall'||a.move==='spin')&&(a.windup||a.stuck>0||a.flying)))drawShears(a,wrist,offhand,beat,hand)
 }
 // A ripped strip has a ragged coloured edge and a thinner exposed pulp edge.
