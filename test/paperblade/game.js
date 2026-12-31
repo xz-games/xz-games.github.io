@@ -712,12 +712,26 @@ function handleTap(onlyStrike=false){
  }
 }
 let nextHud=0,nextSave=0,nextCheck=0,nextSound=0;
+// The nearest gang still holding a camp, put on the compass with a bearing
+// arrow. Without it the camps are invisible at range and the player has no way
+// of choosing a direction except by wandering into a raid.
+const arrows='↑↗→↘↓↙←↖';
+function gang(){
+ let best=null,bd=1e9;
+ for(const c of S.camps){
+  if(c.ash||c.clear)continue;
+  const d=dist(H,c);if(d<bd){bd=d;best=c}
+ }
+ if(!best)return '';
+ const rel=wrap(angle(H,best)-viewYaw()),i=(round(rel*4/PI)%8+8)%8;
+ return ' · '+arrows[i]+round(bd)
+}
 function hud(){
  const v=nearTown(H.x,H.z),c=nearCamp(H.x,H.z);
  $('menu').firstChild.textContent=L('seal');
  const n=v?L('region')[v.i]:c?L(c.i===5?'boss':'camp'):L('region')[6];
  $('place').innerHTML=n+hint(L('sky')[raining?2:night?1:0]+' · '+(floor(S.time/C.day)+1));
- $('compass').textContent=L('heading')[(round(viewYaw()*4/PI)%8+8)%8];
+ $('compass').textContent=L('heading')[(round(viewYaw()*4/PI)%8+8)%8]+gang();
  $('menu').title=L('book');
  if(tick>=noticeUntil)$('toast').textContent='';
  if(H.repair)$('toast').textContent=L('rest')+' · '+Math.ceil(H.repair);
