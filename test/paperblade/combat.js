@@ -192,11 +192,11 @@ function selectTarget(){
 function comboMove(a,b,d){
  const fresh=tick-(a.chainAt??-9)<=C.chainHold;
  let n=C.combo[(fresh?a.chain:0)%C.combo.length];
- const high=b.y>a.y+.16||b.air>.2;
+ const high=!!b&&(b.y>a.y+.16||b.air>.2);
  if(n==='draw'&&a.blade!=='sheath')n='point';
  if(n==='up'&&!high)n='chop';
- if(n==='rush'&&d<=.7)n='chop';
- if(n==='point'&&d<=C.short*.82)n='right';
+ if(n==='rush'&&(d<=.7||!b))n='chop';
+ if(n==='point'&&b&&d<=C.short*.82)n='right';
  if(n==='left'&&a.blade==='left')n='right';
  if(n==='right'&&a.blade==='right')n='left';
  if(a.hands<2&&(n==='draw'||n==='chop'))n='left';
@@ -204,10 +204,12 @@ function comboMove(a,b,d){
  return n
 }
 function choose(a,b){
- if(!b)return 'miss';
- const d=dist(a,b);
+ const d=b?dist(a,b):0;
  if(!a.hands)return 'push';
+ // Nothing in reach still swings through the chain, so the blade keeps
+ // flowing instead of collapsing into one flat whiff.
  if(a===H)return comboMove(a,b,d);
+ if(!b)return 'miss';
  let n=a.blade==='sheath'&&d<=C.nearCut?'draw':
  d<C.short?'push':d>C.reach?'rush':
  b.duck||b.repair||b.legs<2||b.y<a.y-.32?'down':
