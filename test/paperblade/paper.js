@@ -96,6 +96,11 @@ function invalidate(a){
  if(sewn.length>3){const old=sewn.shift();if(old.model)old.model=old.model.map(g=>g instanceof Float64Array?g:new Float64Array(g))}
 }
 function rect(u,v,w,h){return [[u,v],[u+w,v],[u+w,v+h],[u,v+h]]}
+function dome(cx,cy,rx,ry,flat,n){
+ const p=[[cx-rx,flat]];
+ for(let j=0;j<=n;j++){const a=-PI*j/n;p.push([cx+cos(a)*rx,cy+sin(a)*ry])}
+ p.push([cx+rx,flat]);return p
+}
 function band(u,v,U,V,w){
  const dx=U-u,dy=V-v,l=hypot(dx,dy)||1,nx=-dy/l*w*.5,ny=dx/l*w*.5;
  return [[u+nx,v+ny],[U+nx,V+ny],[U-nx,V-ny],[u-nx,v-ny]]
@@ -212,13 +217,13 @@ function bake(a){
    paint(segment({x:l.x,y:l.y,ang:l.ang,len:l.len},.0075),0xfffbf0,i?.0105:.0035,0)
   }
   if(i===3||i===4){
-   const s=i%2?-1:1,u=s>0?.028:-.202;
+   const s=i%2?-1:1,u=s>0?.036:-.194;
    // Trousers. The legs are separate sheets, so the robe below the sash has to
    // be painted onto them or it would not move with the stride. Split into two
    // bands so the knee still folds instead of dragging one rigid rectangle.
-   paint(rect(u,.300,.174,.300),0x3b3128,.0122,0);
-   paint(rect(u,.148,.174,.156),0x332a23,.0124,0);
-   paint(rect(u,.118,.174,.034),0x241e18,.0128,0)
+   paint(rect(u,.300,.158,.300),0x4a3d2f,.0122,0);
+   paint(rect(u,.148,.158,.156),0x40352a,.0124,0);
+   paint(rect(u,.118,.172,.034),0x241e18,.0128,0)
   }
   if(i===1||i===2){
    const s=i%2?-1:1;
@@ -246,15 +251,26 @@ function bake(a){
    paint(rect(-.0035,.690,.007,.212),dim(skin,.925),.0066,0);
    // The gap under the chin is what separates the head sheet from the body one.
    paint(rect(-.068,1.176,.136,.015),dim(skin,.855),.0080,0);
-   for(const s of [-1,1])paint(band(s*.072,1.168,s*.196,1.086,.014),dim(skin,.90),.0074,0);
-   // Two tails of the headband hang behind the shoulders and swing with the walk.
-   for(const s of [-1,1])paint(band(s*.148,1.462,s*.212,1.258,.028),0x3a3128,.0078,0);
-   // A sash and a headband sit a hair in front of the body sheet, so the
-   // figure reads as several sheets layered on top of one another.
+   // The helmet is a paper shell dropped over the head, not a band printed on a
+   // circle. Four large pieces hold it: the front dome, the back shell, a pair
+   // of ear flaps and the strap under the chin. Big shapes, no hairline detail.
+   paint(dome(0,1.446,.218,.170,18),0x4a4034,.0092,1);
+   paint(dome(0,1.446,.218,.026,18),0x7a6a51,.0102,1);
+   // The back of the shell stops above the nape, so a rim of bare head stays
+   // visible underneath it: that gap is what says "a shell put on over a head"
+   // instead of "this is the head, painted brown".
+   paint(dome(0,1.262,.226,.350,1.262,18),0x443a2f,.0090,-1);
+   paint(rect(-.226,1.252,.452,.022),0x6d5f49,.0096,-1);
+   paint(rect(-.005,1.250,.010,.340),0x2b241d,.0099,-1);
+   for(const s of [-1,1]){
+    paint(rect(s*.240-.030,1.208,.060,.212),0x3c332a,.0094,0);
+    paint(rect(s*.240-.030,1.208,.060,.020),0x2b241d,.0102,0)
+   }
+   paint(rect(-.108,1.186,.216,.020),0x2b241d,.0100,0);
+   // A sash sits a hair in front of the body sheet, so the figure reads as
+   // several sheets layered on top of one another.
    paint(rect(-.172,.598,.344,.068),0x3a3128,.0075,0);
    paint(rect(-.028,.598,.056,.068),0x241e18,.0095,0);
-   paint(rect(-.170,1.474,.340,.046),0x46392c,.0075,0);
-   paint(rect(-.170,1.474,.340,.012),0x2a2118,.0095,0);
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
     const x=s*.073;
