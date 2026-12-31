@@ -258,9 +258,12 @@ function bake(a){
    // Trousers. The legs are separate sheets, so the robe below the sash has to
    // be painted onto them or it would not move with the stride. Split into two
    // bands so the knee still folds instead of dragging one rigid rectangle.
-   card(u,.300,.158,.300,3+i,0x4a4136,.0122);
-   card(u,.148,.158,.156,9+i,0x41382e,.0124);
-   card(u,.118,.172,.034,15+i,0x4a4238,.0128)
+   card(u,.300,.158,.300,3+i,0xe6e1d4,.0122);
+   card(u,.148,.158,.156,9+i,0xddd8ca,.0124);
+   card(u,.118,.172,.034,15+i,0xa79e8b,.0128);
+   // Horizontal folds across the trouser: creases, not a printed stripe.
+   paint(rect(u-.003,.300,.164,.0055),0xa79e8b,.0130);
+   paint(rect(u-.003,.148,.164,.0055),0xa79e8b,.0130)
   }
   if(i===1||i===2){
    const s=i%2?-1:1;
@@ -269,19 +272,19 @@ function bake(a){
    // reading as flat sticks when the figure is only 40 pixels tall.
    card(s*.300-.050,.624,.100,.082,21+i,dim(skin,.912),.0086);
    card(s*.300-.050,.700,.100,.013,27+i,dim(skin,.84),.0092);
-   cardBand(s*.198,.938,s*.242,.758,.072,33+i,0x554a3d,.0076)
+   cardBand(s*.198,.938,s*.242,.758,.072,33+i,0xdad4c5,.0076)
   }
   if(i===0){
    // A robe front. Two bands run from the collarbones down to the sash, the way
    // a folded paper kimono overlaps, and a small knot sits where they meet.
    // Without them the torso is one blank sheet and reads as a mannequin.
-   cardBand(-.176,1.086,-.010,.812,.046,41,0xe4d8c2,.0082,1);
-   cardBand(.176,1.086,.010,.812,.046,47,0xd8cbb4,.0089,1);
-   card(-.026,.792,.052,.024,53,0x5e5344,.0096,1);
+   cardBand(-.176,1.086,-.010,.812,.046,41,0xdad4c5,.0082,1);
+   cardBand(.176,1.086,.010,.812,.046,47,0xd0cabb,.0089,1);
+   card(-.026,.792,.052,.024,53,0xd2ccbe,.0096,1);
    // The back of a robe has no collar, it has the knot of the sash holding it shut.
-   card(-.064,.596,.128,.092,59,0x5a4d3c,.0102,-1);
-   cardBand(-.052,.596,-.070,.442,.028,61,0x5a4d3c,.0094,-1);
-   cardBand(.052,.596,.070,.442,.028,67,0x5a4d3c,.0094,-1);
+   card(-.064,.596,.128,.092,59,0xc9c2b2,.0102,-1);
+   cardBand(-.052,.596,-.070,.442,.028,61,0xc9c2b2,.0094,-1);
+   cardBand(.052,.596,.070,.442,.028,67,0xc9c2b2,.0094,-1);
    // Fold creases. A sheet this large was folded flat before it was ever worn,
    // so two pale creases run down the middle of it.
    paint(rect(-.0035,1.060,.007,.216),dim(skin,.925),.0066,0);
@@ -291,23 +294,31 @@ function bake(a){
    // The helmet is a paper shell dropped over the head, not a band printed on a
    // circle. Four large pieces hold it: the front dome, the back shell, a pair
    // of ear flaps and the strap under the chin. Big shapes, no hairline detail.
-   cardPoly(dome(0,1.446,.218,.170,18),81,0x4a4136,.0092,1);
-   cardPoly(dome(0,1.446,.218,.026,18),83,0x6d6152,.0102,1);
-   // The back of the shell stops above the nape, so a rim of bare head stays
-   // visible underneath it: that gap is what says "a shell put on over a head"
-   // instead of "this is the head, painted brown".
-   cardPoly(dome(0,1.262,.226,.350,1.262,18),87,0x443b30,.0090,-1);
-   card(-.226,1.252,.452,.022,89,0x5e5344,.0096,-1);
-   card(-.005,1.250,.010,.340,91,0x4a4238,.0099,-1);
+   // ---- a paper kabuto: bowl, brow visor, horns, flared side boards, strap.
+   // Every piece is nearly white paper; the folds, not the paint, draw the shape.
+   cardPoly(dome(0,1.452,.218,.170,8),81,0xe3ded0,.0092,1);
+   cardPoly(dome(0,1.452,.218,.030,8),83,0xe9e3d3,.0102,1);
+   for(let j=-1;j<=1;j++)paint(rect(j*.058-.0035,1.476,.007,.092),0xa79e8b,.0104,1);
+   card(-.252,1.430,.504,.044,85,0xd4cebf,.0106,1);
+   card(-.252,1.430,.504,.010,84,0x9f9683,.0112,1);
    for(const s of [-1,1]){
-    card(s*.240-.030,1.208,.060,.212,93+s,0x50463a,.0094);
-    card(s*.240-.030,1.208,.060,.020,97+s,0x4a4238,.0102)
+    cardPoly([[s*.016,1.598],[s*.070,1.716],[s*.108,1.842],[s*.050,1.700]],97+s,0xe9e3d3,.0110,1);
+    cardPoly([[s*.016,1.598],[s*.050,1.700],[s*.108,1.842]],101+s,0xe3ded0,.0104,1)
    }
-   card(-.108,1.186,.216,.020,101,0x463c30,.0100);
+   card(-.022,1.600,.044,.024,105,0xa79e8b,.0116,1);
+   cardPoly(dome(0,1.262,.228,.352,1.262,8),87,0xd8d3c5,.0090,-1);
+   card(-.226,1.252,.452,.022,89,0xd2ccbe,.0096,-1);
+   card(-.005,1.250,.010,.340,91,0xa79e8b,.0099,-1);
+   for(let j=-1;j<=1;j++)paint(rect(j*.058-.0035,1.300,.007,.086),0xa79e8b,.0104,-1);
+   for(const s of [-1,1]){
+    cardPoly([[s*.204,1.436],[s*.312,1.410],[s*.322,1.252],[s*.216,1.236]],93+s,0xe6e1d4,.0094);
+    cardPoly([[s*.218,1.418],[s*.306,1.398],[s*.314,1.292],[s*.228,1.278]],95+s,0xe9e3d3,.0100)
+   }
+   card(-.108,1.186,.216,.020,107,0xc6bfb0,.0100);
    // A sash sits a hair in front of the body sheet, so the figure reads as
    // several sheets layered on top of one another.
-   card(-.172,.598,.344,.068,71,0x4a4238,.0075);
-   card(-.028,.598,.056,.068,77,0x332c23,.0095);
+   card(-.172,.598,.344,.068,71,0xa79e8b,.0075);
+   card(-.028,.598,.056,.068,77,0xb2ab99,.0095);
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
     const x=s*.073;
