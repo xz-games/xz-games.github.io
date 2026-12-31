@@ -263,6 +263,7 @@ function bake(a){
    card(u,.300,.158,.300,3+i,0xe6e1d4,.0122);
    card(u,.148,.158,.156,9+i,0xddd8ca,.0124);
    card(u,.118,.172,.034,15+i,0xa79e8b,.0128);
+   if(grm>1)card(u,.330,.170,.096,17+i,0xdfd9ca,.0134);
    }
    // Horizontal folds across the trouser: creases, not a printed stripe.
    paint(rect(u-.003,.300,.164,.0055),0xa79e8b,.0130);
@@ -278,6 +279,7 @@ function bake(a){
    if(a===H?(S&&S.gear?S.gear.armor|0:2):2)cardBand(s*.198,.938,s*.242,.758,.072,33+i,0xdad4c5,.0076)
   }
   if(i===0){
+   const grm=(a===H?(S&&S.gear?S.gear.armor|0:2):2);
    // A robe front. Two bands run from the collarbones down to the sash, the way
    // a folded paper kimono overlaps, and a small knot sits where they meet.
    // Without them the torso is one blank sheet and reads as a mannequin.
@@ -296,7 +298,12 @@ function bake(a){
    paint(rect(-.068,1.176,.136,.015),dim(skin,.855),.0080,0);
    // Unarmoured, the head is a bare sheet: no kabuto, no side boards, no sash.
    // The armour is bought in a village and laced on over the head.
-   const grm=(a===H?(S&&S.gear?S.gear.armor|0:2):2);
+   // The second tier is a breastplate laced over the robe: one big sheet, no trim.
+   if(grm>1){
+    card(-.158,1.060,.316,.300,111,0xdfd9ca,.0098,1);
+    card(-.158,1.356,.316,.022,113,0x9f9683,.0106,1);
+    for(let j=-1;j<=1;j++)paint(rect(j*.084-.0035,1.070,.007,.286),0xa79e8b,.0108,1)
+   }
    if(grm>0){
    // ---- a paper kabuto: bowl, brow visor, horns, flared side boards, strap.
    // Every piece is nearly white paper; the folds, not the paint, draw the shape.
