@@ -23,6 +23,12 @@ small{display:block;font:12px system-ui;opacity:.84}
 @media(max-width:480px){output{display:none}}
 output{border-left:3px solid #bc966b}
 #toast{position:fixed;bottom:12%;left:50%;transform:translateX(-50%);color:#ffffff;background:#2b414ceb;padding:10px 17px;pointer-events:none;text-align:center;width:max-content;max-width:88%}
+#tags{position:fixed;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+#tags i{position:absolute;left:0;top:0;font:600 10px/1.15 system-ui,-apple-system,"PingFang SC",sans-serif;color:#25333c;background:#fffef3ee;padding:2px 5px;white-space:nowrap;border-radius:2px;box-shadow:0 1px 3px #1d2a3226;display:none;letter-spacing:.02em}
+#tags i.raider{color:#8d2c22;background:#ffeae6f2}
+#tags i.sewer{color:#1d5c4a;background:#e6f7eff2}
+#tags i.boss{color:#5a2340;background:#f7e7f1f2;font-size:11px}
+header{z-index:4}
 #toast:empty{display:none}
 dialog{width:min(94%,520px);color:inherit;border:0;border-top:5px solid #59626f;background:linear-gradient(135deg,#fffdf5,#eee9dd);max-height:87dvh;overscroll-behavior:contain;padding:0 16px 18px}
 .scrap{width:40px;height:40px;float:left;margin:-2px 8px 0 0;transform:rotate(-3deg);pointer-events:none}
