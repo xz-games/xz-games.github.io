@@ -96,6 +96,22 @@ function invalidate(a){
  if(sewn.length>3){const old=sewn.shift();if(old.model)old.model=old.model.map(g=>g instanceof Float64Array?g:new Float64Array(g))}
 }
 function rect(u,v,w,h){return [[u,v],[u+w,v],[u+w,v+h],[u,v+h]]}
+// A hand-cut rectangle: every corner and edge midpoint is nudged, so no edge is
+// ever perfectly straight. This one rule is what separates a paper cut-out from
+// a colour block printed on a sheet.
+function cutRect(u,v,w,h,seed){
+ const j=(i,k)=>(rnd(seed*17.3+i*4.1+k*9.7)*2-1)*.0068;
+ return [
+  [u+j(0,0),v+j(0,1)],
+  [u+w*.5+j(1,0),v+j(1,1)],
+  [u+w+j(2,0),v+j(2,1)],
+  [u+w+j(3,0),v+h*.5+j(3,1)],
+  [u+w+j(4,0),v+h+j(4,1)],
+  [u+w*.5+j(5,0),v+h+j(5,1)],
+  [u+j(6,0),v+h+j(6,1)],
+  [u+j(7,0),v+h*.5+j(7,1)]
+ ]
+}
 function dome(cx,cy,rx,ry,flat,n){
  const p=[[cx-rx,flat]];
  for(let j=0;j<=n;j++){const a=-PI*j/n;p.push([cx+cos(a)*rx,cy+sin(a)*ry])}
@@ -202,6 +218,27 @@ function bake(a){
    }
   }
   function paint(p,k,z=.007,side=0){if(side>=0)add(p,k,z);if(side<=0)add(p,k,-z)}
+  // A sheet laid on top of another sheet. The shadow under it is what tells the
+  // eye this is a separate layer, and the nudged cut is what tells it the layer
+  // was cut by hand rather than filled in with a colour.
+  function card(u,v,w,h,seed,k,z,side){
+   const p=cutRect(u,v,w,h,seed),sd=side||0;
+   paint(p.map(q=>[q[0]+.0036,q[1]-.0032]),dim(k,.60),z-.0015,sd);
+   paint(p,k,z,sd);
+   if(sd>=0)rimEdge(p,out,dim(k,.56),z,thick*.6,false)
+  }
+  function cardBand(u,v,U,V,w,seed,k,z,side){
+   const p=band(u,v,U,V,w+(rnd(seed*7.3)-.5)*.005),sd=side||0;
+   paint(p.map(q=>[q[0]+.0032,q[1]-.0028]),dim(k,.60),z-.0015,sd);
+   paint(p,k,z,sd);
+   if(sd>=0)rimEdge(p,out,dim(k,.56),z,thick*.6,false)
+  }
+  function cardPoly(base,seed,k,z,side){
+   const sd=side||0,p=base.map((q,i)=>[q[0]+(rnd(seed*11.7+i*3.3)*2-1)*.0055,q[1]+(rnd(seed*5.9+i*7.7)*2-1)*.0055]);
+   paint(p.map(q=>[q[0]+.0036,q[1]-.0032]),dim(k,.60),z-.0015,sd);
+   paint(p,k,z,sd);
+   if(sd>=0)rimEdge(p,out,dim(k,.56),z,thick*.6,false)
+  }
   const sheets=visiblePieces(a,i);
   const thick=C.thickness+(a.fold?.003:0);
   // Limbs sit a shade under the body sheet, the way a cut-out stack catches
@@ -221,30 +258,30 @@ function bake(a){
    // Trousers. The legs are separate sheets, so the robe below the sash has to
    // be painted onto them or it would not move with the stride. Split into two
    // bands so the knee still folds instead of dragging one rigid rectangle.
-   paint(rect(u,.300,.158,.300),0x4a3d2f,.0122,0);
-   paint(rect(u,.148,.158,.156),0x40352a,.0124,0);
-   paint(rect(u,.118,.172,.034),0x241e18,.0128,0)
+   card(u,.300,.158,.300,3+i,0x4a4136,.0122);
+   card(u,.148,.158,.156,9+i,0x41382e,.0124);
+   card(u,.118,.172,.034,15+i,0x4a4238,.0128)
   }
   if(i===1||i===2){
    const s=i%2?-1:1;
    // A fist, not the end of a stick, plus a bracer band that divides the hand
    // from the sleeve. Two extra sheets per arm are what stop the limbs from
    // reading as flat sticks when the figure is only 40 pixels tall.
-   paint(rect(s*.300-.050,.624,.100,.082),dim(skin,.895),.0086,0);
-   paint(rect(s*.300-.050,.700,.100,.013),dim(skin,.795),.0092,0);
-   paint(band(s*.198,.938,s*.242,.758,.072),0x3a3128,.0076,0)
+   card(s*.300-.050,.624,.100,.082,21+i,dim(skin,.912),.0086);
+   card(s*.300-.050,.700,.100,.013,27+i,dim(skin,.84),.0092);
+   cardBand(s*.198,.938,s*.242,.758,.072,33+i,0x554a3d,.0076)
   }
   if(i===0){
    // A robe front. Two bands run from the collarbones down to the sash, the way
    // a folded paper kimono overlaps, and a small knot sits where they meet.
    // Without them the torso is one blank sheet and reads as a mannequin.
-   paint(band(-.176,1.086,-.010,.812,.046),0xdccfb6,.0082,1);
-   paint(band(.176,1.086,.010,.812,.046),0xe6d9c2,.0089,1);
-   paint(rect(-.026,.792,.052,.024),0x8e8271,.0096,1);
+   cardBand(-.176,1.086,-.010,.812,.046,41,0xe4d8c2,.0082,1);
+   cardBand(.176,1.086,.010,.812,.046,47,0xd8cbb4,.0089,1);
+   card(-.026,.792,.052,.024,53,0x5e5344,.0096,1);
    // The back of a robe has no collar, it has the knot of the sash holding it shut.
-   paint(rect(-.064,.596,.128,.092),0x2a2118,.0102,-1);
-   paint(band(-.052,.596,-.070,.442,.028),0x2a2118,.0094,-1);
-   paint(band(.052,.596,.070,.442,.028),0x2a2118,.0094,-1);
+   card(-.064,.596,.128,.092,59,0x5a4d3c,.0102,-1);
+   cardBand(-.052,.596,-.070,.442,.028,61,0x5a4d3c,.0094,-1);
+   cardBand(.052,.596,.070,.442,.028,67,0x5a4d3c,.0094,-1);
    // Fold creases. A sheet this large was folded flat before it was ever worn,
    // so two pale creases run down the middle of it.
    paint(rect(-.0035,1.060,.007,.216),dim(skin,.925),.0066,0);
@@ -254,23 +291,23 @@ function bake(a){
    // The helmet is a paper shell dropped over the head, not a band printed on a
    // circle. Four large pieces hold it: the front dome, the back shell, a pair
    // of ear flaps and the strap under the chin. Big shapes, no hairline detail.
-   paint(dome(0,1.446,.218,.170,18),0x4a4034,.0092,1);
-   paint(dome(0,1.446,.218,.026,18),0x7a6a51,.0102,1);
+   cardPoly(dome(0,1.446,.218,.170,18),81,0x4a4136,.0092,1);
+   cardPoly(dome(0,1.446,.218,.026,18),83,0x6d6152,.0102,1);
    // The back of the shell stops above the nape, so a rim of bare head stays
    // visible underneath it: that gap is what says "a shell put on over a head"
    // instead of "this is the head, painted brown".
-   paint(dome(0,1.262,.226,.350,1.262,18),0x443a2f,.0090,-1);
-   paint(rect(-.226,1.252,.452,.022),0x6d5f49,.0096,-1);
-   paint(rect(-.005,1.250,.010,.340),0x2b241d,.0099,-1);
+   cardPoly(dome(0,1.262,.226,.350,1.262,18),87,0x443b30,.0090,-1);
+   card(-.226,1.252,.452,.022,89,0x5e5344,.0096,-1);
+   card(-.005,1.250,.010,.340,91,0x4a4238,.0099,-1);
    for(const s of [-1,1]){
-    paint(rect(s*.240-.030,1.208,.060,.212),0x3c332a,.0094,0);
-    paint(rect(s*.240-.030,1.208,.060,.020),0x2b241d,.0102,0)
+    card(s*.240-.030,1.208,.060,.212,93+s,0x50463a,.0094);
+    card(s*.240-.030,1.208,.060,.020,97+s,0x4a4238,.0102)
    }
-   paint(rect(-.108,1.186,.216,.020),0x2b241d,.0100,0);
+   card(-.108,1.186,.216,.020,101,0x463c30,.0100);
    // A sash sits a hair in front of the body sheet, so the figure reads as
    // several sheets layered on top of one another.
-   paint(rect(-.172,.598,.344,.068),0x3a3128,.0075,0);
-   paint(rect(-.028,.598,.056,.068),0x241e18,.0095,0);
+   card(-.172,.598,.344,.068,71,0x4a4238,.0075);
+   card(-.028,.598,.056,.068,77,0x332c23,.0095);
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
     const x=s*.073;
