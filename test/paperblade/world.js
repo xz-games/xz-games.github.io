@@ -512,7 +512,7 @@ function display(){
    if(d>9||!a.legs||!a.alive||a.duck||a.repair)disk(shadow,x,y+.02,a.z,a.scale*.335,a.scale*.107)
   }
   actors.layer=edges.layer=j<0?-1:-2;
-  if(d<18&&actors.n<18600&&edges.n<8400&&actors.n+edges.n+air.n+land.n+shadow.n<76000||j<0)sheetPose(a,x,y,a.z);
+  if(d<30&&actors.n<52000&&edges.n<19000||j<0)sheetPose(a,x,y,a.z);
   else{
    const k=hostile(a)?ruby:inkBlue;
    air.tri(k,x,y+.19,a.z-.34,x,y+.19,a.z+.34,x,y+1.6,a.z);
