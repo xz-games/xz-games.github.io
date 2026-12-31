@@ -62,14 +62,108 @@ function populate(c){
  }
  refresh=true
 }
+// The renderer, camera, feet, and attacks share the same wall footprints.
+const lots=[];
+let lotWorld=null,lotState=0,lotCount=0,camArm=C.view;
+function addLot(owner,offset,ruin){
+ const s=offset[2],x=owner.x+offset[0],z=owner.z+offset[1];
+ const b=lots[lotCount]||(lots[lotCount]={});
+ lotCount++;
+ b.x=x;b.z=z;b.s=s;b.w=C.houseW*s;b.d=C.houseD*s;
+ b.ruin=ruin;b.rich=!!offset[3];b.eave=height(x,z)+(ruin?C.ruinH:C.houseH)*s
+}
+function syncLots(){
+ let state=S.camps.length;
+ for(const v of S.villages)state=state*2+(v.ash||v.cash<=0?1:0);
+ for(const c of S.camps)state=state*3+(c.ash?2:c.clear?1:0);
+ if(lotWorld===S&&lotState===state)return;
+ lotWorld=S;lotState=state;lotCount=0;refresh=true;
+ for(let i=0;i<S.villages.length;i++){
+  const v=S.villages[i],ruin=v.ash||v.cash<=0;
+  for(let j=0;j<C.townLots.length-(ruin?1:0);j++)addLot(v,C.townLots[j],ruin)
+ }
+ for(let i=0;i<S.camps.length;i++){
+  const c=S.camps[i];if(c.ash)continue;
+  addLot(c,C.campLot,c.clear);
+  if(i===5)addLot(c,C.denLot,false)
+ }
+ // Old saves and new spawns can start inside a building.
+ settle(H);
+ for(let i=0;i<S.people.length;i++)settle(S.people[i]);
+ for(let i=0;i<S.props.length;i++)settle(S.props[i]);
+ for(let i=0;i<S.loot.length;i++)settle(S.loot[i])
+}
+function settle(a){
+ const r=C.radius*(a.scale||1);
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i],u=a.x-b.x,v=a.z-b.z;
+  const x=b.w+r-abs(u),z=b.d+r-abs(v);
+  if(x<=0||z<=0)continue;
+  if(x<z)a.x+=(u<0?-1:1)*(x+.001);
+  else a.z+=(v<0?-1:1)*(z+.001);
+  if(a.scale)a.y=groundAt(a.x,a.z)
+ }
+}
+// Parametric entry distance. Parallel rays on the wall may slide along it.
+function entry(b,x,z,dx,dz,pad){
+ const u=b.x-x,v=b.z-z,w=b.w+pad,d=b.d+pad;
+ if(abs(u)>w+abs(dx)||abs(v)>d+abs(dz))return Infinity;
+ let lo=0,hi=1;
+ if(abs(dx)<1e-8){if(abs(u)>=w-1e-6)return Infinity}
+ else{const a=(u-w)/dx,c=(u+w)/dx;lo=max(lo,min(a,c));hi=min(hi,max(a,c))}
+ if(abs(dz)<1e-8){if(abs(v)>=d-1e-6)return Infinity}
+ else{const a=(v-d)/dz,c=(v+d)/dz;lo=max(lo,min(a,c));hi=min(hi,max(a,c))}
+ return hi>lo+1e-7?lo:Infinity
+}
+function obstacle(x,z,dx,dz,r=0){
+ let best=1,wall=null;
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i],t=entry(b,x,z,dx,dz,r);
+  if(t<best){best=t;wall=b}
+ }
+ return wall
+}
+function occluded(a,b){return !!obstacle(a.x,a.z,b.x-a.x,b.z-a.z)}
 function shift(a,dx,dz){
- const x=a.x+dx,z=a.z+dz;
- if(!inside(x,z))return false;
+ const r=C.radius*a.scale;
+ let x=a.x,z=a.z;
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i];
+  if(abs(z-b.z)<b.d+r-1e-6){
+   const edge=b.x-(dx>0?1:-1)*(b.w+r);
+   if(dx>0&&x<=edge+1e-6)dx=min(dx,max(0,edge-x));
+   else if(dx<0&&x>=edge-1e-6)dx=max(dx,min(0,edge-x))
+  }
+ }
+ x+=dx;
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i];
+  if(abs(x-b.x)<b.w+r-1e-6){
+   const edge=b.z-(dz>0?1:-1)*(b.d+r);
+   if(dz>0&&z<=edge+1e-6)dz=min(dz,max(0,edge-z));
+   else if(dz<0&&z>=edge-1e-6)dz=max(dz,min(0,edge-z))
+  }
+ }
+ z+=dz;if(!inside(x,z)||abs(dx)+abs(dz)<1e-7)return false;
  a.x=x;a.z=z;a.y=groundAt(x,z);return true
 }
 function stepTo(a,x,z,speed,dt,face=true){
  let dx=x-a.x,dz=z-a.z,d=hypot(dx,dz);
  if(a.legs===0||a.role==='boss'&&a.legs<2||d<.06||a.stuck||a.repair||a.swing){a.walk=false;return}
+ // Tap destinations and NPCs can route around a corner. Keys keep direct control.
+ if((a!==H||a.goal)&&d>C.radius){
+  const r=C.radius*a.scale,b=obstacle(a.x,a.z,dx,dz,r);
+  if(b){
+   let cost=Infinity;
+   for(let j=0;j<4;j++){
+    const X=b.x+(j&1?1:-1)*(b.w+r+.13),Z=b.z+(j&2?1:-1)*(b.d+r+.13);
+    const u=X-a.x,v=Z-a.z,l=hypot(u,v);
+    if(l<.09||entry(b,a.x,a.z,u,v,r)<1)continue;
+    const n=l+hypot(x-X,z-Z)+(entry(b,X,Z,x-X,z-Z,r)<1?b.w+b.d:0);
+    if(n<cost){cost=n;dx=u;dz=v;d=l}
+   }
+  }
+ }
  const dir=atan2(dx,-dz);
  if(face){
   a.a=a.legs===2?dir:a.anchor+clamp(wrap(dir-a.anchor),-C.twist,C.twist)
@@ -229,7 +323,9 @@ function enemy(a,dt){
  const c=S.camps[a.home],d=dist(a,H);a.walk=false;
  if(a.swing||a.stuck||a.wait||a.repair||a.empty)return;
  if(a.role==='boss'){
-  if(d<C.patrol&&H.alive)bossAI(a,d,dt);return
+  if(d<C.patrol&&H.alive){
+   if(occluded(a,H))stepTo(a,H.x,H.z,C.pace,dt);else bossAI(a,d,dt)
+  }return
  }
  if(doctorAI(a,c,dt))return;
  const b=targetFor(a),r=dist(a,b),reach=a.rank===5?C.bow:C.clash;
@@ -280,7 +376,7 @@ function enemy(a,dt){
   const k=angle(b,a)+.87;
   stepTo(a,b.x+sin(k)*2.2,b.z-cos(k)*2.2,C.pace*1.34,dt,false);return
  }
- if(r>reach){stepTo(a,b.x,b.z,C.pace,dt);return}
+ if(r>reach||occluded(a,b)){stepTo(a,b.x,b.z,C.pace,dt);return}
  if(abs(wrap(dir-a.a))>.9||!a.hands)return;
  a.combo=a.rank===2?1:0;
  begin(a,a.rank===2?'twice':a.rank===4?'charge':a.rank===5?'throw':'snip',b)
@@ -384,6 +480,7 @@ function burn(b,dt){
  }
 }
 function simulation(dt){
+ syncLots();
  S.time+=dt;night=S.time%C.day>=C.dusk;
  if(S.time>S.nextWeather){S.nextWeather=S.time+C.weather;S.rain=random()<C.shower}
  raining=S.rain;
@@ -451,18 +548,43 @@ view.onpointerup=e=>{
 };
 view.onpointercancel=view.onlostpointercapture=e=>{if(e.pointerId===finger)stopTouch()};
 
-function cameraStep(){
+function cameraStep(dt=C.dt){
+ syncLots();
  H.y=groundAt(H.x,H.z);
  const s=sin(H.a),c=cos(H.a);
  let back=C.view;
- for(let j=.3;j<C.view;j+=.17){
-  if(height(H.x-s*j,H.z+c*j)>H.y+C.focus+j*(C.eye-C.focus)/C.view-.1){back=max(.82,j-.21);break}
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i];if(b.ruin)continue;
+  const t=entry(b,H.x,H.z,-s*C.view,c*C.view,C.cameraPad);
+  back=min(back,t*C.view)
  }
- const h=H.y+C.eye+H.air*.58;
+ for(let j=.3;j<back;j+=.17){
+  if(height(H.x-s*j,H.z+c*j)>H.y+C.focus+j*(C.eye-C.focus)/C.view-.1){back=min(back,max(.82,j-.21));break}
+ }
+ camArm=min(back,camArm+(back-camArm)*(1-Math.exp(-dt/C.recoverView)));
+ // The short eaves project beyond the actual walls. Move the eye clear
+ // of their cut edge before lowering it, even at a diagonal corner.
+ let boom=camArm;
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i];if(b.ruin||b.eave>H.y+C.eye+H.air*.58+.55)continue;
+  const t=entry(b,H.x,H.z,-s*camArm,c*camArm,min(C.radius-.024,.34*b.s+.089));
+  boom=min(boom,t*camArm)
+ }
+ const X=H.x-s*boom,Z=H.z+c*boom;
+ let h=H.y+C.eye+H.air*.58;
+ for(let i=0;i<lotCount;i++){
+  const b=lots[i];
+  if(!b.ruin&&abs(X-b.x)<b.w+.34*b.s+.045&&abs(Z-b.z)<b.d+.32*b.s+.072)h=min(h,b.eave-.31)
+ }
+ const tilt=clamp(1-camArm/C.view,0,1);
  const target=selectTarget();
- cutaway.set(back-.16,H.y,target&&abs(wrap(angle(H,target)-H.a))<.23?1:0);
- camera.position.set(H.x-s*back,h,H.z+c*back);
- camera.rotation.set(-C.pitch*rad,-H.a,0,'YXZ');
+ cutaway.set(boom-.16,H.y,target&&abs(wrap(angle(H,target)-H.a))<.23?1:0);
+ camera.position.set(X,h,Z);
+ // Over the head at short range, including under low eaves.
+ const close=clamp((1.74-camArm)/1.41,0,1);
+ const pitch=C.pitch*rad+tilt*tilt*C.closeTilt;
+ const limit=min(.30,atan2(h-H.y-1.6-H.air,boom)-.24);
+ camera.rotation.set(-pitch+close*(pitch-max(-.08,limit)),-H.a,0,'YXZ');
  camera.updateMatrixWorld()
 }
 function handleTap(onlyStrike=false){
@@ -472,13 +594,13 @@ function handleTap(onlyStrike=false){
  let best=null,r=C.range;
  for(let i=0;i<S.props.length;i++){
   const p=S.props[i],d=dist(H,p);
-  if(!p.gone&&d<=r&&abs(wrap(angle(H,p)-H.a))<=C.cone){best=p;r=d}
+  if(!p.gone&&d<=r&&!occluded(H,p)&&abs(wrap(angle(H,p)-H.a))<=C.cone){best=p;r=d}
  }
  if(best){attack(null,best);return}
  if(onlyStrike){attack(null);return}
  const nx=2*tx/view.clientWidth-1,ny=1-2*ty/view.clientHeight;
  for(let i=0;i<S.people.length;i++){
-  const a=S.people[i];if(!a.alive||hostile(a)||dist(H,a)>6)continue;
+  const a=S.people[i];if(!a.alive||hostile(a)||dist(H,a)>6||occluded(H,a))continue;
   pick.set(a.x,a.y+.92,a.z).project(camera);
   if(pick.z<1&&abs(pick.x-nx)<.1&&abs(pick.y-ny)<.2){showBook(1);return}
  }
@@ -491,7 +613,14 @@ function handleTap(onlyStrike=false){
   if(camera.position.y+ray.y*d<=groundAt(x,z)){hit=true;break}
  }
  if(!hit||hypot(H.x-x,H.z-z)<C.rest||!H.legs){attack(null);return}
- if(!grabbed){H.tx=x;H.tz=z;H.goal=true}
+ if(!grabbed){
+  const b=obstacle(H.x,H.z,x-H.x,z-H.z,C.radius);
+  if(b&&abs(x-b.x)<b.w+C.radius&&abs(z-b.z)<b.d+C.radius){
+   const t=entry(b,H.x,H.z,x-H.x,z-H.z,C.radius);
+   x=H.x+(x-H.x)*t;z=H.z+(z-H.z)*t
+  }
+  H.tx=x;H.tz=z;H.goal=true
+ }
 }
 let nextHud=0,nextSave=0,nextCheck=0,nextSound=0;
 function hud(){
@@ -517,10 +646,10 @@ function update(dt){
  if(paused)return;
  turnStep(dt);simulation(dt);
  if(tick>=nextCheck){monitor();nextCheck=tick+C.alarmPeriod}
- cameraStep();display();
+ cameraStep(dt);display();
  if(tick>=nextHud){hud();nextHud=tick+C.hudInterval}
  if(tick>=nextSave||dirty){writeSave();nextSave=tick+C.autoSave}
 }
 $('menu').onclick=()=>{unlock();showBook(0)};
 addEventListener('resize',()=>{resize();resume()});
-loadSave();audioLabel();resize();cameraStep();hud();resume();
+loadSave();syncLots();audioLabel();resize();cameraStep();hud();resume();

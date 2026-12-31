@@ -4,34 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <title>PAPERBLADE · 纸刃</title>
 </head>
 <body>
-<div id="sky"><i></i></div>
+<canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="view"></canvas>
 <header><button id="menu"><b></b><span id="place"></span></button><button id="sound"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M15.5 9a4.3 4.3 0 0 1 0 6M18.5 6a8.4 8.4 0 0 1 0 12"/><path id="muteX" d="m16 10 5 5m0-5-5 5"/></svg></button><span id="compass"></span><output id="fps" aria-live="off"></output></header>
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=3"></script>
+<script src="data.js?v=4"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(C.fov,1,C.near,C.far[0]);
-const sun=new T.DirectionalLight(0xffffff,2),ambient=new T.AmbientLight(0xf4f7ff,1.9);
+const sun=new T.DirectionalLight(0xffffff,2),ambient=new T.AmbientLight(0xfffcf7,1.9);
 sun.position.set(-5,8,5);
 scene.add(sun,ambient);
-scene.fog=new T.Fog(0xf9fafb,20,C.far[0]);
+scene.fog=new T.Fog(0xf6f1e6,20,C.far[0]);
 function grain(n){
  const a=document.createElement('canvas');a.width=a.height=n;
- const g=a.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,n,n);
- for(let i=0;i<n*32;i++){
-  g.fillStyle=i%2?'#504f5009':'#ffffff77';
-  g.fillRect(random()*n,random()*n,random()*6,1);
+ const g=a.getContext('2d'),img=g.createImageData(n,n);
+ for(let j=0;j<n*n;j++){
+  const r=clamp(244+(random()+random()-1)*24,0,255);
+  img.data[j*4]=r;img.data[j*4+1]=r;img.data[j*4+2]=r;img.data[j*4+3]=255
+ }
+ g.putImageData(img,0,0);
+ // Two lengths of pulp fibres, drawn once and shared by every sheet.
+ g.lineCap='round';
+ for(let i=0;i<n*6;i++){
+  const x=random()*n,y=random()*n,l=(.002+random()**4*.046)*n,d=random()*PI;
+  g.strokeStyle=i%3?'#fffef57f':'#7769523d';
+  g.lineWidth=max(.46,n*.0014);g.beginPath();g.moveTo(x,y);
+  g.quadraticCurveTo(x+l*.5*cos(d+.26),y+l*.5*sin(d+.26),x+l*cos(d),y+l*sin(d));g.stroke()
+ }
+ // Pressed streaks and torn flecks at a second, coarser scale.
+ for(let i=0;i<n*1.4;i++){
+  const x=rnd(i*3)*n,y=rnd(i*8)*n;
+  g.fillStyle=i%3?'#63512c17':'#fffef7a5';
+  g.beginPath();g.ellipse(x,y,.004*n*rnd(i)+.38,n*.00135+.16,i*3.48,0,TAU);g.fill()
+ }
+ for(let i=0;i<28;i++){
+  const y=rnd(i*37)*n;g.strokeStyle=i%2?'#8067440a':'#ffffff22';g.lineWidth=n*.0038;
+  g.beginPath();g.moveTo(0,y);g.quadraticCurveTo(n*.46,y+n*.016,n,y);g.stroke()
  }
  const t=new T.CanvasTexture(a);t.wrapS=t.wrapT=T.RepeatWrapping;
- t.colorSpace=T.SRGBColorSpace;return t;
+ t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());return t;
 }
 const papers=C.grain.map(grain);
 const mat=new T.MeshStandardMaterial({map:papers[0],flatShading:true,vertexColors:true,side:T.DoubleSide,roughness:1});
@@ -75,11 +94,11 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=3"></script>
-<script src="world.js?v=3"></script>
-<script src="combat.js?v=3"></script>
-<script src="economy.js?v=3"></script>
-<script src="save.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="paper.js?v=4"></script>
+<script src="world.js?v=4"></script>
+<script src="combat.js?v=4"></script>
+<script src="economy.js?v=4"></script>
+<script src="save.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 'use strict';
 const land=new Batch(17300,mat,false),air=new Batch(3900,mat),light=new Batch(1600,bright);
-const sky=$('sky'),fogColor=new T.Color(),dayColor=new T.Color(0xf9fafb),wetColor=new T.Color(0xd3d7da),darkColor=new T.Color(0x262932);
+const sky=$('sky'),fogColor=new T.Color(),dayColor=new T.Color(0xf8f3e9),wetColor=new T.Color(0xcfd8d5),darkColor=new T.Color(0x262932);
 const field=new T.Vector3(),cutaway=new T.Vector3();
 land.layer=1;
 for(const m of [mat,edgeMat,bright,shade]){
@@ -9,8 +9,9 @@ for(const m of [mat,edgeMat,bright,shade]){
   if(m===mat||m===edgeMat){
    s.uniforms.uCut={value:cutaway};
    s.vertexShader='attribute float layer; varying vec3 vPage;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvPage=vec3(layer,position.y,-mvPosition.z);');
-   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vPage.x>0.5 && vPage.y>uCut.y-0.01 && vPage.z<uCut.x)discard; if(vPage.x< -0.5 && uCut.z>0.5 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,3.)<1.5)discard;');
+   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vPage.x>0.5 && vPage.y>uCut.y-0.01 && vPage.z<uCut.x)discard; if(vPage.x< -0.5 && vPage.x> -1.5 && uCut.z>0.5 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,3.)<1.5)discard;');
   }
+  if(m===mat)s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vPage.x< -0.5)diffuseColor.rgb*=1.26;');
   s.vertexShader='uniform vec3 uField;\n'+s.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\nif(uField.y>0.) vFogDepth=length(position.xz-uField.xz);\n#endif')
  }
 }
@@ -52,7 +53,7 @@ function makeProps(){
  }
 }
 let lastX=Infinity,lastZ=Infinity,lastTier=-1,refresh=true;
-const straw=0xffffff,umber=0xc3c7cc,ruby=0xf8f8f8,inkBlue=0xadb2bd,cream=0xfefefe,reed=0xcdd2d7;
+const straw=0xffe5b7,umber=0x998775,ruby=0xac725d,inkBlue=0x506c79,cream=0xf4ebd9,reed=0x8c9b8e;
 function panel(b,k,x,y,z,w,h,d){
  b.quad(k,x-w,y,z-d,x+w,y,z+d,x+w,y+h,z+d,x-w,y+h,z-d)
 }
@@ -67,22 +68,38 @@ function contact(x,z,w,d,len){
  if(hypot(x-H.x,z-H.z)>40)return;
  const y=groundAt(x,z)+.014;
  const m=x+w,n=z-d;
- land.quad(0xc2c6ce,x-w,y,n,m,y,n,m,y,z+d,x-w,y,z+d);
- land.quad(0xced2d8,x-w,y,n,m,y,n,m+len,y,n-len,x-w+len,y,n-len);
- land.quad(0xd5d9de,m,y,n,m,y,z+d,m+len,y,z+d-len,m+len,y,n-len)
+ land.quad(0x869596,x-w,y,n,m,y,n,m,y,z+d,x-w,y,z+d);
+ land.quad(0xadb8af,x-w,y,n,m,y,n,m+len,y,n-len,x-w+len,y,n-len);
+ land.quad(0xafc3bf,m,y,n,m,y,z+d,m+len,y,z+d-len,m+len,y,n-len)
 }
 function hut(x,z,s,ruin,rich=false){
- const y=height(x,z),w=2.1*s,d=1.65*s,h=(ruin?.63:2.36)*s,k=ruin?0x94989b:cream;
- const top=y+h,roof=rich?0xf1f1f0:inkBlue;
+ const y=height(x,z),w=C.houseW*s,d=C.houseD*s,h=(ruin?C.ruinH:C.houseH)*s,k=ruin?0x988b7d:cream;
+ const top=y+h,roof=rich?0x718491:inkBlue;
  contact(x,z,w+.53,d+.43,1.15);
- flat(land,0xb9bdc0,x,y+.027,z,w+.4,d+.38);
+ flat(land,0xa6a69a,x,y+.027,z,w+.4,d+.38);
  for(let j=-1;j<=1;j+=2){
-  panel(land,k,x,y,z+j*d,w,h,0);
-  panel(land,0xb0b6c1,x,y+h*.83,z+j*(d+.016),w,h*.17,0);
-  panel(land,0xf8f9fa,x,y+h*.834,z+j*(d+.029),w,.043,0);
-  panel(land,ruin?0x878c95:0xe8eaed,x+j*w,y,z,0,h,d);
+  panel(land,k,x,y-.36,z+j*d,w,h+.36,0);
+  panel(land,0x958a7d,x,y+h*.83,z+j*(d+.016),w,h*.17,0);
+  panel(land,0xfff2ce,x,y+h*.834,z+j*(d+.029),w,.043,0);
+  panel(land,ruin?0x897f75:0xdad9cd,x+j*w,y-.36,z,0,h+.36,d);
   panel(land,umber,x,y,z+j*(d+.02),w,.32,0);
   panel(land,inkBlue,x,y,z+j*(d+.04),.49,h*.79,0);
+  if(!ruin&&hypot(x-H.x,z-H.z)<20){
+   const F=z+j*(d+.065);
+   panel(land,0x839c9a,x,y,F,.401,h*.754,0);
+   panel(land,0xf3c574,x+.253,y+.78,F+.024*j,.042,.084,0);
+   // Recessed door panels, thin wooden lattice.
+   for(let l=-1;l<=1;l+=2){
+    panel(land,inkBlue,x+l*.17,y+.89*s,F+.028*j,.136,.70*s,0);
+    panel(land,0xe2ceaa,x+l*.17,y+.95*s,F+.036*j,.108,.59*s,0);
+    for(let q=1;q<=3;q++)panel(land,inkBlue,x+l*.17,y+(.957+q*.141)*s,F+.046*j,.124,.014,0)
+   }
+   for(let n=-2;n<=2;n+=4){
+    const X=x+n*w*.31;
+    panel(land,umber,X,y+h*.523,F+.031*j,.34,.032,0);
+    panel(land,0xf2ca8c,X,y+h*.349,F+.041*j,.41,.042,0)
+   }
+  }
   panel(land,inkBlue,x+j*(w+.03),y,z,0,h*.75,.47);
   for(let n=-1;n<=1;n+=2){
    const X=x+n*w;
@@ -91,47 +108,69 @@ function hut(x,z,s,ruin,rich=false){
    panel(land,straw,x+n*w*.62,y+h*.42,z+j*(d+.06),.29,h*.23,0);
    pole(land,umber,x+n*w*.62,y+h*.38,z+j*(d+.08),h*.32,.026)
   }
-  if(ruin)continue;
-  const r=d+.61*s,a=w+.55*s,t=top+1.23*s;
+  if(ruin){flat(land,k,x,top,z,w,d);continue}
+  const r=d+.32*s,a=w+.34*s,t=top+1.23*s;
   land.tri(k,x+j*w,top,z-d,x+j*w,top,z+d,x+j*w,t,z);
   land.quad(roof,x-a,top,z+r*j,x+a,top,z+r*j,x+w,t,z,x-w,t,z);
-  land.quad(0x8d939d,x-a,top,z+r*j,x+a,top,z+r*j,x+a,top-.18,z+r*j,x-a,top-.18,z+r*j);
+  land.quad(0x455965,x-a,top,z+r*j,x+a,top,z+r*j,x+a,top-.18,z+r*j,x-a,top-.18,z+r*j);
+  if(hypot(x-H.x,z-H.z)<15&&land.n<42900){
+   rip(land,roof,x-a,top-.16,z+r*j,x+a,top-.16,z+r*j,0,-.083,.035*j,42);
+   for(const dir of [-1,1]){
+    rip(land,roof,x+a*dir,top,z+r*j,x+w*dir,t,z,.104*dir,.084,.028*j,14)
+   }
+   const X=x+w*.62*j;
+   rip(land,straw,X-.29,y+h*.65,z+j*(d+.067),X+.29,y+h*.65,z+j*(d+.067),0,.048,.008*j,9)
+  }
   if(hypot(x-H.x,z-H.z)<40){
    for(let n=-4;n<=4;n++){
     const U=x+a*n/5,V=x+w*n/5;
-    land.quad(0xd0d5dd,U-.048,top+.018,z+r*j,V-.04,t+.019,z,V+.04,t+.019,z,U+.048,top+.018,z+r*j)
+    land.quad(0x879e9e,U-.048,top+.018,z+r*j,V-.04,t+.019,z,V+.04,t+.019,z,U+.048,top+.018,z+r*j)
    }
   }
   land.tri(roof,x+a*j,top,z-r,x+a*j,top,z+r,x+w*j,t,z);
-  land.tri(roof,x+a*j,top,z-r,x+a*j,top,z+r,x+a*j,top+.68,z)
+  land.tri(roof,x+a*j,top,z-r,x+a*j,top,z+r,x+a*j,top+.26*s,z)
  }
- if(!ruin)panel(land,umber,x,top+1.21*s,z,w+.1,.17,0)
+ if(!ruin)panel(land,umber,x,top+1.21*s,z,w+.1,.15,0)
 }
 function gate(x,z,k){
+ const layer=land.layer;land.layer=0;
  const y=height(x,z);
  for(let j=-1;j<=1;j+=2){
   contact(x+j*2,z,.24,.24,1.2);
   const X=x+j*2;
   pole(land,k,X,y,z,3.66,.155);
-  land.quad(0xe1e4e9,X-.155,y,z,X,y,z+.16,X,y+3.63,z+.16,X-.155,y+3.63,z);
-  land.quad(0xffffff,X+.155,y,z,X,y,z+.16,X,y+3.63,z+.16,X+.155,y+3.63,z);
-  panel(land,0xb3b9c2,X,y+2.87,z+.17,.17,.16,0);
+  land.quad(0xa56e57,X-.155,y,z,X,y,z+.16,X,y+3.63,z+.16,X-.155,y+3.63,z);
+  land.quad(0xdeb484,X+.155,y,z,X,y,z+.16,X,y+3.63,z+.16,X+.155,y+3.63,z);
+  panel(land,0x6d554d,X,y+2.87,z+.17,.17,.16,0);
   pole(land,inkBlue,x+j*2,y,z,.61,.215);
   panel(land,straw,x+j*2,y+2.7,z+.03,.22,.18,0);
   land.tri(inkBlue,x,y+3.78,z,x+j*3.2,y+4.12,z,x+j*2.76,y+3.54,z)
  }
  panel(land,k,x,y+3.03,z,2.5,.16,0);
  panel(land,k,x,y+3.49,z,2.88,.27,0);
+ if(hypot(x-H.x,z-H.z)<22){
+  rip(land,k,x-2.88,y+3.49,z,x+2.88,y+3.49,z,0,-.065,.014,50);
+  rip(land,k,x-2.5,y+3.03,z,x+2.5,y+3.03,z,0,-.046,.018,48);
+  for(let j=-1;j<=1;j+=2){
+   const X=x+2*j;
+   rip(land,k,X+j*.155,y+.56,z,X+j*.155,y+3.34,z,.041*j,0,.03,24);
+   // Fine brass lines and a silk tassel on the paper lantern.
+   panel(land,0xd8b683,x+j*1.38,y+3.093,z+.024,1.01,.023,0);
+   panel(land,0xb18054,x+j*1.52,y+2.28,z+.169,.012,.35,0);
+   panel(land,0xa46350,x+j*1.52,y+1.91,z+.011,.031,.155,0)
+  }
+ }
  panel(land,inkBlue,x,y+3,z+.14,.33,.67,0);
- panel(land,0x626c78,x,y+3.025,z+.15,.295,.61,0);
+ panel(land,0x33495a,x,y+3.025,z+.15,.295,.61,0);
  land.tri(0xffffff,x,y+3.565,z+.17,x-.207,y+3.332,z+.17,x,y+3.108,z+.17);
- land.tri(0xc2c9d3,x,y+3.565,z+.17,x+.207,y+3.332,z+.17,x,y+3.108,z+.17);
- land.tri(0x616976,x-.04,y+3.336,z+.19,x+.04,y+3.324,z+.19,x+.13,y+3.51,z+.19);
- land.tri(0x616976,x-.04,y+3.336,z+.19,x+.04,y+3.324,z+.19,x-.13,y+3.16,z+.19)
+ land.tri(0xd2c4a3,x,y+3.565,z+.17,x+.207,y+3.332,z+.17,x,y+3.108,z+.17);
+ land.tri(0x43585c,x-.04,y+3.336,z+.19,x+.04,y+3.324,z+.19,x+.13,y+3.51,z+.19);
+ land.tri(0x43585c,x-.04,y+3.336,z+.19,x+.04,y+3.324,z+.19,x-.13,y+3.16,z+.19);
+ land.layer=layer
 }
 function tree(x,z,h,n){
  const y=height(x,z),red=n>.79,far=hypot(H.x-x,H.z-z)>45;
- const k=red?0xe2e6ea:0xd2d6db,l=red?0xffffff:0xf9f9f9;
+ const k=red?0xbc967d:n>.4?0x598384:0x76948b,l=red?0xe5cbaf:0xa9c6b9;
  if(far){
   land.tri(k,x-h*.29,y+.47,z,x+h*.28,y+.47,z,x,y+h,z);
   land.tri(l,x,y+.47,z-h*.31,x,y+.47,z+h*.31,x,y+h,z);return
@@ -142,8 +181,13 @@ function tree(x,z,h,n){
   const r=h*(.32-.064*j),a=y+h*(.23+j*.21),t=a+h*.53;
   land.tri(k,x-r,a,z-r/2,x+r,a,z-r/2,x,t,z);
   land.tri(l,x-r,a,z-r/2,x-r*.4,a+r*.095,z+r*.4,x,t,z);
-  land.tri(0xc5cbd4,x-r*.4,a+r*.095,z+r*.4,x,a-r*.15,z+r,x,t,z);
-  land.tri(k,x+r,a,z-r/2,x,a-r*.15,z+r,x,t,z)
+  land.tri(red?0xa27d64:0x57747a,x-r*.4,a+r*.095,z+r*.4,x,a-r*.15,z+r,x,t,z);
+  land.tri(k,x+r,a,z-r/2,x,a-r*.15,z+r,x,t,z);
+  if(hypot(H.x-x,H.z-z)<13&&land.n<34900){
+   rip(land,k,x+r,a,z-r/2,x,a-r*.15,z+r,.02,-r*.095,.035,8);
+   rip(land,l,x-r,a,z-r/2,x-r*.4,a+r*.095,z+r*.4,-r*.03,-r*.07,.02,7);
+   rip(land,k,x+r,a,z-r/2,x,t,z,.079,.02,.012,9)
+  }
  }
 }
 function charred(x,z){
@@ -157,9 +201,9 @@ function terrain(){
  for(let x=x0;x<endX;x+=d)for(let z=z0;z<endZ;z+=d){
   const X=min(b[1],x+d),Z=min(b[3],z+d),l=shapeHeight(x,z),a=shapeHeight(X,z),e=shapeHeight(X,Z),f=shapeHeight(x,Z);
   let n=rnd(x+z*349),cold=l>bank(x)+.3;
-  const k=cold?0xd5d9de:n>.68?0xe4e6e9:n>.34?0xe6e8eb:0xe2e5e9;
+  const k=cold?0xafc3bf:n>.68?0xc6d1c5:n>.34?0xd0d7c9:0xc5d0c2;
   land.tri(k,x,l,z,X,a,z,X,e,Z);
-  land.tri(cold?0xc6c9ce:0xe3e6ea,x,l,z,X,e,Z,x,f,Z);
+  land.tri(cold?0x879e9e:0xcbd6c8,x,l,z,X,e,Z,x,f,Z);
   if(cold&&abs(l-e)>1){
    for(let j=1;j<4;j++){
     let t=j/4,y=l+(f-l)*t,Y=a+(e-a)*t;
@@ -184,16 +228,19 @@ function terrain(){
  land.layer=0;
  for(let z=z0;z<endZ;z+=2){
   const Z=z+2,x=pathX(z),X=pathX(Z),u=river(z),U=river(Z),w=width(z),W=width(Z);
-  land.quad(0xf7f7f7,x-2,.04,z,x+2,.04,z,X+2,.04,Z,X-2,.04,Z);
-  land.quad(0xb8c3cc,u-w,.047,z,u+w,.047,z,U+W,.047,Z,U-W,.047,Z);
-  for(let j=-1;j<=1;j+=2)land.quad(0xeeeff3,u+j*w,.05,z,u+j*(w-.42),.05,z,U+j*(W-.42),.05,Z,U+j*W,.05,Z);
+  land.quad(0xe6d9c6,x-2,.04,z,x+2,.04,z,X+2,.04,Z,X-2,.04,Z);
+  land.quad(0x80aebc,u-w,.047,z,u+w,.047,z,U+W,.047,Z,U-W,.047,Z);
+  for(let j=-1;j<=1;j+=2)land.quad(0xd0e3de,u+j*w,.05,z,u+j*(w-.42),.05,z,U+j*(W-.42),.05,Z,U+j*W,.05,Z);
   const h=rnd(z)*2;
-  flat(land,0xeaecef,x+h-1,.048,z,.4,.075);
-  flat(land,0xccd0d6,x-1.81,.052,z,.026,.84);flat(land,0xffffff,x+1.82,.052,z,.038,.95)
+  flat(land,0xe0d2be,x+h-1,.048,z,.4,.075);
+  // A narrow torn paper lip on either side of the path.
+  if(abs(H.z-z)<17&&abs(H.x-x)<17)for(let j=-1;j<=1;j+=2){
+   rip(land,j<0?0xbcab94:0xf5ead7,x+2*j,.041,z,X+2*j,.041,Z,.095*j,-.007,0,12)
+  }
  }
  if(abs(H.z-144)<r)for(let x=max(-65,x0);x<min(endX,318);x+=2){
   const y=bank(x)+.094,Y=bank(x+2)+.094;
-  land.quad(abs(x-8)<7?umber:0xf5f5f4,x,y,141.4,x,y,146.6,x+2,Y,146.6,x+2,Y,141.4)
+  land.quad(abs(x-8)<7?umber:0xe6d9c6,x,y,141.4,x,y,146.6,x+2,Y,146.6,x+2,Y,141.4)
  }
  land.layer=1;
  for(let i=0;i<5;i++){
@@ -201,16 +248,14 @@ function terrain(){
   if(dist(H,t)>r+15)continue;
   gate(x,z+5,ruin?umber:ruby);
   if(!ruin)for(let s=-1;s<=1;s+=2){
+   land.layer=0;
    const X=x+s*1.52;
    pole(land,umber,X,y+2.59,z+5,.47,.021);
-   pole(land,0xfffefe,X,y+2.23,z+5,.49,.156);
+   pole(land,0xffdd97,X,y+2.23,z+5,.49,.156);
    pole(land,straw,X,y+2.29,z+5,.05,.17);
    pole(land,straw,X,y+2.59,z+5,.05,.17);
-   pole(land,umber,X,y+2.02,z+5,.22,.024)
+   pole(land,umber,X,y+2.02,z+5,.22,.024);land.layer=1
   }
-  hut(x-5.5,z+1,1,ruin,false);hut(x-6,z-6,1.2,ruin,true);
-  hut(x+5,z-5,.81,ruin,false);
-  if(!ruin)hut(x-5,z-13,1.19,false,true);
   for(let f=0;f<6;f++)tree(x-10-rnd(f)*3,z-f*4,5+rnd(f+2)*5,rnd(f*9));
   pole(land,umber,x+2.4,y,z+3,2.7);
   panel(land,umber,x+2.4,y+2.43,z+3,.7,.11,0);
@@ -220,7 +265,11 @@ function terrain(){
     for(let j=-1;j<=1;j+=2)pole(land,umber,X,y,z+2+2*j,2.1);
     panel(land,umber,X,y+2,z+2,0,.08,2.2)
    }
-   flat(land,0xc2cbd1,x-4,y+.1,z+5,1.8,1.4)
+   flat(land,0xadcac4,x-4,y+.1,z+5,1.8,1.4);
+   if(dist(H,t)<16)for(const j of [-1,1]){
+    rip(land,0xa7ccc7,x-5.8,y+.1,z+5+1.4*j,x-2.2,y+.1,z+5+1.4*j,0,-.05,.26*j,21);
+    for(let n=0;n<3;n++)flat(land,0xe2efe1,x-4+j*rnd(n),y+.11,z+5+j*(.2+n*.37),.21,.023)
+   }
   }
   if(i===1||i===4)pole(land,umber,x+4,y,z-.25,i===1?2.6:5,.24);
   if(i===2){
@@ -235,13 +284,19 @@ function terrain(){
   let c=S.camps[i],x=c.x,z=c.z,y=height(x,z);
   if(dist(H,c)>r+14)continue;
   if(c.ash){flat(land,0x66676b,x,y+.13,z,7,5);continue}
-  hut(x+4,z-4,.85,c.clear);gate(x,z+5,inkBlue);
+  gate(x,z+5,inkBlue);
   for(let n=-5;n<=5;n++){
    if(abs(n)>1)pole(land,umber,x-6,y,z+n,1.5+rnd(n),.31);
    pole(land,umber,x+n,y,z-7,1.5+rnd(n+4),.29)
   }
   flat(land,umber,x+3,y+.7,z-2,1,.56);
-  if(i===5)hut(x+10,z,2,false,true)
+
+ }
+ // Walls never participate in the foreground foliage cutout.
+ land.layer=0;
+ for(let j=0;j<lotCount;j++){
+  const b=lots[j];
+  if(dist(H,b)<r+10)hut(b.x,b.z,b.s,b.ruin,b.rich)
  }
  for(let j=0;j<S.charred.length;j++){let p=S.charred[j];flat(land,0xa5a9ae,p.x,height(p.x,p.z)+.1,p.z,5,5)}
  land.end()
@@ -277,14 +332,15 @@ function signs(){
   if(t.ash)continue;
   if(night||t.fire>0)flame(x+1.6,y+.16,z+1,t.fire?2:.73);
   else for(let i=0;i<5;i++){
-   let a=(tick*.23+i*.2)%1;panel(air,0xffffff,x-5+a*2,y+3.5+a*3,z+1,.18+a*.29,.39,0)
+   let a=(tick*.23+i*.2)%1;air.tri(0xfff8e7,x-5+a*1.1,y+3.5+a*3,z+1,x-4.8+a*1.1,y+3.58+a*3,z+.9,x-5+.22*sin(tick+i)+a*1.1,y+3.74+a*3,z+1.13)
   }
   const w=.16*sin(tick*3);
   panel(air,j===3?straw:ruby,x+2.4,y+1.22,z+3,.43,1.21,w);
   panel(air,cream,x+2.4,y+1.6,z+3.03,.14,.3,w*.31);
   if(j===0&&d<45)for(let n=0;n<4;n++)for(let i=0;i<12;i++)for(let l=0;l<3;l++){
-   const X=x+3+n*.84,Z=z+.1+i*.33,Y=y+2-l*.56,f=.13*sin(tick*4+i*.4+n);
-   air.quad(cream,X,Y,Z,X,Y,Z+.297,X+f,Y-.45,Z+.29,X+f,Y-.48,Z)
+   const X=x+3+n*.84,Z=z+.1+i*.33,Y=y+2-l*.56-.04*rnd(i+n),f=.13*sin(tick*4+i*.4+n);
+   air.quad([0xe9dec1,0xfff0e1,0xbaccce,0xe1c3b6][(n+l+floor(i/3))%4],X,Y,Z,X,Y,Z+.297,X+f,Y-.45,Z+.29,X+f,Y-.48,Z);
+   if(l===2&&hypot(H.x-X,H.z-Z)<15)rip(air,cream,X+f,Y-.48,Z,X+f,Y-.45,Z+.29,.012,-.058,0,4)
   }
   if(j===1||j===4)wheel(x+4,y+(j===1?2.2:5),z,2.18,j===1?12:4);
   if(j===2)for(let i=0;i<4;i++)panel(air,umber,x+2.78+i*1.56,y+.91+w,z+3,.8,.04,w);
@@ -293,7 +349,7 @@ function signs(){
  for(let j=0;j<S.camps.length;j++){
   const c=S.camps[j];if(c.ash||dist(c,H)>C.far[tier])continue;
   const y=height(c.x,c.z);
-  if(!c.clear)flag(c.x-3,y,c.z-2,0xb5bac0,4);
+  if(!c.clear)flag(c.x-3,y,c.z-2,0xbe7359,4);
   if(c.fire||night&&!c.clear)flame(c.x,y+.21,c.z,c.fire?3:.9);
   if(c.stock[0]+c.stock[5]>0)pole(air,cream,c.x+3,y+.75,c.z-2,.38,.19)
  }
@@ -304,10 +360,10 @@ function scenery(){
  const t=S.time%C.day,fade=clamp(min(t,C.dusk-t)/C.fade,0,1);
  field.set(H.x,night?1:0,H.z);
  scene.fog.color.copy(fogColor.copy(raining?wetColor:dayColor).lerp(darkColor,1-fade));
- scene.fog.near=night?3:camera.far*.27;scene.fog.far=night?H.torch?C.torch:C.night:camera.far;
+ scene.fog.near=night?3:camera.far*.205;scene.fog.far=night?H.torch?C.torch:C.night:camera.far;
  sun.intensity=fade*(raining?.89:1.69);ambient.intensity=night?.88:1.61+fade*.16;
- const mode=night?'#262932':raining?'#d3d7da':'';
- if(sky.dataset.mode!==mode){sky.dataset.mode=mode;sky.style.background=mode;sky.firstChild.style.opacity=night?0:1}
+ const mode=night?'#262932':raining?'#cfd8d5':'';
+ backdrop(mode);
  signs();
  for(let i=0;i<64;i++){
   const z=H.z-50+(i*7.13+tick*(H.z<0?2.4:.94))%92;
@@ -321,29 +377,43 @@ function scenery(){
   air.tri(reed,x-.18,y,z,x+.08,y,z-.1,x+f-.17,y+.51,z);
   air.tri(straw,x-.02,y,z,x+.19,y,z+.04,x+.19+f,y+.32,z)
  }
+ // Little clusters along the ribbon road, rooted in fixed world positions.
+ if(abs(H.x-pathX(H.z))<16)for(let q=-5;q<=5;q++){
+  const n=floor(H.z/3)+q,j=n%2?1:-1,z=n*3+rnd(n)*1.16;
+  if(abs(z-144)<3||!inside(pathX(z),z))continue;
+  for(let f=0;f<3;f++){
+   const Z=z+f*.206,X=pathX(Z)+j*(2.28+f*.23+.225*rnd(n+f));
+   if(abs(X-river(Z))>width(Z)&&air.n<air.cap-5100)blossom(X,Z,.56+rnd(n*3+f)*.53,abs(n)+f)
+  }
+ }
  for(let i=0;i<(raining?210:36);i++){
   const x=H.x+(rnd(i)-.5)*21+cos(tick+i)*.65,z=H.z+(rnd(i*7)-.5)*21;
   let y=H.y+7-((tick*(raining?9:.55)+i*1.3)%8);
   if(raining)light.tri(0xe5e6e8,x,y,z,x+.015,y,z,x+.09,y+.33,z);
-  else air.tri(i%3?cream:0x929aa6,x,y,z,x+.1,y+.05,z,x+.13,y+.08*sin(i+tick*4),z+.09)
+  else if(i%4===0){
+   let r=.02+.018*sin(i+tick*1.3);
+   light.quad(0xffe0a3,x-r,y,z,x,y+r,z,x+r,y,z,x,y-r,z)
+  }
+  else air.tri(i%3?cream:0xdfbaa7,x,y,z,x+.1,y+.05,z,x+.13,y+.08*sin(i+tick*4),z+.09)
  }
  for(let i=0;i<S.props.length;i++){
   const p=S.props[i];if(p.gone||dist(p,H)>40)continue;
   const x=p.x,z=p.z,y=groundAt(x,z)+.014;
   if(tier<2)disk(shadow,x+.12,y-.005,z-.08,.65,.48);
   if(p.kind===0){
-   panel(air,0xe8ebee,x,y,z+.32,.42,.68,0);
+   panel(air,0xe1c196,x,y,z+.32,.42,.68,0);
    panel(air,umber,x,y,z-.32,.42,.68,0);
    for(let s=-1;s<=1;s+=2)panel(air,straw,x+s*.42,y,z,0,.68,.32);
-   air.tri(0xfdfefe,x-.42,y+.68,z+.324,x+.42,y+.68,z+.324,x,y+.294,z+.378);
-   air.tri(0xc1c8d0,x-.42,y,z+.324,x+.42,y,z+.324,x,y+.294,z+.378);
-   flat(air,straw,x,y+.68,z,.42,.32);panel(air,0xb7c0c9,x,y,z+.382,.041,.68,0);flat(air,0xd4d8df,x,y+.684,z,.041,.32)
+   air.tri(0xfff1ca,x-.42,y+.68,z+.324,x+.42,y+.68,z+.324,x,y+.294,z+.378);
+   air.tri(0xc1a47e,x-.42,y,z+.324,x+.42,y,z+.324,x,y+.294,z+.378);
+   flat(air,straw,x,y+.68,z,.42,.32);if(dist(p,H)>13)panel(air,0x679e9e,x,y,z+.382,.041,.68,0)
   }else if(p.kind===1){
    pole(air,ruby,x,y,z,.91,.23);air.tri(inkBlue,x-.64,y+.88,z,x+.64,y+.88,z,x,y+1.38,z);panel(air,cream,x,y+.34,z+.06,.13,.32,0)
   }else{
    for(let j=-2;j<=2;j++)pole(air,umber,x+j*.22,y,z,.83-j*.13,.085);
    panel(air,straw,x,y+.34,z+.02,.65,.12,0)
   }
+  if(dist(p,H)<=13&&air.n<air.cap-1800)craft(p,x,y,z)
  }
  for(let i=0;i<S.flags.length;i++){
   const f=S.flags[i];if(dist(f,H)<camera.far)flag(f.x,height(f.x,f.z),f.z,0xffffff)
@@ -351,7 +421,8 @@ function scenery(){
  for(let i=0;i<S.loot.length;i++){
   const p=S.loot[i];if(dist(H,p)>26)continue;
   const y=height(p.x,p.z)+.19+sin(tick*3+i)*.052;
-  air.quad(p.pack?ruby:cream,p.x-.21,y,p.z-.15,p.x+.18,y+.14,p.z-.16,p.x+.16,y+.18,p.z+.15,p.x-.16,y,p.z+.18)
+  air.quad(p.pack?ruby:cream,p.x-.21,y,p.z-.15,p.x+.18,y+.14,p.z-.16,p.x+.16,y+.18,p.z+.15,p.x-.16,y,p.z+.18);
+  if(dist(H,p)<9&&air.n<air.cap-1650){rip(air,p.pack?ruby:cream,p.x-.16,y,p.z+.18,p.x+.16,y+.18,p.z+.15,0,-.038,.026,7);sealMark(air,p.x,y+.16,p.z+.18,.052,0xa16b54,1)}
  }
  if(H.torch)flame(H.x+.33,H.y+1,H.z,.56)
 }
@@ -375,7 +446,7 @@ function display(){
    disk(shadow,x+.12,y+.016,a.z-.13,a.scale*.53,a.scale*.26);
    disk(shadow,x,y+.02,a.z,a.scale*.335,a.scale*.107)
   }
-  actors.layer=edges.layer=j<0?-1:0;
+  actors.layer=edges.layer=j<0?-1:-2;
   if(d<18&&actors.n<18600&&edges.n<8400&&actors.n+edges.n+air.n+land.n+shadow.n<76000||j<0)sheetPose(a,x,y,a.z);
   else{
    const k=hostile(a)?ruby:inkBlue;

@@ -117,6 +117,7 @@ function slice(a,line,source,id,pierce=false){
 function wet(a){return raining||a.wet>0||a.skin===2}
 function strike(a,b,name,id,dir=a.a){
  if(!b||!b.alive||b.immune>0||b.cutCooldown>0||b.lastHit===id)return;
+ if(occluded(a,b))return;
  if(name==='push'){
   if(dist(a,b)<1.55){
    b.lastHit=id;shift(b,sin(dir)*.8,-cos(dir)*.8);b.wait=.26;
@@ -171,7 +172,7 @@ function selectTarget(){
   const a=S.people[i];
   if(!a.alive||!hostile(a))continue;
   const d=dist(a,H);
-  if(d>C.range||abs(wrap(angle(H,a)-H.a))>C.cone)continue;
+  if(d>C.range||abs(wrap(angle(H,a)-H.a))>C.cone||occluded(H,a))continue;
   const n=d-(a.windup?C.range+1:0);
   if(n<score){score=n;best=a}
  }
@@ -220,6 +221,7 @@ function flight(dt){
   const a=p.from;p.t+=dt;
   if(p.name==='spin'&&!p.back&&p.t>1.45){p.back=true;p.id=++S.seq}
   if(p.back){const dir=angle(p,a);p.dx=sin(dir);p.dz=-cos(dir)}
+  if(obstacle(p.x,p.z,p.dx*dt*C.throwSpeed,p.dz*dt*C.throwSpeed)){p.live=false;a.flying=false;continue}
   p.x+=p.dx*dt*C.throwSpeed;p.z+=p.dz*dt*C.throwSpeed;
   if(dist(p,H)<(p.name==='spin'?1.33:.56)&&!H.duck&&H.air<.48)strike(a,H,p.name,p.id,atan2(p.dx,-p.dz));
   if(!a.alive||p.back&&dist(p,a)<.5||p.t>(p.name==='spin'?4:1.85)){p.live=false;a.flying=false}
@@ -304,7 +306,9 @@ function drawCombat(){
  for(let i=0;i<splinters.length;i++){
   const p=splinters[i];if(p.time<=0)continue;
   let t=.85-p.time,x=p.x+p.vx*t,y=p.y+2*t-3*t*t,z=p.z+p.vz*t;
-  air.tri(0xe4e8eb,x,y,z,x+.21,y+.16,z,x+.11,y,z+.22)
+  const w=.119*cos(8*t+i),k=sin(10*t+i)*.085;
+  air.tri(i%3===0?0xffdf9c:i%3===1?0xe2f1df:0xfff5dc,x,y,z,x+w,y+.125,z+k,x-w,y+.056,z-k);
+  air.tri(0xfffbf2,x,y,z,x-w,y+.056,z-k,x-.019,y-.059,z+.055)
  }
  for(let i=0;i<loose.length;i++){
   const g=loose[i];if(g.time<=0)continue;

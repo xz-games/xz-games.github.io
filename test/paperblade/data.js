@@ -3,6 +3,8 @@ const T=THREE,PI=Math.PI,TAU=2*PI,rad=PI/180,{abs,sin,cos,atan2,hypot,min,max,fl
 const CONFIG={
  audioKey:'paperblade.volume',soundLevel:55,soundCap:.24,ramp:.012,attackTime:.005,keyTurn:PI,
  version:2,slot:'paperblade.v1',wall:'paperblade.wall',lang:'paperblade.lang',
+ townLots:[[-5.5,1,1],[-6,-6,1.2,1],[5,-5,.81],[-5,-13,1.19,1]],campLot:[4,-4,.85],denLot:[10,0,2,1],
+ houseW:2.1,houseD:1.65,houseH:2.36,ruinH:.63,radius:.43,cameraPad:.105,recoverView:.17,closeTilt:.57,
  fov:57,near:.04,far:[120,80,50,35],dpr:[2,1.5,1,1],grain:[512,256,128,64],
  view:4.2,eye:1.9,pitch:18,offset:.145,focus:1.05,shoulder:.26,dt:.05,smooth:.07,swipe:12,tap:.25,hold:.52,
  vertical:42,jump:.78,duck:.95,step:.42,stride:1.008,rest:.4,twist:70*rad,
@@ -35,7 +37,7 @@ const CONFIG={
  [[-.19,.65],[-.025,.6],[-.07,.025],[-.222,.025]],
  [[.19,.65],[.025,.6],[.07,.025],[.222,.025]]],
  ids:['body','LH','RH','LF','RF'],pivots:[[0,.65],[-.23,1.1],[.23,1.1],[-.12,.6],[.12,.6]],
- skins:[0xffffff,0xf3f3f1,0xe1e6e9,0xe9e8e4],prime:0xfdfdfd,
+ skins:[0xffffff,0xfffdf8,0xf6fbff,0xfffbf4],prime:0xfdfdfd,
  names:['hero','folk','healer','sewer','raider','cart','boss'],stepRate:2.4,handicap:.6,glueTime:3,guard:.14,
  audio:[420,95,190,580,112,220,820,180,62,300],wake:3,grass:14,beam:.18
 };
