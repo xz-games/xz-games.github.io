@@ -12,7 +12,7 @@ const CONFIG={
  start:[-12,10,PI*.5],bounds:[-104,374,-229,366],range:2.6,cone:60*rad,short:1.2,nearCut:1.5,reach:2.4,
  thickness:.0017,tape:.0012,lock:.15,wind:2,loot:1.32,visit:15,fire:7,torch:13,burn:4,spark:.28,
  split:.25,remain:.5,grace:5,rebuild:155,raid:65,caravan:91,doctor:4,supply:3,charge:3,
- patrol:18,notice:20,alarm:24,bow:8,clash:1.85,pace:2.4,sweep:4.4,drop:3.5,throwSpeed:7,
+ patrol:18,notice:20,test:true,tagRange:60,alarm:24,bow:8,clash:1.85,pace:2.4,sweep:4.4,drop:3.5,throwSpeed:7,
  legLoss:.35,dayRaid:.17,nightRaid:.81,retreat:6,swarm:2,aidRadius:1.38,hearing:54,torchTime:35,wetTime:9,
  campForce:2,reinforce:2,lootDelay:.36,reachMargin:.35,enemyArc:.83,boost:.15,uphill:48,downhill:40,route:144,
  recovery:.94,bossRecovery:1.12,interrupted:.56,impact:.48,closing:.12,dull:.78,soft:.82,coatLoss:.42,wetCut:.83,rainCut:1.18,
@@ -130,6 +130,7 @@ pair('liberated','Villages free','已解放村庄');
 pair('fallen','Reassembled at the village gate','村民在村口把你拼了回来');
 pair('rest','Paper under repair','正在对齐纸片');
 pair('raid','Raid','劫掠');
+pair('healAll','Fully repaired','完全修复');
 pair('trade','Caravan lost','商队被劫');
 pair('camp','Scissor camp','剪帮营地');
 pair('campNear','Camp','营地');
