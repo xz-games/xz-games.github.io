@@ -1,5 +1,5 @@
 'use strict';
-const T=THREE,PI=Math.PI,TAU=2*PI,rad=PI/180,{abs,sin,cos,atan2,hypot,min,max,floor,round,sqrt,random}=Math;
+const T=THREE,PI=Math.PI,TAU=2*PI,rad=PI/180,{abs,sin,cos,atan,atan2,hypot,min,max,floor,round,sqrt,random}=Math;
 const CONFIG={
  audioKey:'paperblade.volume',soundLevel:55,soundCap:.24,ramp:.012,attackTime:.005,keyTurn:PI,
  version:2,slot:'paperblade.v1',wall:'paperblade.wall',lang:'paperblade.lang',
@@ -8,8 +8,8 @@ const CONFIG={
  fov:57,near:.04,far:[120,80,50,35],dpr:[2,1.5,1,1],grain:[512,256,128,64],
  view:4.2,eye:1.9,pitch:18,offset:.145,focus:1.05,shoulder:.26,dt:.066,smooth:.07,swipe:12,tap:.25,hold:.52,
  vertical:42,jump:.78,duck:.95,step:.27,stride:1.02,rest:.4,twist:70*rad,
- day:480,dusk:330,night:6,active:200,cycle:18,weather:74,shower:.27,fade:45,
- start:[-12,10,0],bounds:[-104,374,-229,366],range:2.6,cone:60*rad,short:1.2,nearCut:1.5,reach:2.4,
+ day:480,dusk:330,night:12,active:200,cycle:18,weather:74,shower:.27,fade:45,
+ start:[-12,10,PI*.5],bounds:[-104,374,-229,366],range:2.6,cone:60*rad,short:1.2,nearCut:1.5,reach:2.4,
  thickness:.0017,tape:.0012,lock:.15,wind:2,loot:1.32,visit:15,fire:7,torch:13,burn:4,spark:.28,
  split:.25,remain:.5,grace:5,rebuild:155,raid:65,caravan:91,doctor:4,supply:3,charge:3,
  patrol:18,notice:11,alarm:24,bow:8,clash:1.85,pace:2.4,sweep:4.4,drop:3.5,throwSpeed:7,
@@ -132,6 +132,7 @@ pair('rest','Paper under repair','正在对齐纸片');
 pair('raid','Raid','劫掠');
 pair('trade','Caravan lost','商队被劫');
 pair('camp','Scissor camp','剪帮营地');
+pair('campNear','Camp','营地');
 pair('freed','Camp cleared','营地已清空');
 pair('win','Five villages free','五村皆安');
 pair('after','The survivors now hunt you.','残党如今盯上了你。');
