@@ -1,5 +1,5 @@
 'use strict';
-const land=new Batch(17300,mat,false),air=new Batch(3900,mat),light=new Batch(1600,bright);
+const land=new Batch(24000,mat,false),air=new Batch(3900,mat),light=new Batch(1600,bright);
 const sky=$('sky'),fogColor=new T.Color(),dayColor=new T.Color(0xf8f3e9),wetColor=new T.Color(0xcfd8d5),darkColor=new T.Color(0x262932);
 const field=new T.Vector3(),cutaway=new T.Vector3();
 land.layer=1;
@@ -55,7 +55,11 @@ function makeProps(){
 let lastX=Infinity,lastZ=Infinity,lastTier=-1,refresh=true;
 const straw=0xffe5b7,umber=0x998775,ruby=0xac725d,inkBlue=0x506c79,cream=0xf4ebd9,reed=0x8c9b8e;
 function panel(b,k,x,y,z,w,h,d){
- b.quad(k,x-w,y,z-d,x+w,y,z+d,x+w,y+h,z+d,x-w,y+h,z-d)
+ b.quad(k,x-w,y,z-d,x+w,y,z+d,x+w,y+h,z+d,x-w,y+h,z-d);
+ // One sheet resting on the one behind it: a dark lip along the bottom edge
+ // is what tells the eye this is a cut-out stack, not a flat billboard.
+ const q=y+h*.055;
+ b.quad(dim(k,.72),x-w,y,z-d,x+w,y,z+d,x+w,q,z+d,x-w,q,z-d)
 }
 function pole(b,k,x,y,z,h,w=.07){
  panel(b,k,x,y,z,w,h,0);panel(b,k,x,y,z,0,h,w)
