@@ -96,6 +96,10 @@ function invalidate(a){
  if(sewn.length>3){const old=sewn.shift();if(old.model)old.model=old.model.map(g=>g instanceof Float64Array?g:new Float64Array(g))}
 }
 function rect(u,v,w,h){return [[u,v],[u+w,v],[u+w,v+h],[u,v+h]]}
+function dim(c,f){
+ const ch=s=>max(0,min(255,round(s*f)));
+ return ch((c>>16)&255)<<16|ch((c>>8)&255)<<8|ch(c&255)
+}
 // Keep the saved cutting polygons and give only the visible edge a hand-cut contour.
 function oval(x,y,w,h,n){
  const r=[];
@@ -136,7 +140,7 @@ function rimEdge(p,out,k,z0,thick){
  const n=p.length;if(n<3)return;
  let s=0;
  for(let j=0;j<n;j++){const A=p[j],B=p[(j+1)%n];s+=A[0]*B[1]-B[0]*A[1]}
- const sg=s>0?1:-1,w=.0046,Z=z0+thick*.5+.0004;
+ const sg=s>0?1:-1,w=.0115,Z=z0+thick*.5+.0004;
  for(let j=0;j<n;j++){
   const A=p[j],B=p[(j+1)%n];
   const dx=B[0]-A[0],dy=B[1]-A[1],l=hypot(dx,dy)||1;
@@ -177,9 +181,18 @@ function bake(a){
   function paint(p,k,z=.007,side=0){if(side>=0)add(p,k,z);if(side<=0)add(p,k,-z)}
   const sheets=visiblePieces(a,i);
   const thick=C.thickness+(a.fold?.003:0);
-  for(const poly of sheets)add(poly,skin,i?.009:0,thick,0,false);
-  for(const poly of sheets)rimEdge(poly,out,0xcbc3b2,i?.009:0,thick);
+  // Limbs sit a shade under the body sheet, the way a cut-out stack catches
+  // less light the deeper it goes. One tone step is enough to read as layers.
+  const limb=i?dim(skin,.945):skin;
+  for(const poly of sheets)add(poly,limb,i?.009:0,thick,0,false);
+  for(const poly of sheets)rimEdge(poly,out,0x8b7c66,i?.009:0,thick);
   if(i===0){
+   // A sash and a headband sit a hair in front of the body sheet, so the
+   // figure reads as several sheets layered on top of one another.
+   paint(rect(-.172,.598,.344,.068),0x3a3128,.0075,0);
+   paint(rect(-.028,.598,.056,.068),0x241e18,.0095,0);
+   paint(rect(-.170,1.474,.340,.046),0x46392c,.0075,0);
+   paint(rect(-.170,1.474,.340,.012),0x2a2118,.0095,0);
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
     const x=s*.073;
@@ -227,7 +240,7 @@ function sheetPose(a,x,y,z){
  y+=w*foot*cl+(prone?.1:0)+a.air;
  if(!a.model)a.model=bake(a);
  const hero=a===H,armed=a.hands&&!medic(a)&&a.role!=='folk'&&a.role!=='cart'&&a.empty<=0;
- const ready=armed&&(!hero||a.blade!=='sheath'||a.swing);
+ const ready=armed;
  const hand=a.parts[2].attached?1:-1;
  const beat=actionPose(a),p=beat.power,turn=hero?clamp(wrap(viewYaw()-a.a),-.96,.96):0;
  const moving=a.walk&&!dead&&!prone;
