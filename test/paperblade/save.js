@@ -48,7 +48,7 @@ function migrate(data){
 function newWorld(){
  S={version:C.version,uid:0,seq:0,people:[],villages:[],camps:[],flags:[],loot:[],props:[],charred:[],
   time:C.newRun,coins:C.coins,bag:C.pack.slice(),trip:Array(9).fill(0),flint:0,found:Array(5).fill(0),
-  gear:{armor:0,blade:0},
+  gear:{armor:0,blade:0},scraps:0,
   lastVillage:0,inside:true,won:false,hate:0,bossDead:false,rain:false,nextWeather:C.weather,
   nextRaid:C.raid,nextCart:C.caravan,nextShop:C.shopCycle,post:0};
  H=S.hero=person('hero',C.start[0],C.start[1],0);
@@ -70,7 +70,7 @@ function loadSave(){
  lang=read(C.lang,'en')==='zh'?'zh':'en';document.documentElement.lang=lang;
  let data=read(C.slot,null);
  if(migrate(data)){
-  S=data;S.charred??=[];S.gear??={armor:0,blade:0};H=S.hero;restore(H);S.people.forEach(restore)
+  S=data;S.charred??=[];S.gear??={armor:0,blade:0};S.scraps??=0;H=S.hero;restore(H);S.people.forEach(restore)
  }else if(!data)newWorld();
  else throw Error('Incompatible save · paperblade.v1');
  if(!persistent)toast(L('error'))
