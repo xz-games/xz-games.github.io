@@ -1,5 +1,5 @@
 'use strict';
-const land=new Batch(24000,mat,false),air=new Batch(3900,mat),light=new Batch(1600,bright);
+const land=new Batch(36000,mat,false),air=new Batch(5200,mat),light=new Batch(1600,bright);
 const sky=$('sky'),fogColor=new T.Color(),dayColor=new T.Color(0xf8f3e9),wetColor=new T.Color(0xcfd8d5),darkColor=new T.Color(0x262932);
 const field=new T.Vector3(),cutaway=new T.Vector3();
 land.layer=1;
@@ -56,16 +56,27 @@ let lastX=Infinity,lastZ=Infinity,lastTier=-1,refresh=true;
 const straw=0xffe5b7,umber=0x998775,ruby=0xac725d,inkBlue=0x506c79,cream=0xf4ebd9,reed=0x8c9b8e;
 function panel(b,k,x,y,z,w,h,d){
  b.quad(k,x-w,y,z-d,x+w,y,z+d,x+w,y+h,z+d,x-w,y+h,z-d);
- // One sheet resting on the one behind it: a dark lip along the bottom edge
- // is what tells the eye this is a cut-out stack, not a flat billboard.
- const q=y+h*.055;
- b.quad(dim(k,.72),x-w,y,z-d,x+w,y,z+d,x+w,q,z+d,x-w,q,z-d)
+ // Every standing sheet is a piece of cut paper: a lit rim along the top and a
+ // dark lip along the bottom, which is what makes a stack of panels read as a
+ // stack of sheets instead of one painted billboard.
+ const q=y+h*.055,t=y+h*.962;
+ b.quad(dim(k,.72),x-w,y,z-d,x+w,y,z+d,x+w,q,z+d,x-w,q,z-d);
+ b.quad(dim(k,1.07),x-w,t,z-d,x+w,t,z+d,x+w,y+h,z+d,x-w,y+h,z-d)
 }
 function pole(b,k,x,y,z,h,w=.07){
  panel(b,k,x,y,z,w,h,0);panel(b,k,x,y,z,0,h,w)
 }
 function flat(b,k,x,y,z,w,d){
  b.quad(k,x-w,y,z-d,x+w,y,z-d,x+w,y,z+d,x-w,y,z+d)
+}
+// A wall only reads as a cut sheet once its rim escapes the straight line, so
+// the three visible borders are handed to the same torn-strip builder the roofs
+// already use. Kept to the walls the player can actually walk up to.
+function tornWall(b,k,x,y,z,w,h,dir=1){
+ const n=7,o=.042*dir;
+ rip(b,k,x-w,y+h,z,x+w,y+h,z,0,.055,o,n);
+ rip(b,k,x-w,y,z,x-w,y+h,z,-.05,0,o,n);
+ rip(b,k,x+w,y,z,x+w,y+h,z,.05,0,o,n)
 }
 // A soft contact crease under static paper models, baked with the local terrain.
 function contact(x,z,w,d,len){
@@ -83,6 +94,7 @@ function hut(x,z,s,ruin,rich=false){
  flat(land,0xa6a69a,x,y+.027,z,w+.4,d+.38);
  for(let j=-1;j<=1;j+=2){
   panel(land,k,x,y-.36,z+j*d,w,h+.36,0);
+  if(hypot(x-H.x,z-H.z)<30)tornWall(land,k,x,y-.36,z+j*d,w,h+.36,j);
   panel(land,0x958a7d,x,y+h*.83,z+j*(d+.016),w,h*.17,0);
   panel(land,0xfff2ce,x,y+h*.834,z+j*(d+.029),w,.043,0);
   panel(land,ruin?0x897f75:0xdad9cd,x+j*w,y-.36,z,0,h+.36,d);
@@ -117,7 +129,7 @@ function hut(x,z,s,ruin,rich=false){
   land.tri(k,x+j*w,top,z-d,x+j*w,top,z+d,x+j*w,t,z);
   land.quad(roof,x-a,top,z+r*j,x+a,top,z+r*j,x+w,t,z,x-w,t,z);
   land.quad(0x455965,x-a,top,z+r*j,x+a,top,z+r*j,x+a,top-.18,z+r*j,x-a,top-.18,z+r*j);
-  if(hypot(x-H.x,z-H.z)<15&&land.n<42900){
+  if(hypot(x-H.x,z-H.z)<24&&land.n<64000){
    rip(land,roof,x-a,top-.16,z+r*j,x+a,top-.16,z+r*j,0,-.083,.035*j,42);
    for(const dir of [-1,1]){
     rip(land,roof,x+a*dir,top,z+r*j,x+w*dir,t,z,.104*dir,.084,.028*j,14)
@@ -176,8 +188,10 @@ function tree(x,z,h,n){
  const y=height(x,z),red=n>.79,far=hypot(H.x-x,H.z-z)>45;
  const k=red?0xbc967d:n>.4?0x598384:0x76948b,l=red?0xe5cbaf:0xa9c6b9;
  if(far){
-  land.tri(k,x-h*.29,y+.47,z,x+h*.28,y+.47,z,x,y+h,z);
-  land.tri(l,x,y+.47,z-h*.31,x,y+.47,z+h*.31,x,y+h,z);return
+  // At range only the silhouette survives, so it is mixed toward the mist.
+  const a=red?0xd8bda6:n>.4?0xc2ccc7:0xcbd3cc,b=red?0xf0e0ca:0xdfe6de;
+  land.tri(a,x-h*.29,y+.47,z,x+h*.28,y+.47,z,x,y+h,z);
+  land.tri(b,x,y+.47,z-h*.31,x,y+.47,z+h*.31,x,y+h,z);return
  }
  if(y<.25)contact(x,z,.3,.3,1.37);
  pole(land,umber,x,y,z,h*.65,.09*h/4);
@@ -187,7 +201,7 @@ function tree(x,z,h,n){
   land.tri(l,x-r,a,z-r/2,x-r*.4,a+r*.095,z+r*.4,x,t,z);
   land.tri(red?0xa27d64:0x57747a,x-r*.4,a+r*.095,z+r*.4,x,a-r*.15,z+r,x,t,z);
   land.tri(k,x+r,a,z-r/2,x,a-r*.15,z+r,x,t,z);
-  if(hypot(H.x-x,H.z-z)<13&&land.n<34900){
+  if(hypot(H.x-x,H.z-z)<22&&land.n<64000){
    rip(land,k,x+r,a,z-r/2,x,a-r*.15,z+r,.02,-r*.095,.035,8);
    rip(land,l,x-r,a,z-r/2,x-r*.4,a+r*.095,z+r*.4,-r*.03,-r*.07,.02,7);
    rip(land,k,x+r,a,z-r/2,x,t,z,.079,.02,.012,9)
@@ -303,7 +317,24 @@ function terrain(){
   if(dist(H,b)<r+10)hut(b.x,b.z,b.s,b.ruin,b.rich)
  }
  for(let j=0;j<S.charred.length;j++){let p=S.charred[j];flat(land,0xa5a9ae,p.x,height(p.x,p.z)+.1,p.z,5,5)}
+ litter();
  land.end()
+}
+// Scraps are the signature of a world made of paper: every verge is dusted with
+// torn corners. Seeded on a fixed world grid, so they sit still under the feet.
+function litter(){
+ const b=C.bounds,r=min(C.far[tier]+6,58),d=7;
+ const x0=max(b[0],floor((H.x-r)/d)*d),z0=max(b[2],floor((H.z-r)/d)*d);
+ for(let gx=x0;gx<H.x+r;gx+=d)for(let gz=z0;gz<H.z+r;gz+=d){
+  const s=gx*1.73+gz*.37,n=rnd(s);
+  if(n>.44)continue;
+  const x=gx+rnd(s+1)*d,z=gz+rnd(s+2)*d;
+  if(!inside(x,z)||abs(x-river(z))<width(z)+.3||abs(x-pathX(z))<2.1||abs(z-144)<2.2)continue;
+  const y=groundAt(x,z)+.019,k=[0xfbf2e2,0xf2e6d0,0xe2d4ba,0xcdbca2][floor(n*9)%4];
+  const w=.085+rnd(s+3)*.2,h=.06+rnd(s+4)*.15,skew=(rnd(s+5)-.5)*.6;
+  land.quad(k,x-w,y,z-h,x+w*(1+skew*.2),y,z+h*.82,x+w,y,z+h,x-w*(1-skew*.2),y,z-h*.62);
+  land.tri(dim(k,.74),x-w,y-.004,z-h,x+w,y-.004,z+h,x-w*(1-skew*.2),y-.004,z-h*.62)
+ }
 }
 function flag(x,y,z,k,h=2.4){
  const f=.22*sin(tick*4+x*3);
@@ -355,6 +386,12 @@ function signs(){
   const y=height(c.x,c.z);
   if(!c.clear)flag(c.x-3,y,c.z-2,0xbe7359,4);
   if(c.fire||night&&!c.clear)flame(c.x,y+.21,c.z,c.fire?3:.9);
+  // A column of grey sheets drifts up all day, so a live camp reads from the
+  // road long before anyone is close enough to be seen.
+  if(!c.clear)for(let i=0;i<5;i++){
+   const a=(tick*.27+i*.2)%1,s=.55+a*.95,X=c.x+a*.62,Z=c.z-a*.42;
+   air.tri(0x9ba1a9,X,y+.7+a*6.5,Z,X+s*.34,y+.7+a*6.5,Z,X+s*.15,y+.7+a*6.5+s*.55,Z)
+  }
   if(c.stock[0]+c.stock[5]>0)pole(air,cream,c.x+3,y+.75,c.z-2,.38,.19)
  }
 }
@@ -379,6 +416,7 @@ function scenery(){
   if(abs(z-144)<2.7||abs(x-pathX(z))<2||abs(x-river(z))<width(z)||!inside(x,z))continue;
   const y=height(x,z),f=sin(tick*2+x)*.14;
   air.tri(reed,x-.18,y,z,x+.08,y,z-.1,x+f-.17,y+.51,z);
+  air.tri(0xd9e5d6,x-.12,y,z,x+.02,y,z-.07,x+f-.15,y+.42,z);
   air.tri(straw,x-.02,y,z,x+.19,y,z+.04,x+.19+f,y+.32,z)
  }
  // Little clusters along the ribbon road, rooted in fixed world positions.
@@ -417,7 +455,7 @@ function scenery(){
    for(let j=-2;j<=2;j++)pole(air,umber,x+j*.22,y,z,.83-j*.13,.085);
    panel(air,straw,x,y+.34,z+.02,.65,.12,0)
   }
-  if(dist(p,H)<=13&&air.n<air.cap-1800)craft(p,x,y,z)
+  if(dist(p,H)<=20&&air.n<air.cap-2400)craft(p,x,y,z)
  }
  for(let i=0;i<S.flags.length;i++){
   const f=S.flags[i];if(dist(f,H)<camera.far)flag(f.x,height(f.x,f.z),f.z,0xffffff)
@@ -443,8 +481,10 @@ function display(){
  scenery();
  for(let j=-1;j<S.people.length;j++){
   const a=j<0?H:S.people[j],d=dist(H,a);
-  if((!a.alive&&a.fall>=C.wind+.7)||d>camera.far||night&&d>(H.torch?C.torch:C.night)+2)continue;
-  if(j>=0&&d>6&&cos(angle(H,a)-viewYaw())<-.13)continue;
+  // Night shrinks how far the eye reaches, but a raider still shows as a red
+  // cut-paper spike out to a few times that, so the gang is never lost.
+  if((!a.alive&&a.fall>=C.wind+.7)||d>camera.far||night&&d>((H.torch?C.torch:C.night)+2)*3.2)continue;
+  if(j>=0&&d>6&&cos(angle(H,a)-viewYaw())<(night?-.62:-.13))continue;
   const x=a.x+(!a.alive?max(0,a.fall-C.wind)*15:0),y=groundAt(a.x,a.z);
   if((tier<2||j<0)&&d<28){
    disk(shadow,x+.12,y+.016,a.z-.13,a.scale*.53,a.scale*.26);
