@@ -281,7 +281,7 @@ function resolve(a){
   if(hypot(b.x-a.markX,b.z-a.markZ)<C.drop)strike(a,b,n,a.serial)
  }else if(n==='sweep'){
   if(d<C.sweep&&b.air<.3&&!b.duck)strike(a,b,n,a.serial)
- }else if(d<C.clash+C.reachMargin&&abs(wrap(angle(a,b)-a.aim))<C.enemyArc&&b.air<.57)strike(a,b,n,a.serial)
+ }else if(d<C.clash+C.reachMargin&&(n==='spin'||abs(wrap(angle(a,b)-a.aim))<C.enemyArc)&&b.air<.57)strike(a,b,n,a.serial)
 }
 function actionStep(a,dt){
  a.cutCooldown=max(0,a.cutCooldown-dt);a.wait=max(0,a.wait-dt);a.immune=max(0,a.immune-dt);
@@ -294,9 +294,16 @@ function actionStep(a,dt){
  if(n==='rush'&&a.legs===2){
   const step=min(a.swing,dt)*1.2/a.duration;shift(a,sin(a.heading)*step,-cos(a.heading)*step)
  }
+ // The spin takes the whole body round, so the blade sweeps a full circle and
+ // catches whoever is standing behind as well as in front.
+ if(n==='spin'&&a.legs===2){
+  a.a=a.heading+(1-a.swing/a.duration)*TAU;
+  const step=min(a.swing,dt)*1.1/a.duration;shift(a,sin(a.heading)*step,-cos(a.heading)*step)
+ }
  a.swing=max(0,a.swing-dt);
  if(a.swing<=a.duration*(a===H?C.impact:n==='grip'?0:C.closing))resolve(a);
  if(!a.swing){
+  if(n==='spin')a.a=a.heading;
   if(C.moves[n][1])a.blade=C.moves[n][1];
   if(n==='twice'&&a.combo===1){a.combo=0;begin(a,n,byId(a.target))}
   else if(a!==H)a.wait=n==='twice'?.6:n==='throw'?.8:a.role==='boss'?C.bossRecovery:C.recovery
@@ -371,6 +378,7 @@ function drawKatana(a,P,p,hand){
   if(n==='up'){az=hand*(.65-.99*t);el=-1.13+2.4*t}
   if(n==='chop'||n==='down'){az=hand*(.29-.51*t);el=1.46-2.47*t}
   if(n==='point'||n==='rush'){az=hand*(.94*(1-t)-.22);el=.38-.46*t}
+  if(n==='spin'||n==='sweep'){az=hand*(-1.62+3.24*t);el=.06}
   if(n==='push'){az=hand*1.43;el=-.92}
   const c=ease(p.k/.21)*(1-p.settle);
   const final=C.moves[n][1];
