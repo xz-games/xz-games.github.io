@@ -18,7 +18,9 @@ button:active,.on,h3{background:#364c5b;color:#ffffff}
 b{display:block;background:#415859;color:#ffffff;padding:6px}
 small{display:block;font:12px system-ui;opacity:.84}
 #compass,output{font:bold 14px monospace;background:#fffdf3f0;padding:6px}
-#compass{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+#menu{order:0}#compass{order:1}#sound{order:2}output{order:3}
+#compass{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:44%}
+@media(max-width:480px){output{display:none}}
 output{border-left:3px solid #bc966b}
 #toast{position:fixed;bottom:12%;left:50%;transform:translateX(-50%);color:#ffffff;background:#2b414ceb;padding:10px 17px;pointer-events:none;text-align:center;width:max-content;max-width:88%}
 #toast:empty{display:none}
