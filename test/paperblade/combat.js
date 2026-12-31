@@ -136,11 +136,12 @@ function strike(a,b,name,id,dir=a.a){
  }
  const front=cos(angle(b,a)-b.a)>0,seal=front?b.front:b.back;
  let depth=C.moves[name][2]*(a.hands===1?C.handicap:1)*(a.soft?C.soft:1);
+ if(a===H){if(!S.gear)S.gear={armor:0,blade:0};depth+=C.bladeBoost[S.gear.blade]||0}
  if(a===H&&a.sharp<=0)depth*=C.dull;
  if(a===H&&a.sharp>0)a.sharp--;
  if(a.skin===2)depth*=C.wetCut;
  if(raining)depth*=C.rainCut;
- const coat=(seal?C.guard:0)+(b.fold?C.foldGuard:0)+(b.skin===3?C.stiffGuard:0)+(b.ply?C.plyGuard:0);
+ const coat=(seal?C.guard:0)+(b.fold?C.foldGuard:0)+(b.skin===3?C.stiffGuard:0)+(b.ply?C.plyGuard:0)+(b===H?(C.armorGuard[S.gear?S.gear.armor:0]||0):0);
  if(!raining)depth-=coat;
  else depth-=coat*C.coatLoss;
  if(b.fold&&b.skin===3)b.fold=false;
