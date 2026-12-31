@@ -123,6 +123,31 @@ function lostPack(){
   S.trip.fill(0);S.found.fill(0);S.flint=0
  }
 }
+// Scraps are not banked by the kill: they lie on the road until the hero goes
+// and takes them, either with G near the heap or by tapping the heap itself.
+function takeScrap(j){
+ const p=S.loot[j];if(!p||!p.manual)return 0;
+ const n=p.scrap||C.scrapDrop;
+ S.scraps=(S.scraps||0)+n;S.loot.splice(j,1);
+ toast(L('scrap')+' +'+n);tone(6,0);dirty=true;return n
+}
+function gather(){
+ let n=0;
+ for(let j=S.loot.length-1;j>=0;j--){
+  const p=S.loot[j];
+  if(!p.manual||S.time<p.ready||dist(H,p)>C.gather)continue;
+  n+=p.scrap||C.scrapDrop;S.loot.splice(j,1)
+ }
+ if(n){S.scraps=(S.scraps||0)+n;toast(L('scrap')+' +'+n);tone(6,0);dirty=true}
+ return n
+}
+function scrapNear(){
+ for(let j=0;j<S.loot.length;j++){
+  const p=S.loot[j];
+  if(p.manual&&S.time>=p.ready&&dist(H,p)<=C.gather)return true
+ }
+ return false
+}
 function collect(){
  let village=nearTown(H.x,H.z);
  if(village){
@@ -134,7 +159,7 @@ function collect(){
   if(d>4)f.away=true;else if(f.away&&d<1)S.flags.splice(j,1)
  }
  for(let j=S.loot.length-1;j>=0;j--){
-  let p=S.loot[j];if(S.time<p.ready||dist(H,p)>C.loot)continue;
+  let p=S.loot[j];if(p.manual||S.time<p.ready||dist(H,p)>C.loot)continue;
   if(p.pack){
    for(let i=0;i<9;i++)addGood(i,p.pack[i]);
    for(let i=0;i<5;i++)S.found[i]+=p.found[i];
