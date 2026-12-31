@@ -383,6 +383,46 @@ function enemy(a,dt){
  a.combo=a.rank===2?1:0;
  begin(a,a.rank===2?'twice':a.rank===4?'charge':a.rank===5?'throw':'snip',b)
 }
+// Raiders who live on the road instead of in a camp. Without them the
+// countryside is empty: a camp only ever sends its two men out on a raid timer,
+// and they walk the straight camp-to-village line, which the player almost
+// never crosses. These men are already angry at the hero, so they close in.
+function wildFoes(){
+ const want=night?6:4;
+ let have=0;
+ for(let i=0;i<S.people.length;i++){
+  const a=S.people[i];if(a.alive&&a.wild)have++
+ }
+ if(have>=want)return;
+ let home=-1,bd=1e9;
+ for(let i=0;i<S.camps.length;i++){
+  const c=S.camps[i];if(c.ash||c.clear)continue;
+  const d=dist(H,c);if(d<bd){bd=d;home=i}
+ }
+ if(home<0)return;
+ for(let t=0;t<14;t++){
+  const ang=random()*TAU,near=S.time<C.newRun+50,r=near?11+random()*9:26+random()*20;
+  const x=H.x+sin(ang)*r,z=H.z+cos(ang)*r;
+  if(!inside(x,z))continue;
+  if(abs(z-144)<4||abs(x-pathX(z))<2.4||abs(x-river(z))<width(z)*.85)continue;
+  let bad=false;
+  for(let j=0;j<S.villages.length;j++)if(hypot(x-S.villages[j].x,z-S.villages[j].z)<18)bad=true;
+  for(let j=0;j<S.camps.length;j++){
+   const c=S.camps[j];if(!c.ash&&hypot(x-c.x,z-c.z)<14)bad=true
+  }
+  if(bad)continue;
+  const a=addPerson('raider',x,z,home,1+floor(random()*4));
+  a.wild=true;a.anger=true;
+  return
+ }
+ // Every open spot was water, road or a village footprint, so fall back to a
+ // man behind the hero instead of leaving the countryside empty.
+ const back=H.a+PI,fr=near?16:30,fx=H.x+sin(back)*fr,fz=H.z+cos(back)*fr;
+ if(inside(fx,fz)){
+  const a=addPerson('raider',fx,fz,home,1+floor(random()*4));
+  a.wild=true;a.anger=true
+ }
+}
 function raidEvent(){
  const i=floor(random()*5),v=S.villages[i],c=S.camps[i];
  if(S.won||c.clear||c.ash||v.freed||v.ash||dist(H,c)>C.active)return;
@@ -487,6 +527,7 @@ function simulation(dt){
  if(S.time>S.nextWeather){S.nextWeather=S.time+C.weather;S.rain=random()<C.shower}
  raining=S.rain;
  if(S.time>S.nextRaid){raidEvent();S.nextRaid=S.time+C.raid}
+ if(S.time>S.nextWild){wildFoes();S.nextWild=S.time+2.6}
  if(S.time>S.nextCart){
   const road=C.roads[floor(random()*4)],v=S.villages[road[0]];
   if(!v.ash&&dist(H,v)<C.active&&!S.people.some(a=>a.role==='cart'&&a.alive&&a.home===v.i)){
@@ -506,6 +547,7 @@ function simulation(dt){
  for(let i=S.people.length-1;i>=0;i--){
   const a=S.people[i];
   if(!a.alive){a.fall+=dt;if(a.fall>C.wind+.75)S.people.splice(i,1);continue}
+  if(a.wild&&dist(a,H)>95){a.alive=false;continue}
   if(dist(a,H)>C.active)continue;
   actionStep(a,dt);if(medic(a)||a.repair||a.swing)continue;
   if(hostile(a))enemy(a,dt);else civilian(a,dt)
@@ -711,7 +753,7 @@ function handleTap(onlyStrike=false){
   H.tx=x;H.tz=z;H.goal=true
  }
 }
-let nextHud=0,nextSave=0,nextCheck=0,nextSound=0;
+let nextHud=0,nextSave=0,nextCheck=0,nextSound=0,nextWild=0;
 // The nearest gang still holding a camp, put on the compass with a bearing
 // arrow. Without it the camps are invisible at range and the player has no way
 // of choosing a direction except by wandering into a raid.
