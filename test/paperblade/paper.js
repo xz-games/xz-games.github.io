@@ -392,75 +392,92 @@ function craft(p,x,y,z){
   sealMark(air,x-.15,y+.348,z+.09,.075,rose,1)
  }
 }
-// Cut-paper backdrop. The sun sits at one fixed bearing in the world, so it
-// slides across the sky as the player turns instead of following the camera.
+// The sky is two sheets. #sky holds only the wash of light, which never slides
+// sideways; #far is a single wide cut-paper panorama of ridges, clouds and the
+// sun. The panorama is drawn once per change of light, then pushed sideways by
+// hand, so every landmark keeps a fixed world bearing and swings smoothly as
+// the player turns instead of jumping a notch at a time.
+const farLayer=$('far');
+let farKey='',farWidth=0;
+function panorama(mode,step){
+ // The sheet is 360 degrees wide at the same pixels-per-degree as the screen,
+ // so nothing stretched: 4096 px across, and as tall as a 17% band of view.
+ const W=4096,Hh=117;
+ if(!panorama.cv){panorama.cv=document.createElement('canvas');panorama.cv.width=W;panorama.cv.height=Hh}
+ const a=panorama.cv,g=a.getContext('2d');
+ g.clearRect(0,0,W,Hh);
+ const dark=mode==='#262932'||mode==='#3a3450',rain=mode==='#cfd8d5',dusk=step===1&&!dark&&!rain;
+ const horizon=mode||'#f8f3e9';
+ // Loose clouds, painted three times so the ring has no seam where it wraps.
+ const puff=(X,Y,s,k)=>{
+  g.beginPath();
+  for(let i=0;i<26;i++){
+   const A=i*TAU/26,Q=s*(.62+.34*cos(A*3+.4)+.14*cos(A*7));
+   g.lineTo(X+cos(A)*Q*1.7+(rnd(i+X)*2-1)*1.4,Y+sin(A)*Q*.62+(rnd(i*3+X)*2-1)*1.2)
+  }
+  g.closePath();g.fillStyle=k;g.shadowColor='#36435922';g.shadowBlur=4;g.fill();
+  g.shadowColor='transparent';g.strokeStyle='#fff6';g.lineWidth=1;g.stroke()
+ };
+ const cloud=dusk?'#ffe1c4':rain?'#aeb9c0':'#fff5ce';
+ for(let i=0;i<36;i++){
+  const X=W*(i+.24*rnd(i*3.1))/36,Y=Hh*(.14+.18*rnd(i*7.7)),s=Hh*(.05+.034*rnd(i*3.3));
+  const k=dark?'#3d4764':cloud;
+  puff(X,Y,s,k);
+  if(X<W*.06)puff(X+W,Y,s,k);
+  if(X>W*.94)puff(X-W,Y,s,k)
+ }
+ // The sun is a punched disc on the eastern bearing, haloed in warm paper dust.
+ if(!dark&&!rain){
+  const X=W*.25,Y=Hh*.45,r=Hh*.125;
+  const halo=g.createRadialGradient(X,Y,r*.8,X,Y,r*4.2);
+  halo.addColorStop(0,dusk?'#ffb87766':'#ffefaf66');halo.addColorStop(1,'#fff2bf00');
+  g.fillStyle=halo;g.fillRect(X-r*4.4,Y-r*4.4,r*8.8,r*8.8);
+  g.beginPath();
+  for(let i=0;i<120;i++){const A=i*TAU/120;g.lineTo(X+r*cos(A)+(rnd(i)*2-1)*.7,Y+r*sin(A)+(rnd(i*3)*2-1)*.7)}
+  g.closePath();g.fillStyle=dusk?'#ffd49a':'#ffefd6';g.fill();g.strokeStyle='#fff8';g.lineWidth=1;g.stroke()
+ }
+ // Mist swallows the feet of the furthest ridge, then the whole sheet fades to
+ // nothing so the layer can meet whatever wash sits underneath without a seam.
+ const mist=g.createLinearGradient(0,Hh*.6,0,Hh);
+ mist.addColorStop(0,'#ffffff00');mist.addColorStop(.55,horizon+'cc');mist.addColorStop(1,horizon);
+ g.fillStyle=mist;g.fillRect(0,Hh*.6,W,Hh*.4);
+ const gone=g.createLinearGradient(0,Hh*.7,0,Hh);
+ gone.addColorStop(0,'#000');gone.addColorStop(1,'#fff');
+ g.globalCompositeOperation='destination-out';
+ g.fillStyle=gone;g.fillRect(0,Hh*.7,W,Hh*.3);
+ g.globalCompositeOperation='source-over';
+ farLayer.style.backgroundImage='url('+a.toDataURL()+')';
+ const w=view.clientWidth,h=view.clientHeight;
+ farWidth=w*360/(2*Math.atan(Math.tan(C.fov*rad/2)*(w/h))/rad);
+ farLayer.style.backgroundSize=farWidth+'px 100%'
+}
 function backdrop(mode,fade){
  const w=view.clientWidth,h=view.clientHeight;
- const delta=wrap(PI*.5-H.a),turn=round(delta*10);
- const key=mode+' '+w+' '+h+' '+round(fade*10)+' '+turn;
- if(!w||!h||sky.dataset.mode===key)return;
- sky.dataset.mode=key;
- const scale=min(2,1800/w,1800/h),u=min(w,h);
- const sw=round(w*scale),sh=round(h*scale);
- if(sky.width!==sw||sky.height!==sh){sky.width=sw;sky.height=sh}
- const g=sky.getContext('2d');g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,w,h);
- const dark=mode==='#262932'||mode==='#3a3450',rain=mode==='#cfd8d5';
- const horizon=mode||'#f8f3e9';
- const grad=g.createLinearGradient(0,0,0,h*.34);
- grad.addColorStop(0,dark?'#172039':rain?'#899fac':'#839fb6');
- grad.addColorStop(.64,dark?'#363b56':rain?'#c2ced1':'#f3e2d7');
- grad.addColorStop(1,horizon);g.fillStyle=grad;g.fillRect(0,0,w,h);
- // Small deviations on each contour make the paper edges catch the light.
- function cut(k,n,point,shade=1){
-  g.beginPath();for(let j=0;j<n;j++){const a=point(j);g.lineTo(a[0]+rnd(j*3)*1.6,a[1]+rnd(j)*1.7)}
-  g.closePath();g.fillStyle=k;g.shadowColor='#36435932';g.shadowBlur=shade*4;g.shadowOffsetY=shade*2;
-  g.fill();g.shadowColor='transparent';g.strokeStyle=dark?'#fff1':'#fff9';g.lineWidth=.9;g.stroke()
+ if(!w||!h)return;
+ const step=fade>.82?2:fade>.5?1:0;
+ const key=mode+' '+w+' '+h+' '+step;
+ if(sky.dataset.mode!==key){
+  sky.dataset.mode=key;
+  const scale=min(2,1800/w,1800/h),u=min(w,h);
+  const sw=round(w*scale),sh=round(h*scale);
+  if(sky.width!==sw||sky.height!==sh){sky.width=sw;sky.height=sh}
+  const g=sky.getContext('2d');g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,w,h);
+  const dark=mode==='#262932'||mode==='#3a3450',rain=mode==='#cfd8d5';
+  const horizon=mode||'#f8f3e9';
+  const grad=g.createLinearGradient(0,0,0,h*.34);
+  grad.addColorStop(0,dark?'#172039':rain?'#899fac':'#839fb6');
+  grad.addColorStop(.64,dark?'#363b56':rain?'#c2ced1':'#f3e2d7');
+  grad.addColorStop(1,horizon);
+  g.fillStyle=grad;g.fillRect(0,0,w,h);
+  const mist=g.createLinearGradient(0,h*.18,0,h*.38);
+  mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,horizon);
+  g.fillStyle=mist;g.fillRect(0,h*.18,w,h*.44);
+  g.globalAlpha=.34;g.fillStyle=g.createPattern(papers[1].image,'repeat');g.globalCompositeOperation='multiply';g.fillRect(0,0,w,h*.45);
+  g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  panorama(mode,step)
  }
- const x=w*.5+sin(delta)*w*.42,y=h*.094,r=u*.056,sunShow=abs(delta)<PI*.56;
- if(!rain){
-  for(let j=0;j<round((1-fade)*42);j++){
-   const a=rnd(j+45)*w,b=rnd(j+26)*h*.265,d=u*(.003+.006*rnd(j));
-   cut(dark?'#3d4764':'#fff5ce',8,i=>[a+sin(i*PI/4)*d*(i%2?.27:.71),b+cos(i*PI/4)*d*(i%2?.32:1)],0)
-  }
-  if(sunShow){
-   const halo=g.createRadialGradient(x,y,r,x,y,r*2.62);
-   halo.addColorStop(0,'#ffefaf91');halo.addColorStop(1,'#fff2bf00');g.fillStyle=halo;
-   g.fillRect(x-3*r,y-3*r,r*6,r*6);
-   cut(dark?'#fff1cf':'#ffefd6',105,j=>[x+r*cos(j*TAU/105),y+r*sin(j*TAU/105)],.1)
-  }
- }
- // Distant paper ridges, with a soft band of mist between each pair.
- const inks=dark?['#424c68','#35405a','#2e3649']:rain?['#bfc8c9','#b7c3c7','#a5b4bb']:['#c9c8d1','#abc0c9','#859eaa'];
- for(let j=0;j<3;j++){
-  const n=round(w/2);
-  const depth=g.createLinearGradient(0,h*(.083+j*.054),0,h*(.237+j*.059));
-  depth.addColorStop(0,inks[j]);depth.addColorStop(1,horizon);
-  cut(depth,n+3,i=>{
-   const a=i/n,v=a+j*2.341;
-   return i>n?[i===n+1?w:0,.45*h]:[a*w,h*(.156+.056*j+.029*sin(v*19+2*j)+.012*cos(v*48+j)+.004*sin(v*123)+.005*rnd(i*.47))]
-  },.28);
-  for(let t=0;t<3;t++){
-   const X=w*(.09+.43*t+.07*j),Y=h*(.142+j*.054+t*.009),s=(.13+rnd(j+t)*.23)*w;
-   cut(dark?'#95adc024':'#fffcf085',86,i=>{
-    const a=i*TAU/86,L=cos(a);
-    return [X+L*s,Y+u*.014*sin(a)*(.46+.21*cos(L*8)+.11*cos(L*19))]
-   },0)
-  }
- }
- if(!rain&&!dark){
-  // A few distant brushstrokes against the pale disc.
-  g.fillStyle='#405565b3';
-  for(let j=0;j<5;j++){
-   const X=w*.46+u*j*.035,Y=h*.094-u*(.008*j+.008*sin(5*j)),s=u*(.009+.009*rnd(j));
-   g.beginPath();g.moveTo(X-s,Y-s*.32);
-   g.quadraticCurveTo(X-s*.38,Y-s*.36,X,Y);
-   g.quadraticCurveTo(X+s*.44,Y-s*.59,X+s,Y-s*.65);
-   g.lineTo(X,Y+.19*s);g.closePath();g.fill()
-  }
- }
- const mist=g.createLinearGradient(0,h*.18,0,h*.36);
- mist.addColorStop(0,horizon+'00');mist.addColorStop(1,horizon);g.fillStyle=mist;g.fillRect(0,h*.18,w,h*.39);
- g.globalAlpha=.34;g.fillStyle=g.createPattern(papers[1].image,'repeat');g.globalCompositeOperation='multiply';g.fillRect(0,0,w,h*.45)
+ // Half a turn of travel is a whole panorama width, so this is a plain ratio.
+ if(farWidth)farLayer.style.backgroundPositionX=(w*.5-(viewYaw()/TAU)*farWidth)+'px'
 }
 // A flower assembled from five overlapping paper petals and a pair of folded leaves.
 function blossom(x,z,s,n){
