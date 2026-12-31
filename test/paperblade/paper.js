@@ -96,6 +96,10 @@ function invalidate(a){
  if(sewn.length>3){const old=sewn.shift();if(old.model)old.model=old.model.map(g=>g instanceof Float64Array?g:new Float64Array(g))}
 }
 function rect(u,v,w,h){return [[u,v],[u+w,v],[u+w,v+h],[u,v+h]]}
+function band(u,v,U,V,w){
+ const dx=U-u,dy=V-v,l=hypot(dx,dy)||1,nx=-dy/l*w*.5,ny=dx/l*w*.5;
+ return [[u+nx,v+ny],[U+nx,V+ny],[U-nx,V-ny],[u-nx,v-ny]]
+}
 function dim(c,f){
  const ch=s=>max(0,min(255,round(s*f)));
  return ch((c>>16)&255)<<16|ch((c>>8)&255)<<8|ch(c&255)
@@ -207,7 +211,44 @@ function bake(a){
    if(!l.len||l.singe)continue;
    paint(segment({x:l.x,y:l.y,ang:l.ang,len:l.len},.0075),0xfffbf0,i?.0105:.0035,0)
   }
+  if(i===3||i===4){
+   const s=i%2?-1:1,u=s>0?.028:-.202;
+   // Trousers. The legs are separate sheets, so the robe below the sash has to
+   // be painted onto them or it would not move with the stride. Split into two
+   // bands so the knee still folds instead of dragging one rigid rectangle.
+   paint(rect(u,.300,.174,.300),0x3b3128,.0122,0);
+   paint(rect(u,.148,.174,.156),0x332a23,.0124,0);
+   paint(rect(u,.118,.174,.034),0x241e18,.0128,0)
+  }
+  if(i===1||i===2){
+   const s=i%2?-1:1;
+   // A fist, not the end of a stick, plus a bracer band that divides the hand
+   // from the sleeve. Two extra sheets per arm are what stop the limbs from
+   // reading as flat sticks when the figure is only 40 pixels tall.
+   paint(rect(s*.300-.050,.624,.100,.082),dim(skin,.895),.0086,0);
+   paint(rect(s*.300-.050,.700,.100,.013),dim(skin,.795),.0092,0);
+   paint(band(s*.198,.938,s*.242,.758,.072),0x3a3128,.0076,0)
+  }
   if(i===0){
+   // A robe front. Two bands run from the collarbones down to the sash, the way
+   // a folded paper kimono overlaps, and a small knot sits where they meet.
+   // Without them the torso is one blank sheet and reads as a mannequin.
+   paint(band(-.176,1.086,-.010,.812,.046),0xdccfb6,.0082,1);
+   paint(band(.176,1.086,.010,.812,.046),0xe6d9c2,.0089,1);
+   paint(rect(-.026,.792,.052,.024),0x8e8271,.0096,1);
+   // The back of a robe has no collar, it has the knot of the sash holding it shut.
+   paint(rect(-.064,.596,.128,.092),0x2a2118,.0102,-1);
+   paint(band(-.052,.596,-.070,.442,.028),0x2a2118,.0094,-1);
+   paint(band(.052,.596,.070,.442,.028),0x2a2118,.0094,-1);
+   // Fold creases. A sheet this large was folded flat before it was ever worn,
+   // so two pale creases run down the middle of it.
+   paint(rect(-.0035,1.060,.007,.216),dim(skin,.925),.0066,0);
+   paint(rect(-.0035,.690,.007,.212),dim(skin,.925),.0066,0);
+   // The gap under the chin is what separates the head sheet from the body one.
+   paint(rect(-.068,1.176,.136,.015),dim(skin,.855),.0080,0);
+   for(const s of [-1,1])paint(band(s*.072,1.168,s*.196,1.086,.014),dim(skin,.90),.0074,0);
+   // Two tails of the headband hang behind the shoulders and swing with the walk.
+   for(const s of [-1,1])paint(band(s*.148,1.462,s*.212,1.258,.028),0x3a3128,.0078,0);
    // A sash and a headband sit a hair in front of the body sheet, so the
    // figure reads as several sheets layered on top of one another.
    paint(rect(-.172,.598,.344,.068),0x3a3128,.0075,0);
