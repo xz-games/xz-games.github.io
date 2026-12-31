@@ -14,23 +14,32 @@
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=6"></script>
+<script src="data.js?v=7"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(C.fov,1,C.near,C.far[0]);
-const sun=new T.DirectionalLight(0xffffff,2.5),ambient=new T.AmbientLight(0xfffcf7,1.14),fill=new T.DirectionalLight(0xfff2e4,.58);
+const sun=new T.DirectionalLight(0xfffdf9,.66),ambient=new T.AmbientLight(0xfffaf1,.46),fill=new T.DirectionalLight(0xf8f3ff,.26);
 sun.position.set(-5,8,5);fill.position.set(6.5,3.4,-7);
+sun.castShadow=false;fill.castShadow=false;
 scene.add(sun,ambient,fill);
 scene.fog=new T.Fog(0xf6f1e6,20,C.far[0]);
 function grain(n){
  const a=document.createElement('canvas');a.width=a.height=n;
  const g=a.getContext('2d'),img=g.createImageData(n,n);
  for(let j=0;j<n*n;j++){
-  const r=clamp(244+(random()+random()-1)*24,0,255);
+  const r=clamp(239+(random()+random()-1)*37,0,255);
   img.data[j*4]=r;img.data[j*4+1]=r;img.data[j*4+2]=r;img.data[j*4+3]=255
  }
  g.putImageData(img,0,0);
+ // Broad cloudy unevenness: hand-pulled sheets never dry to one flat tone.
+ for(let i=0;i<7;i++){
+  const cx=n*(.14+.72*random()),cy=n*(.14+.72*random()),rr=n*(.13+random()*.31);
+  const gg=g.createRadialGradient(cx,cy,rr*.08,cx,cy,rr);
+  gg.addColorStop(0,i%2?'rgba(255,255,255,0.11)':'rgba(118,96,62,0.065)');
+  gg.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gg;g.fillRect(0,0,n,n)
+ }
  // Two lengths of pulp fibres, drawn once and shared by every sheet.
  g.lineCap='round';
  for(let i=0;i<n*6;i++){
@@ -54,9 +63,9 @@ function grain(n){
 }
 const papers=C.grain.map(grain);
 const mat=new T.MeshStandardMaterial({map:papers[0],flatShading:true,vertexColors:true,side:T.DoubleSide,roughness:.86,metalness:0});
-const edgeMat=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
+const edgeMat=new T.MeshBasicMaterial({color:0xcfc8b8,side:T.DoubleSide});
 const bright=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-const shade=new T.MeshBasicMaterial({color:0x363b44,transparent:true,opacity:.19,depthWrite:false,side:T.DoubleSide});
+const shade=new T.MeshBasicMaterial({color:0x363b44,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide});
 let tier=0,raf,last,start,frames,seconds=0,total=0;
 function resize(){
  const w=view.clientWidth,h=view.clientHeight;
@@ -94,7 +103,7 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=6"></script>
+<script src="paper.js?v=7"></script>
 <script src="world.js?v=5"></script>
 <script src="combat.js?v=5"></script>
 <script src="economy.js?v=5"></script>
