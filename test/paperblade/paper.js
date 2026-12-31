@@ -80,7 +80,7 @@ function parts(a){
   }else{
    r.poly=z[l.keep>0?0:1];r.cuts.push(l);
    r.pieces=r.pieces.map(q=>clipped(q,l,l.keep)).filter(Boolean);
-   if(l.i)r.attached=false
+   if(l.i){r.attached=false;if(bodyArea(r.poly)<bodyArea(C.shapes[l.i])*.6)r.gone=true}
   }
   r.bridges.push(l)
  }
@@ -169,6 +169,7 @@ function bake(a){
  const result=[];
  for(const part of a.parts){
   const out=[],i=part.i;
+  if(i&&part.gone){result.push(out);continue}
   // Extruded surfaces and separate pure white cut edges.
   function add(p,k,z=0,thick=0,side=0,cut=true){
    if(cut)for(const l of part.cuts){p=clipped(p,l,l.keep);if(!p)return}
@@ -199,6 +200,13 @@ function bake(a){
   const limb=i?dim(skin,.945):skin;
   for(const poly of sheets)add(poly,limb,i?.009:0,thick,0,false);
   for(const poly of sheets)rimEdge(poly,out,0x8b7c66,i?.009:0,thick,!i);
+  // A sheet that has actually been cut shows the pale inner fibre along the
+  // whole seam. Without this the part simply reads as "drawn a little shorter",
+  // which is exactly what made a severed arm look untouched.
+  for(const l of a.parts[i].cuts){
+   if(!l.len||l.singe)continue;
+   paint(segment({x:l.x,y:l.y,ang:l.ang,len:l.len},.0075),0xfffbf0,i?.0105:.0035,0)
+  }
   if(i===0){
    // A sash and a headband sit a hair in front of the body sheet, so the
    // figure reads as several sheets layered on top of one another.
