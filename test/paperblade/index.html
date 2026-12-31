@@ -14,14 +14,14 @@
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=5"></script>
+<script src="data.js?v=6"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(C.fov,1,C.near,C.far[0]);
-const sun=new T.DirectionalLight(0xffffff,2),ambient=new T.AmbientLight(0xfffcf7,1.9);
-sun.position.set(-5,8,5);
-scene.add(sun,ambient);
+const sun=new T.DirectionalLight(0xffffff,2.5),ambient=new T.AmbientLight(0xfffcf7,1.14),fill=new T.DirectionalLight(0xfff2e4,.58);
+sun.position.set(-5,8,5);fill.position.set(6.5,3.4,-7);
+scene.add(sun,ambient,fill);
 scene.fog=new T.Fog(0xf6f1e6,20,C.far[0]);
 function grain(n){
  const a=document.createElement('canvas');a.width=a.height=n;
@@ -53,7 +53,7 @@ function grain(n){
  t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());return t;
 }
 const papers=C.grain.map(grain);
-const mat=new T.MeshStandardMaterial({map:papers[0],flatShading:true,vertexColors:true,side:T.DoubleSide,roughness:1});
+const mat=new T.MeshStandardMaterial({map:papers[0],flatShading:true,vertexColors:true,side:T.DoubleSide,roughness:.86,metalness:0});
 const edgeMat=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
 const bright=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
 const shade=new T.MeshBasicMaterial({color:0x363b44,transparent:true,opacity:.19,depthWrite:false,side:T.DoubleSide});
@@ -94,7 +94,7 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=5"></script>
+<script src="paper.js?v=6"></script>
 <script src="world.js?v=5"></script>
 <script src="combat.js?v=5"></script>
 <script src="economy.js?v=5"></script>
