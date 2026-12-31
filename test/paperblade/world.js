@@ -484,7 +484,7 @@ function scenery(){
  for(let i=0;i<S.loot.length;i++){
   const p=S.loot[i];if(dist(H,p)>26)continue;
   const y=height(p.x,p.z)+.19+sin(tick*3+i)*.052;
-  air.quad(p.pack?ruby:cream,p.x-.21,y,p.z-.15,p.x+.18,y+.14,p.z-.16,p.x+.16,y+.18,p.z+.15,p.x-.16,y,p.z+.18);
+  air.quad(p.manual?0xffffff:(p.pack?ruby:cream),p.x-.21,y,p.z-.15,p.x+.18,y+.14,p.z-.16,p.x+.16,y+.18,p.z+.15,p.x-.16,y,p.z+.18);
   if(dist(H,p)<9&&air.n<air.cap-1650){rip(air,p.pack?ruby:cream,p.x-.16,y,p.z+.18,p.x+.16,y+.18,p.z+.15,0,-.038,.026,7);sealMark(air,p.x,y+.16,p.z+.18,.052,0xa16b54,1)}
  }
  if(H.torch)flame(H.x+.33,H.y+1,H.z,.56)
