@@ -34,7 +34,7 @@ class Batch{
   }
  }
 }
-const actors=new Batch(10000,mat),edges=new Batch(3500,edgeMat),shadow=new Batch(700,shade);
+const actors=new Batch(20000,mat),edges=new Batch(7000,edgeMat),shadow=new Batch(700,shade);
 const bodyArea=p=>{let s=0;for(let i=0,j=p.length-1;i<p.length;j=i++)s+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return abs(s)/2};
 const ORIGINAL=bodyArea(C.shapes[0]);
 const signed=(p,l)=>(p[1]-l.y)*cos(l.ang)-(p[0]-l.x)*sin(l.ang);
