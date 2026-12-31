@@ -178,7 +178,7 @@ function stepTo(a,x,z,speed,dt,face=true){
 }
 const held=new Set();
 const movement=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
-const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM','KeyR']);
+const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM','KeyR','KeyG']);
 let strikePending=false,keyFrame=false;
 function clearControls(){
  releaseLook();held.clear();strikePending=tapPending=keyFrame=false;
@@ -201,6 +201,7 @@ addEventListener('keydown',e=>{
  unlock();
  if(k==='KeyB'){if(paused)closeBook();else showBook(0);return}
  if(k==='KeyR'){healSelf();return}
+ if(k==='KeyG'){gather();return}
  if(!H.alive)return;
  if(k==='KeyF'){strikePending=true;queueUntil=tick+.13;return}
  if(k==='Space'||k==='KeyC'){evade(k==='Space');return}
@@ -738,6 +739,13 @@ function handleTap(onlyStrike=false){
   pick.set(a.x,a.y+.92,a.z).project(camera);
   if(pick.z<1&&abs(pick.x-nx)<.1&&abs(pick.y-ny)<.2){showBook(1);return}
  }
+ // Tapping the heap takes it; walking onto it is never required.
+ for(let j=0;j<S.loot.length;j++){
+  const p=S.loot[j];
+  if(!p.manual||S.time<p.ready||dist(H,p)>C.gather)continue;
+  pick.set(p.x,height(p.x,p.z)+.16,p.z).project(camera);
+  if(pick.z<1&&abs(pick.x-nx)<.14&&abs(pick.y-ny)<.24){takeScrap(j);return}
+ }
  ray.set(nx,ny,.5).unproject(camera).sub(camera.position).normalize();
  let x=H.x,z=H.z,hit=false;
  for(let d=.4;d<camera.far;d+=.19){
@@ -779,6 +787,7 @@ function hud(){
  $('compass').textContent=gang();
  $('menu').title=L('book');
  if(tick>=noticeUntil)$('toast').textContent='';
+ if(!H.repair&&!grabbed&&tick>=noticeUntil&&scrapNear())$('toast').textContent=L('take')+' · G';
  if(H.repair)$('toast').textContent=L('rest')+' · '+Math.ceil(H.repair);
  if(grabbed)$('toast').textContent=L('flee');
  if(tick>=nextSound){
