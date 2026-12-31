@@ -392,16 +392,19 @@ function craft(p,x,y,z){
   sealMark(air,x-.15,y+.348,z+.09,.075,rose,1)
  }
 }
-// Cut-paper backdrop. Redraw only on weather or viewport changes.
-function backdrop(mode){
+// Cut-paper backdrop. The sun sits at one fixed bearing in the world, so it
+// slides across the sky as the player turns instead of following the camera.
+function backdrop(mode,fade){
  const w=view.clientWidth,h=view.clientHeight;
- const key=mode+' '+w+' '+h;
+ const delta=wrap(PI*.5-H.a),turn=round(delta*10);
+ const key=mode+' '+w+' '+h+' '+round(fade*10)+' '+turn;
  if(!w||!h||sky.dataset.mode===key)return;
  sky.dataset.mode=key;
  const scale=min(2,1800/w,1800/h),u=min(w,h);
- sky.width=w*scale;sky.height=h*scale;
- const g=sky.getContext('2d');g.scale(scale,scale);
- const dark=mode==='#262932',rain=!dark&&!!mode;
+ const sw=round(w*scale),sh=round(h*scale);
+ if(sky.width!==sw||sky.height!==sh){sky.width=sw;sky.height=sh}
+ const g=sky.getContext('2d');g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,w,h);
+ const dark=mode==='#262932'||mode==='#3a3450',rain=mode==='#cfd8d5';
  const horizon=mode||'#f8f3e9';
  const grad=g.createLinearGradient(0,0,0,h*.34);
  grad.addColorStop(0,dark?'#172039':rain?'#899fac':'#839fb6');
@@ -413,16 +416,18 @@ function backdrop(mode){
   g.closePath();g.fillStyle=k;g.shadowColor='#36435932';g.shadowBlur=shade*4;g.shadowOffsetY=shade*2;
   g.fill();g.shadowColor='transparent';g.strokeStyle=dark?'#fff1':'#fff9';g.lineWidth=.9;g.stroke()
  }
- const x=w*.675,y=h*.094,r=u*.056;
+ const x=w*.5+sin(delta)*w*.42,y=h*.094,r=u*.056,sunShow=abs(delta)<PI*.56;
  if(!rain){
-  for(let j=0;j<(dark?43:3);j++){
+  for(let j=0;j<round((1-fade)*42);j++){
    const a=rnd(j+45)*w,b=rnd(j+26)*h*.265,d=u*(.003+.006*rnd(j));
-   cut('#fff5ce',8,i=>[a+sin(i*PI/4)*d*(i%2?.27:.71),b+cos(i*PI/4)*d*(i%2?.32:1)],0)
+   cut(dark?'#3d4764':'#fff5ce',8,i=>[a+sin(i*PI/4)*d*(i%2?.27:.71),b+cos(i*PI/4)*d*(i%2?.32:1)],0)
   }
-  const halo=g.createRadialGradient(x,y,r,x,y,r*2.62);
-  halo.addColorStop(0,'#ffefaf91');halo.addColorStop(1,'#fff2bf00');g.fillStyle=halo;
-  g.fillRect(x-3*r,y-3*r,r*6,r*6);
-  cut(dark?'#fff1cf':'#ffefd6',105,j=>[x+r*cos(j*TAU/105),y+r*sin(j*TAU/105)],.1)
+  if(sunShow){
+   const halo=g.createRadialGradient(x,y,r,x,y,r*2.62);
+   halo.addColorStop(0,'#ffefaf91');halo.addColorStop(1,'#fff2bf00');g.fillStyle=halo;
+   g.fillRect(x-3*r,y-3*r,r*6,r*6);
+   cut(dark?'#fff1cf':'#ffefd6',105,j=>[x+r*cos(j*TAU/105),y+r*sin(j*TAU/105)],.1)
+  }
  }
  // Distant paper ridges, with a soft band of mist between each pair.
  const inks=dark?['#424c68','#35405a','#2e3649']:rain?['#bfc8c9','#b7c3c7','#a5b4bb']:['#c9c8d1','#abc0c9','#859eaa'];
