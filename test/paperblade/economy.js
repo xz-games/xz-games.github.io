@@ -171,7 +171,7 @@ function inventory(v,c){
   else if(i!==8&&i!==0&&i!==5)tools=btn('u:'+i,L('use'));
   html+=row(L('goods')[i]+' × '+S.bag[i]+(i===4?' · '+L('kit')+' '+S.flint:'')+hint(L('desc')[i]),tools)
  }
- return html+'<details><summary>'+L('help')+'</summary><p>'+L('controls')+'</p></details>'
+ return html+'<details><summary>'+L('help')+'</summary><p>'+L('controls')+'</p><p>'+L('keys')+'</p></details>'
 }
 function market(v){
  let q='';
@@ -193,13 +193,14 @@ function market(v){
 }
 function showBook(n,keep=false){
  if(H&&!H.alive)return;
- tab=n;paused=true;stopTouch();cancelAnimationFrame(raf);
+ tab=n;paused=true;clearControls();cancelAnimationFrame(raf);
  const scroll=keep?book.scrollTop:0;
  let q='<nav>';
  for(let j=0;j<3;j++)q+=btn('tab:'+j,L('tabs')[j],n===j);
  q+=btn('lang',L('change'))+btn('close','×')+'</nav>';
  const v=nearTown(H.x,H.z),c=nearCamp(H.x,H.z,C.fire);
  if(S.won)q+=title(L('win'))+hint(L('after'));
+ q+=row(L('volume'),'<input id="volume" type="range" aria-label="'+L('volume')+'" value="'+(muted?0:volume)+'" min="0" max="100">');
  q+=n===0?inventory(v,c):n===1?market(v):chronicle();
  q+='<div id="note">'+message+'</div>';
  q+=row(btn('save',L('save')),btn('close',L('open')));
@@ -207,7 +208,7 @@ function showBook(n,keep=false){
 }
 function closeBook(){
  if(!paused)return;
- paused=false;book.close();writeSave();resume()
+ paused=false;book.close();$('menu').blur();writeSave();resume()
 }
 book.oncancel=e=>{e.preventDefault();closeBook()};
 book.onclick=e=>{
@@ -216,7 +217,7 @@ book.onclick=e=>{
  if(cmd==='close')return closeBook();
  if(cmd==='tab')return showBook(i);
  if(cmd==='reset'){if(confirm(L('sure')))resetRun();return}
- if(cmd==='lang'){lang=lang==='en'?'zh':'en';document.documentElement.lang=lang;hud();writeSave();return showBook(tab,true)}
+ if(cmd==='lang'){lang=lang==='en'?'zh':'en';document.documentElement.lang=lang;audioLabel();hud();writeSave();return showBook(tab,true)}
  let ok=true;
  if(cmd==='save'){message=writeSave()?L('saved'):L('error')}
  if(cmd==='flag'){S.flags.push({x:H.x,z:H.z,away:false});message=L('place')}

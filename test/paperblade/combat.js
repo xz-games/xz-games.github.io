@@ -273,8 +273,8 @@ function actionStep(a,dt){
 }
 function flyingBlade(x,y,z,dir,len,w){
  const dx=sin(dir),dz=-cos(dir);
- light.tri(0xffedc8,x+w*dz,y,z-w*dx,x+len*dx,y+.13,z+len*dz,x-w*dz,y+.06,z+w*dx);
- air.tri(0x2b434b,x-w*dz,y,z+w*dx,x+len*dx,y+.14,z+len*dz,x,y+.14,z)
+ light.tri(0xffffff,x+w*dz,y,z-w*dx,x+len*dx,y+.13,z+len*dz,x-w*dz,y+.06,z+w*dx);
+ air.tri(0x9b9fa6,x-w*dz,y,z+w*dx,x+len*dx,y+.14,z+len*dz,x,y+.14,z)
 }
 function drawCombat(){
  for(let i=0;i<S.people.length;i++){
@@ -284,7 +284,7 @@ function drawCombat(){
    disk(shadow,a.markX,y,a.markZ,r,r);
    for(let s=-1;s<=1;s+=2){
     const X=a.markX+s*r*(t+.08),Z=a.markZ;
-    air.tri(0x2b3641,X,y,Z+r,X+s*.71,y+8*sin(PI*t)+.6,Z-r,X-s*.22,y+8*sin(PI*t)+.8,Z-r);
+    air.tri(0x9297a2,X,y,Z+r,X+s*.71,y+8*sin(PI*t)+.6,Z-r,X-s*.22,y+8*sin(PI*t)+.8,Z-r);
     flyingBlade(X,y+8*sin(PI*t)+.22,Z+r,s*.22*r*t,r*2,.51)
    }
   }
@@ -294,7 +294,7 @@ function drawCombat(){
   const k=1-H.swing/H.duration,dir=H.heading+(k-.5)*(H.move==='left'?-2:2);
   for(let i=0;i<7;i++){
    const d=dir-i*.085,r=1.5+sin(PI*k)*.65,y=H.y+.87+cos(k*PI)*.21;
-   light.tri(0xfff7dc,H.x+r*sin(d),y,H.z-r*cos(d),H.x+r*sin(d-.105),y,H.z-r*cos(d-.105),H.x+(r-.14+i*.016)*sin(d),y,H.z-(r-.14+i*.016)*cos(d))
+   light.tri(0xffffff,H.x+r*sin(d),y,H.z-r*cos(d),H.x+r*sin(d-.105),y,H.z-r*cos(d-.105),H.x+(r-.14+i*.016)*sin(d),y,H.z-(r-.14+i*.016)*cos(d))
   }
  }
  for(let i=0;i<missiles.length;i++){
@@ -304,14 +304,14 @@ function drawCombat(){
  for(let i=0;i<splinters.length;i++){
   const p=splinters[i];if(p.time<=0)continue;
   let t=.85-p.time,x=p.x+p.vx*t,y=p.y+2*t-3*t*t,z=p.z+p.vz*t;
-  air.tri(0xe5b364,x,y,z,x+.21,y+.16,z,x+.11,y,z+.22)
+  air.tri(0xe4e8eb,x,y,z,x+.21,y+.16,z,x+.11,y,z+.22)
  }
  for(let i=0;i<loose.length;i++){
   const g=loose[i];if(g.time<=0)continue;
   const t=C.wind-g.time,r=min(1,t*1.45),s=sin(r*PI/2),c=cos(r*PI/2);
   for(let j=0;j<g.tri.length;j++)for(let k=0;k<3;k++){
    const p=g.p[g.tri[j][k]],u=p[0]*g.size+g.sign*.23*r,v=p[1]*g.size;
-   air.v(g.x+u*cos(g.a)+v*s*sin(g.a)+max(0,t-1.5)**2*4,g.y+v*c+.066,g.z+u*sin(g.a)-v*s*cos(g.a),0xf6e0b8)
+   air.v(g.x+u*cos(g.a)+v*s*sin(g.a)+max(0,t-1.5)**2*4,g.y+v*c+.066,g.z+u*sin(g.a)-v*s*cos(g.a),0xffffff)
   }
  }
 }

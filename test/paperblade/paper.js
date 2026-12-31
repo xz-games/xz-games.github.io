@@ -98,8 +98,8 @@ function invalidate(a){
 function rect(u,v,w,h){return [[u,v],[u+w,v],[u+w,v+h],[u,v+h]]}
 function bake(a){
  const hero=a===H,boss=a.role==='boss',foe=hostile(a),med=medic(a),skin=C.skins[a.skin];
- const dark=0x1e3034,coat=hero?C.prime:med?0x689985:boss?0x3e273d:foe?0x933928:0xb98747;
- const accent=hero?0xe44825:med?0xffedcc:foe?0x342c34:0x285357;
+ const dark=0x949ca6,coat=hero?C.prime:med?0xffffff:boss?0xc6c9ce:foe?0xe0e2e6:0xf6f6f6;
+ const accent=hero?0xffffff:med?0xe4e6e9:foe?0xadb1b9:0xeaecef;
  const result=[];
  for(const part of a.parts){
   const out=[],i=part.i;
@@ -115,63 +115,102 @@ function bake(a){
     g.dispose()
    }else{
     const tris=T.ShapeUtils.triangulateShape(p.map(v=>new T.Vector2(...v)),[]);
-    for(const t of tris)for(const j of t)out.push(p[j][0],p[j][1],z,k);
+    for(const t of tris)for(const j of t)out.push(p[j][0],p[j][1],typeof z==='function'?z(p[j]):z,k);
    }
   }
   function paint(p,k,z=.007,side=0){if(side>=0)add(p,k,z);if(side<=0)add(p,k,-z)}
+  // Lift a paper facet along its fold. Clipped vertices stay on the same plane.
+  function facet(k,A,B,D,face=0){
+   const u=B[0]-A[0],v=B[1]-A[1],x=D[0]-A[0],y=D[1]-A[1],det=u*y-v*x;
+   if(abs(det)<1e-8)return;
+   const m=((B[2]-A[2])*y-(D[2]-A[2])*v)/det,n=((D[2]-A[2])*u-(B[2]-A[2])*x)/det;
+   for(let s=-1;s<=1;s+=2)if(!face||s===face)add([A,B,D],k,p=>s*(A[2]+m*(p[0]-A[0])+n*(p[1]-A[1])));
+  }
   for(const poly of part.pieces)add(poly,i===0?skin:i<3?coat:dark,0,C.thickness+(a.fold?.003:0),0,false);
   if(!i){
    paint([[-.26,1.145],[0,1.22],[.26,1.145],[.19,.85],[.27,.58],[-.27,.58],[-.19,.85]],coat);
-   paint([[0,1.18],[.26,1.145],[.19,.85],[.27,.58],[.04,.61]],hero?0x276272:0x43383d,.008);
-   paint([[-.24,1.14],[-.12,1.19],[.17,.81],[.1,.84]],0xd8b575,.009);
+   paint([[0,1.18],[.26,1.145],[.19,.85],[.27,.58],[.04,.61]],hero?0xedeff2:0xdce1e6,.008);
+   paint([[-.24,1.14],[-.12,1.19],[.17,.81],[.1,.84]],0xbdc4cb,.009);
    paint(rect(-.2,.8,.4,.075),dark,.01);
-   paint(rect(-.21,.835,.42,.023),0xe1ad5b,.011);
+   paint(rect(-.21,.835,.42,.023),0xffffff,.011);
    paint([[-.245,1.17],[0,1.25],[.24,1.17],[-.08,1.07]],accent,.012);
    paint([[-.20,1.46],[0,1.58],[.19,1.46],[.16,1.38],[-.2,1.39]],dark,.009);
    paint([[-.172,1.42],[.172,1.42],[.152,1.25],[0,1.21],[-.17,1.27]],dark,.011,-1);
-   paint([[0,1.056],[.075,.98],[0,.904],[-.075,.98]],0xffedd0,.013,-1);
-   paint([[0,1.03],[.035,.98],[0,.93],[-.035,.98]],accent,.014,-1);
+   for(const s of [-1,1]){
+    const a=[s*.25,1.14,.011],b=[s*.195,.87,.011],m=[s*.135,1.03,.05],h=[0,.886,.022];
+    facet(coat,a,m,h);facet(0xc8cdd3,a,m,b);facet(0xe3e7ea,m,b,h);
+    facet(0xffffff,[s*.26,1.142,.012],[s*.092,1.222,.02],[0,1.035,.058]);
+    facet(0xb4bbc5,[s*.26,1.142,.013],[0,1.035,.058],[s*.17,1.072,.05]);
+    facet(0xfafafa,[s*.263,.58,.012],[s*.19,.795,.014],[s*.132,.596,.048]);
+    facet(0xc6cbd1,[s*.19,.795,.014],[s*.132,.596,.048],[s*.079,.595,.013]);
+    facet(0xffffff,[0,.77,.016],[s*.15,.79,.02],[0,.56,.04]);
+    facet(0xced3db,[s*.15,.79,.02],[s*.13,.605,.026],[0,.56,.04])
+   }
+   facet(0xd3d8df,[-.16,1.408,.021],[0,1.40,.073],[0,1.207,.038],-1);
+   facet(0xf6f7f8,[.16,1.408,.021],[0,1.40,.073],[0,1.207,.038],-1);
+   facet(0xc3c9d1,[.16,1.408,.021],[.149,1.276,.023],[0,1.207,.038],-1);
+   facet(0xb5bdc6,[-.16,1.408,.021],[-.149,1.276,.023],[0,1.207,.038],-1);
+   paint([[0,1.056],[.075,.98],[0,.904],[-.075,.98]],0x636c79,.063,-1);
+   paint([[0,1.03],[.035,.98],[0,.93],[-.035,.98]],0xffffff,.064,-1);
    for(const s of [-1,1]){
     let u=.072*s;
-    if(a.alive)paint([[u-.025,1.363-s*.008],[u+.025,1.363+s*.008],[u+.017,1.32],[u-.014,1.32]],dark,.014,1);
-    else for(let j of [-1,1])paint(segment({x:u-.032,y:1.34-.032*j,ang:j*PI/4,len:.09},.008),dark,.014,1);
+    if(a.alive)paint([[u-.025,1.363-s*.008],[u+.025,1.363+s*.008],[u+.017,1.32],[u-.014,1.32]],0x303440,.014,1);
+    else for(let j of [-1,1])paint(segment({x:u-.032,y:1.34-.032*j,ang:j*PI/4,len:.09},.008),0x303440,.014,1);
    }
    if(foe)paint([[-.16,1.3],[0,1.32],[.16,1.3],[.08,1.215],[-.08,1.215]],accent,.011,1);
    if(hero||a.role==='cart'){
-    paint([[-.36,1.43],[-.045,1.62],[.04,1.62],[.36,1.43],[0,1.397]],0xe1ac5a,.017);
-    paint([[-.36,1.43],[.03,1.62],[.16,1.45]],0xf6d995,.018);
-    paint([[-.37,1.43],[.37,1.43],[.13,1.39],[-.24,1.39]],dark,.02);
-    paint(rect(-.054,1.58,.108,.043),accent,.021)
+    // A pleated brim, with a folded rim on both sides.
+    const peak=[0,1.665,.019];
+    for(let s=-1;s<=1;s+=2){
+     let p=[0,1.432,.218];
+     for(let j=1;j<=6;j++){
+      const r=j*PI/12;
+      const q=[s*.382*sin(r),1.432+.032*(1-cos(r))+(j%2)*.007,.018+.2*cos(r)-(j%2)*.023];
+      facet(j%2?0xfdfdfd:0xe5e9ef,peak,p,q);
+      const l=[p[0],p[1]-.019,p[2]],h=[q[0],q[1]-.019,q[2]];
+      facet(0x79818d,p,q,l);facet(0x79818d,l,q,h);p=q
+     }
+    }
+    paint(rect(-.018,1.647,.036,.024),0x8d96a1,.023)
    }else if(boss||foe){
-    paint([[-.2,1.48],[-.26,1.66],[0,1.52],[.26,1.66],[.2,1.44]],boss?0xefa343:dark,.02);
-    for(let n=0;n<a.rank;n++)paint(rect(-.13+.055*n,1.45,.025,.045),0xffd985,.023,1)
-   }else if(med){paint(rect(-.18,1.42,.36,.09),0xfff7d5,.012);paint(rect(-.03,1.43,.06,.06),0x346857,.013)}
-   if(a.fold)paint([[-.19,.81],[-.11,1.12],[-.089,1.11],[-.17,.81]],0xc4ae79,.019);
-   if(a.front)paint(rect(-.15,.76,.3,.023),0xffcf64,.018,1);
-   if(a.back)paint(rect(-.15,.76,.3,.023),0xffcf64,.018,-1)
+    paint([[-.2,1.48],[-.26,1.66],[0,1.52],[.26,1.66],[.2,1.44]],boss?0xe8ecf2:dark,.02);
+    for(let n=0;n<a.rank;n++)paint(rect(-.13+.055*n,1.45,.025,.045),0x525863,.023,1)
+   }else if(med){paint(rect(-.18,1.42,.36,.09),0xffffff,.012);paint(rect(-.03,1.43,.06,.06),0x777e85,.013)}
+   if(a.fold)paint([[-.19,.81],[-.11,1.12],[-.089,1.11],[-.17,.81]],0xc9ced4,.019);
+   if(a.front)paint(rect(-.15,.76,.3,.023),0x9098a2,.018,1);
+   if(a.back)paint(rect(-.15,.76,.3,.023),0x9098a2,.018,-1)
   }else{
    const s=i%2?-1:1;
    if(i<3){
+    const a=[s*.222,1.15,.011],b=[s*.33,1.11,.019],c=[s*.441,.805,.013],f=[s*.29,.82,.012],m=[s*.33,.93,.072];
+    facet(0xfafafa,a,b,m);facet(0xe2e7ec,b,m,c);facet(0xffffff,a,m,f);facet(0xc0c6ce,f,m,c);
+    facet(0xffffff,b,[s*.38,1.032,.054],[s*.206,1.144,.03]);
+    facet(0xc0c7d1,[s*.38,1.032,.054],[s*.206,1.144,.03],[s*.306,1.008,.068]);
     paint([[s*.22,1.14],[s*.344,1.07],[s*.405,.81],[s*.29,.84]],coat,.008);
     paint([[s*.29,.84],[s*.415,.81],[s*.44,.75],[s*.295,.77]],accent,.009);
     paint(rect(s*.37-.052,.646,.104,.11),skin,.008)
    }else{
-    paint(rect(s*.14-.08,.14,.16,.20),0xdbc99e);
+    facet(0xf0f2f5,[s*.19,.675,.004],[s*.024,.624,.005],[s*.154,.322,.055]);
+    facet(0xe1e4e9,[s*.21,.338,.009],[s*.19,.652,.005],[s*.154,.322,.055]);
+    facet(0xb1b7c3,[s*.024,.624,.005],[s*.154,.322,.055],[s*.055,.33,.012]);
+    facet(0xfafafa,[s*.215,.33,.01],[s*.053,.33,.01],[s*.117,.117,.037]);
+    facet(0xf1f2f4,[s*.049,.104,.015],[s*.196,.106,.015],[s*.253,.024,.044]);
+    paint(rect(s*.14-.08,.14,.16,.20),0xedeef0);
     paint(rect(s*.15-.101,.015,.202,.087),dark,.009)
    }
   }
   let j=0;
   for(const l of part.bridges){
-   if(l.singe){paint(segment(l,.028),0x51331d,.019);continue}
+   if(l.singe){paint(segment(l,.028),0x66696d,.019);continue}
    if(l.join&&l.patch){
     for(const poly of part.pieces){
-     const v=clipped(poly,l,-l.keep);if(v)paint(v,l.tint||0xca9564,.024)
+     const v=clipped(poly,l,-l.keep);if(v)paint(v,C.tapeTint.includes(l.tint)?l.tint:0xa8afb4,.024)
     }
    }
-   const h=.025+(j++)*.0013;
+   const h=.074+(j++)*.0013;
    for(const sign of [-1,1]){
-    if(l.join)add(segment(l,.029,.007),l.glue?0xffefcf:l.tint||0xe6b85d,h*sign,C.tape);
-    add(segment(l,.007),0xfffae4,(h+.001)*sign)
+    if(l.join)add(segment(l,.029,.007),l.glue?0xe6e8ea:C.tapeTint.includes(l.tint)?l.tint:0xaeb6bc,h*sign,C.tape);
+    add(segment(l,.007),0xffffff,(h+.001)*sign)
    }
   }
   result.push(new Float64Array(out))
@@ -207,8 +246,14 @@ function sheetPose(a,x,y,z){
  }
  if(dead||prone)return;
  if(a===H){
-  const flap=sin(tick*6)*.07;
-  actors.quad(0xdb3d24,x,y+1.2,z,x-ca*.1,y+1.1,z-sa*.1,x-ca*.59-sa*.36,y+.97+flap,z-sa*.59+ca*.36,x-ca*.48-sa*.25,y+1.1+flap,z-sa*.48+ca*.25);
+  const flap=sin(tick*4)*.075,tail=cos(tick*3.2)*.08;
+  const X=x-ca*.25-sa*.21,Y=y+1.15+flap*.4,Z=z-sa*.25+ca*.21;
+  const q=x-ca*.48-sa*.31,r=y+1.02+flap,t=z-sa*.48+ca*.31;
+  actors.tri(0xc1c7ce,x-sa*.093,y+1.224,z+ca*.093,X,Y+.085,Z,X,Y-.05,Z);
+  actors.tri(0x7f8793,x-sa*.093,y+1.22,z+ca*.093,X,Y-.05,Z,x-sa*.09,y+1.11,z+ca*.09);
+  actors.tri(0xffffff,X,Y+.085,Z,q,r+.012,t,X,Y-.05,Z);
+  actors.tri(0xc2c8d0,X,Y-.05,Z,q,r+.012,t,q,r-.106,t);
+  actors.tri(0xf4f5f6,q,r-.106,t,q,r+.012,t,q-ca*.22-sa*tail,r-.07+tail,t-sa*.22+ca*tail)
  }
  if(!a.hands||medic(a)||a.role==='folk'||a.role==='cart'||a.empty>0)return;
  const sc=a!==H,big=a.role==='boss';
@@ -232,10 +277,10 @@ function sheetPose(a,x,y,z){
   const tx=fx+(right*ca+sa*out)*w,tz=fz+(right*sa-ca*out)*w,ty=base+w*up;
   const width=(big?.115:.046)*w;
   const cross=atan2(up,right),u=-sin(cross)*width,v=cos(cross)*width;
-  actors.quad(sheathed?0x27343c:sc?0xe0bc86:0xfff2ce,fx+ca*u,base+v,fz+sa*u,fx-ca*u,base-v,fz-sa*u,tx-ca*u*.36,ty-v*.36,tz-sa*u*.36,tx+ca*u*.36,ty+v*.36,tz+sa*u*.36);
-  actors.tri(0x344349,fx+ca*u,base+v,fz+sa*u,tx+ca*u*.38,ty+v*.38,tz+sa*u*.38,fx,base,fz);
-  if(sheathed){actors.quad(0x503429,fx,base-.02,fz,fx,base+.04,fz,fx+ca*.41,base+.22,fz+sa*.41,fx+ca*.41,base+.16,fz+sa*.41)}
-  if(!sheathed)actors.tri(sc?0xf1c88a:0xfff5db,fx,base,fz,tx,ty,tz,fx+ca*width,base+.05,fz+sa*width);
-  actors.quad(0xc99241,fx-ca*.081,base-.04,fz-sa*.081,fx+ca*.081,base-.04,fz+sa*.081,fx+ca*.081,base+.02,fz+sa*.081,fx-ca*.081,base+.02,fz-sa*.081)
+  actors.quad(sheathed?0xa1a7af:sc?0xd3d5d8:0xffffff,fx+ca*u,base+v,fz+sa*u,fx-ca*u,base-v,fz-sa*u,tx-ca*u*.36,ty-v*.36,tz-sa*u*.36,tx+ca*u*.36,ty+v*.36,tz+sa*u*.36);
+  actors.tri(0x777d87,fx+ca*u,base+v,fz+sa*u,tx+ca*u*.38,ty+v*.38,tz+sa*u*.38,fx,base,fz);
+  if(sheathed){actors.quad(0xcdd1d5,fx,base-.02,fz,fx,base+.04,fz,fx+ca*.41,base+.22,fz+sa*.41,fx+ca*.41,base+.16,fz+sa*.41)}
+  if(!sheathed)actors.tri(sc?0xffffff:0xffffff,fx,base,fz,tx,ty,tz,fx+ca*width,base+.05,fz+sa*width);
+  actors.quad(0x949aa3,fx-ca*.081,base-.04,fz-sa*.081,fx+ca*.081,base-.04,fz+sa*.081,fx+ca*.081,base+.02,fz+sa*.081,fx-ca*.081,base+.02,fz-sa*.081)
  }
 }

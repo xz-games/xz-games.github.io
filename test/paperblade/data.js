@@ -1,6 +1,7 @@
 'use strict';
 const T=THREE,PI=Math.PI,TAU=2*PI,rad=PI/180,{abs,sin,cos,atan2,hypot,min,max,floor,round,sqrt,random}=Math;
 const CONFIG={
+ audioKey:'paperblade.volume',soundLevel:55,soundCap:.24,ramp:.012,attackTime:.005,keyTurn:PI,
  version:2,slot:'paperblade.v1',wall:'paperblade.wall',lang:'paperblade.lang',
  fov:57,near:.04,far:[120,80,50,35],dpr:[2,1.5,1,1],grain:[512,256,128,64],
  view:4.2,eye:1.9,pitch:18,offset:.145,focus:1.05,shoulder:.26,dt:.05,smooth:.07,swipe:12,tap:.25,hold:.52,
@@ -14,7 +15,7 @@ const CONFIG={
  campForce:2,reinforce:2,lootDelay:.36,reachMargin:.35,enemyArc:.83,boost:.41,uphill:70,downhill:55,route:144,
  recovery:.94,bossRecovery:1.12,interrupted:.56,impact:.48,closing:.12,dull:.78,soft:.82,coatLoss:.42,wetCut:.83,rainCut:1.18,
  through:.83,foldGuard:.12,stiffGuard:.13,plyGuard:.1,speedPenalty:.35,alarmPeriod:.55,hudInterval:.22,
- newRun:32,ink:7,coins:22,autoSave:9,flash:2.8,pack:[2,2,1,1,1,0,0,0,2],tapeTint:[0xdb9f4f,0xad794b,0x70a894,0xbd7761,0xe0b55a],
+ newRun:32,ink:7,coins:22,autoSave:9,flash:2.8,pack:[2,2,1,1,1,0,0,0,2],tapeTint:[0xbec1c4,0xd8d9da,0x9fa6ad,0xaaaeb2,0xcbced1],
  // Coordinates run north to south. Each camp controls one village.
  towns:[[-12,0],[-12,-144],[8,288],[0,144],[144,144]],
  camps:[[29,-38],[41,-155],[54,313],[64,115],[213,151]],
@@ -34,7 +35,7 @@ const CONFIG={
  [[-.19,.65],[-.025,.6],[-.07,.025],[-.222,.025]],
  [[.19,.65],[.025,.6],[.07,.025],[.222,.025]]],
  ids:['body','LH','RH','LF','RF'],pivots:[[0,.65],[-.23,1.1],[.23,1.1],[-.12,.6],[.12,.6]],
- skins:[0xfff2d4,0xeee0b9,0x94c5bd,0xd5a054],prime:0x163e4b,
+ skins:[0xffffff,0xf3f3f1,0xe1e6e9,0xe9e8e4],prime:0xfdfdfd,
  names:['hero','folk','healer','sewer','raider','cart','boss'],stepRate:2.4,handicap:.6,glueTime:3,guard:.14,
  audio:[420,95,190,580,112,220,820,180,62,300],wake:3,grass:14,beam:.18
 };
@@ -45,6 +46,10 @@ pair('fireHint','Lighting a camp also ignites nearby paper.','点燃营地时，
 pair('onRoad','Village trail','村道');
 pair('seal','PB','刃');
 pair('wounded','Injured','伤员');
+pair('mute','Mute game audio','关闭游戏声音');
+pair('unmute','Unmute game audio','打开游戏声音');
+pair('volume','Sound effects','游戏音量');
+pair('keys','WASD / arrows · move　 Q / E · turn　 F · strike　 Space · jump　 C · duck　 B · book　 M · mute','WASD / 方向键移动　Q / E 转身　F 出刀　空格跳跃　C 伏地　B 手册　M 静音');
 pair('title','PAPERBLADE','纸刃');
 pair('region',['Paperworks','Mill Falls','Riverbend','Crossroads','Highlands','The Fold','Paper Wilds'],['纸坊村','磨坊村','河湾村','路口村','高地村','东山老巢','纸野']);
 pair('goods',['Tape','Ivory sheet','Sizing','Sandpaper','Fire kit','Paste','Wet paper','Stiff paper','Scraps'],['胶带','素纸','涂层','砂纸','火具','浆糊','湿纸','硬纸','残纸']);

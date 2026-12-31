@@ -1,19 +1,51 @@
 'use strict';
-let sound,master;
-function unlock(){
- if(!sound){
-  const Engine=window.AudioContext||window.webkitAudioContext;if(!Engine)return;
-  sound=new Engine();master=sound.createGain();master.gain.value=.26;master.connect(sound.destination)
- }
- if(sound.state==='suspended')sound.resume()
+let sound,master,volume=C.soundLevel,muted=false;
+try{
+ const prefs=JSON.parse(localStorage.getItem(C.audioKey));
+ if(prefs&&Number.isFinite(prefs.volume)){volume=clamp(prefs.volume,0,100);muted=!!prefs.muted}
+}catch{}
+function level(){return muted?0:C.soundCap*volume/100}
+function audioLabel(){
+ const b=$('sound'),off=!level();
+ b.setAttribute('aria-pressed',off);
+ b.title=L(off?'unmute':'mute')+' · M';b.setAttribute('aria-label',b.title);
+ $('waves').style.display=off?'none':'';$('muteX').style.display=off?'':'none';
+ if($('volume'))$('volume').value=off?0:volume
 }
+function setAudio(){
+ if(master)master.gain.setTargetAtTime(level(),sound.currentTime,C.ramp);
+ audioLabel();
+ try{localStorage.setItem(C.audioKey,JSON.stringify({volume,muted}))}catch{}
+}
+function toggleAudio(){
+ muted=!!level();if(!volume)volume=C.soundLevel;
+ setAudio();if(!muted){unlock();tone(6,0)}
+}
+function unlock(){
+ if(!level())return;
+ try{
+  if(!sound||sound.state==='closed'){
+   const Engine=window.AudioContext||window.webkitAudioContext;if(!Engine)return;
+   sound=new Engine();master=sound.createGain();master.gain.value=level();master.connect(sound.destination)
+  }
+  if(sound.state==='suspended'||sound.state==='interrupted')sound.resume().catch(()=>{})
+ }catch{sound=master=null}
+}
+$('sound').onclick=()=>{toggleAudio();$('sound').blur()};
+book.addEventListener('input',e=>{
+ if(e.target.id==='volume'){
+  volume=+e.target.value;muted=!volume;setAudio();unlock()
+ }
+});
+book.addEventListener('change',e=>{if(e.target.id==='volume')tone(6,0)});
 function tone(i,d){
- if(!sound||d>C.hearing||document.hidden)return;
+ if(!master||!level()||sound.state!=='running'||d>C.hearing||document.hidden)return;
  const t=sound.currentTime,osc=sound.createOscillator(),gain=sound.createGain();
  const f=C.audio[i],len=i===8?.46:i===5?.24:.116;
- osc.type=i===6?'sine':i===2||i===0?'sawtooth':'triangle';
+ osc.type=i===6||i===1?'sine':'triangle';
  osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*(i===6?1.6:.28),t+len);
- gain.gain.setValueAtTime((i===1?.15:.34)/(1+d*.19),t);gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+ gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime((i===1?.15:.34)/(1+d*.19),t+C.attackTime);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+len);
  osc.connect(gain);gain.connect(master);osc.start(t);osc.stop(t+len)
 }
 function populate(c){
@@ -48,18 +80,75 @@ function stepTo(a,x,z,speed,dt,face=true){
  a.walk=shift(a,dx/d*stride,dz/d*stride);
  if(old!==floor(a.phase))tone(1,dist(a,H))
 }
+const held=new Set();
+const movement=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM']);
+let strikePending=false,keyFrame=false;
+function clearControls(){
+ held.clear();strikePending=tapPending=keyFrame=false;
+ stopTouch()
+}
+function evade(up){
+ if(H.alive&&!H.repair&&!H.jump&&!H.swing&&!grabbed){
+  if(up&&H.legs===2)H.jump=C.jump;else H.duck=C.duck
+ }
+}
+addEventListener('keydown',e=>{
+ const k=e.code;
+ if(!controls.has(k)||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||document.hidden)return;
+ if(e.target.matches?.('input,textarea,select,[contenteditable=true]')&&!(e.target.id==='volume'&&(k==='KeyM'||k==='KeyB')))return;
+ if(paused&&k!=='KeyB'&&k!=='KeyM')return;
+ if(k==='Space'&&e.target.matches?.('button:focus-visible'))return;
+ e.preventDefault();
+ if(e.repeat)return;
+ if(k==='KeyM'){toggleAudio();return}
+ unlock();
+ if(k==='KeyB'){if(paused)closeBook();else showBook(0);return}
+ if(!H.alive)return;
+ if(k==='KeyF'){strikePending=true;return}
+ if(k==='Space'||k==='KeyC'){evade(k==='Space');return}
+ if(movement.has(k)){H.goal=false;keyFrame=true}
+ held.add(k)
+});
+addEventListener('keyup',e=>{
+ // A quick press may fit entirely between two rendered frames.
+ if(keyFrame&&held.has(e.code)&&movement.has(e.code)&&H.alive&&!grabbed&&!H.repair&&!paused){
+  drive(clamp((performance.now()-last)/1000,1/120,C.dt))
+ }
+ held.delete(e.code)
+});
+addEventListener('blur',clearControls);
+document.addEventListener('visibilitychange',clearControls);
+const axis=(p,q)=>(+held.has(p))-(+held.has(q));
+function drive(dt){
+ keyFrame=false;
+ if(!held.size)return false;
+ const f=+(held.has('KeyW')||held.has('ArrowUp'))-+(held.has('KeyS')||held.has('ArrowDown'));
+ const r=+(held.has('KeyD')||held.has('ArrowRight'))-+(held.has('KeyA')||held.has('ArrowLeft'));
+ if(!f&&!r)return false;
+ H.goal=false;
+ if(!H.legs||H.swing||H.duck){H.walk=false;return true}
+ const s=sin(H.a),c=cos(H.a);
+ const dx=f*s+r*c,dz=r*s-f*c;
+ stepTo(H,H.x+dx,H.z+dz,walkSpeed(dx,dz),dt,false);
+ return true
+}
+function walkSpeed(dx,dz){
+ const upstream=abs(dz)>abs(dx)?dz<0:dx>0;
+ return C.route/(upstream?C.uphill:C.downhill)
+}
 function stopWalk(){H.walk=false;H.goal=false;H.phase=0}
 function heroStep(dt){
- if(!H.alive){H.fall+=dt;if(H.fall>=C.wind+.7)respawn();return}
+ if(!H.alive){if(held.size)clearControls();H.fall+=dt;if(H.fall>=C.wind+.7)respawn();return}
  actionStep(H,dt);
  if(H.torch)H.torch=raining?0:max(0,H.torch-dt);
  if(H.repair||grabbed){stopWalk();return}
+ if(drive(dt)){collect();return}
  if(H.goal&&H.legs&&H.swing<=0&&!H.duck){
   const dx=H.tx-H.x,dz=H.tz-H.z;
   if(hypot(dx,dz)<C.rest)stopWalk();
   else{
-   const upstream=abs(dz)>abs(dx)?dz<0:dx>0;
-   const v=C.route/(upstream?C.uphill:C.downhill);
+   const v=walkSpeed(dx,dz);
    stepTo(H,H.tx,H.tz,v,dt,false);if(!H.walk)stopWalk()
   }
  }else H.walk=false;
@@ -329,9 +418,12 @@ function simulation(dt){
 let finger=null,xx,yy,when,origin,goal=0,drag=false,vertical=false,tapPending=false,tx,ty;
 const ray=new T.Vector3(),pick=new T.Vector3();
 function turnStep(dt){
- if(!drag||vertical||!H.legs||H.repair||!H.alive||grabbed)return;
+ if(!H.legs||H.repair||!H.alive||grabbed)return;
+ const key=axis('KeyE','KeyQ');
+ if((!drag||vertical)&&!key)return;
  const speed=(H.legs===1?PI:TAU)*dt;
- let yaw=H.a+clamp((goal-H.a)*(1-Math.exp(-dt/C.smooth)),-speed,speed);
+ const inc=key?key*C.keyTurn*dt:(goal-H.a)*(1-Math.exp(-dt/C.smooth));
+ let yaw=H.a+clamp(inc,-speed,speed);
  H.a=H.legs===1?clamp(yaw,H.anchor-C.twist,H.anchor+C.twist):yaw
 }
 function stopTouch(){finger=null;drag=vertical=false}
@@ -353,12 +445,12 @@ view.onpointerup=e=>{
  const span=(performance.now()-when)/1000,dy=e.clientY-yy;
  if(!drag&&hypot(e.clientX-xx,dy)<C.swipe&&span<C.tap){tx=e.clientX;ty=e.clientY;tapPending=true}
  else if(vertical&&abs(dy)>=C.vertical&&!H.repair&&!H.jump&&!H.swing&&!grabbed){
-  if(dy<0&&H.legs===2)H.jump=C.jump;else H.duck=C.duck
+  evade(dy<0)
  }else if(drag&&!vertical)turnStep(clamp((performance.now()-last)/1000,0,C.dt));
  stopTouch()
 };
 view.onpointercancel=view.onlostpointercapture=e=>{if(e.pointerId===finger)stopTouch()};
-addEventListener('blur',stopTouch);
+
 function cameraStep(){
  H.y=groundAt(H.x,H.z);
  const s=sin(H.a),c=cos(H.a);
@@ -373,7 +465,7 @@ function cameraStep(){
  camera.rotation.set(-C.pitch*rad,-H.a,0,'YXZ');
  camera.updateMatrixWorld()
 }
-function handleTap(){
+function handleTap(onlyStrike=false){
  tapPending=false;
  if(!H.alive||H.repair)return;
  const b=selectTarget();if(b){attack(b);return}
@@ -383,6 +475,7 @@ function handleTap(){
   if(!p.gone&&d<=r&&abs(wrap(angle(H,p)-H.a))<=C.cone){best=p;r=d}
  }
  if(best){attack(null,best);return}
+ if(onlyStrike){attack(null);return}
  const nx=2*tx/view.clientWidth-1,ny=1-2*ty/view.clientHeight;
  for(let i=0;i<S.people.length;i++){
   const a=S.people[i];if(!a.alive||hostile(a)||dist(H,a)>6)continue;
@@ -420,7 +513,7 @@ function update(dt){
  if(paused)return;
  tick+=dt;
  if(finger!==null&&!drag&&(performance.now()-when)/1000>=C.hold){showBook(0);return}
- if(tapPending)handleTap();
+ if(strikePending||tapPending){handleTap(strikePending);strikePending=false}
  if(paused)return;
  turnStep(dt);simulation(dt);
  if(tick>=nextCheck){monitor();nextCheck=tick+C.alarmPeriod}
@@ -430,4 +523,4 @@ function update(dt){
 }
 $('menu').onclick=()=>{unlock();showBook(0)};
 addEventListener('resize',()=>{resize();resume()});
-loadSave();resize();cameraStep();hud();resume();
+loadSave();audioLabel();resize();cameraStep();hud();resume();
