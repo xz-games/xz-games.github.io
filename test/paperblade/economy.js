@@ -240,6 +240,9 @@ function market(v){
   q+='<p>'+L('townInfo')[v.i]+' '+L('tips')+L('rumor')[v.i]+'</p>';
   q+=row(L('auftrag')+' · '+L('jobs')[v.i]+hint(v.deliveries?L('earn')+' '+(v.job?v.quote:v.cash):L('vow')),btn('job',L(v.job?'pay':'accept')));
   if(!v.noMedic)q+=row(L('wounded')+' · '+v.injured+hint(L('goods')[0]+' × '+v.stock[0]+' · '+L('goods')[5]+' × '+v.stock[5]),btn('gift',L('gift'))+btn('med',L('doctor')));
+  q+=title(L('gear'));
+  q+=row(L('armor')+' · '+L('armorLv')[S.gear.armor]+hint(L('armorHint')),S.gear.armor<2?btn('gear:armor',C.armorCost[S.gear.armor]+' '+L('bank')):L('best'));
+  q+=row(L('blade')+' · '+L('bladeLv')[S.gear.blade]+hint(L('bladeHint')),S.gear.blade<2?btn('gear:blade',C.bladeCost[S.gear.blade]+' '+L('bank')):L('best'));
   q+=title(L('stock'));
   for(let i=0;i<9;i++){
    const p=price(v,i);if(!p)continue;
@@ -288,6 +291,12 @@ book.onclick=e=>{
  if(cmd==='u')ok=!H.repair&&apply(i,x);
  if(cmd==='med'&&v){ok=startRepair(H,v);if(ok)return closeBook()}
  if(cmd==='b'&&v)ok=buy(v,i);
+ if(cmd==='gear'&&v&&!v.ash){
+  const g=S.gear||(S.gear={armor:0,blade:0}),lv=k==='armor'?g.armor:g.blade;
+  const cost=k==='armor'?C.armorCost[lv]:C.bladeCost[lv];
+  ok=lv<2&&S.coins>=cost;
+  if(ok){S.coins-=cost;if(k==='armor')g.armor=lv+1;else g.blade=lv+1;refresh=true;H.model=null}
+ }
  if(cmd==='job'&&v)message=requestJob(v);
  if(cmd==='gift'&&v){ok=consume(5);if(ok){v.stock[5]++;v.trust++}}
  if(cmd==='rob'&&c){
