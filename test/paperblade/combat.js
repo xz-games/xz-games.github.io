@@ -55,8 +55,12 @@ function die(a,why,source){
  a.walk=a.windup=false;a.model=null;
  if(grabbed===a||a===H)grabbed=null;
  if(why!==4&&hostile(a))dropItem(a.x,a.z);
- // A dead raider sheds paper, and paper is the material every smith asks for.
- if(source===H&&hostile(a)&&why!==4){S.scraps=(S.scraps||0)+C.scrapDrop;toast(L('scrap')+' +'+C.scrapDrop)}
+ // A dead raider sheds a heap of paper. It stays on the ground until the hero
+ // walks over and takes it: the kill itself banks nothing.
+ if(source===H&&hostile(a)&&why!==4){
+  const sc=dropItem(a.x+1.05*cos(a.a),a.z+1.05*sin(a.a),8);
+  sc.scrap=C.scrapDrop;sc.manual=true
+ }
  if(a===H){stopWalk();lostPack();toast(L('death')[why]);record('death');dirty=true}
  else if(hostile(a)){
   const c=S.camps[a.home];
