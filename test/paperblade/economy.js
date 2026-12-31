@@ -40,12 +40,14 @@ function consume(i,n=1){
 }
 function addGood(i,n=1){S.bag[i]+=n;S.trip[i]+=n}
 function buy(v,i){
+ if(v.blood)return false;
  const cost=v.gift&&i===C.specialty[v.i]?0:price(v,i);
  if(!v.stock[i]||S.coins<cost||v.ash)return false;
  if(!cost)v.gift--;
  v.stock[i]--;v.cash+=cost;v.sales+=cost;S.coins-=cost;addGood(i);refresh=true;return true
 }
 function requestJob(v){
+ if(v.blood)return L('blood');
  const item=C.jobGoods[v.i];
  if(!v.job){v.job=1;v.quote=v.deliveries?v.cash:0;return L('accept')}
  if(!consume(item,2))return L('no');
@@ -57,6 +59,7 @@ function requestJob(v){
  return L('relation')+' +1'
 }
 function defend(v){
+ if(v.blood)return;
  const survivors=max(0,3-v.injured-v.lost);
  const reward=min(v.cash,round((v.cash/9+v.trust+1)*survivors));
  v.trust++;v.defended++;v.cash-=reward;S.coins+=reward;
@@ -212,7 +215,7 @@ function makeSticker(i){
  g.drawImage(papers[2].image,0,0,48,48);return a
 }
 function inventory(v,c){
- let html=title(L('mats')[H.skin]+' · '+L('scar')+' '+H.log.length+' · '+L('bank')+' '+S.coins);
+ let html=title(L('mats')[H.skin]+' · '+L('scar')+' '+H.log.length+' · '+L('bank')+' '+S.coins+' · '+L('scrap')+' '+(S.scraps||0));
  html+=row(L('sharp')+' · '+L('edge')[+!!H.sharp]+hint(L('weapons')[stances.indexOf(H.blade)]),
   btn('stance',L(H.blade==='sheath'?'draw':'sheathe'))+btn('flag',L('flag')));
  if(!H.fold)html+=row(L('mats')[H.skin],btn('fold',L('fold')));
@@ -240,14 +243,21 @@ function market(v){
   q+='<p>'+L('townInfo')[v.i]+' '+L('tips')+L('rumor')[v.i]+'</p>';
   q+=row(L('auftrag')+' · '+L('jobs')[v.i]+hint(v.deliveries?L('earn')+' '+(v.job?v.quote:v.cash):L('vow')),btn('job',L(v.job?'pay':'accept')));
   if(!v.noMedic)q+=row(L('wounded')+' · '+v.injured+hint(L('goods')[0]+' × '+v.stock[0]+' · '+L('goods')[5]+' × '+v.stock[5]),btn('gift',L('gift'))+btn('med',L('doctor')));
-  q+=title(L('gear'));
-  q+=row(L('armor')+' · '+L('armorLv')[S.gear.armor]+hint(L('armorHint')),S.gear.armor<2?btn('gear:armor',C.armorCost[S.gear.armor]+' '+L('bank')):L('best'));
-  q+=row(L('blade')+' · '+L('bladeLv')[S.gear.blade]+hint(L('bladeHint')),S.gear.blade<2?btn('gear:blade',C.bladeCost[S.gear.blade]+' '+L('bank')):L('best'));
-  q+=title(L('stock'));
-  for(let i=0;i<9;i++){
-   const p=price(v,i);if(!p)continue;
-   q+=row(sticker(i)+L('goods')[i]+' × '+v.stock[i]+hint(L('desc')[i]),v.stock[i]?btn('b:'+i,v.gift&&C.specialty[v.i]===i?L('free'):p+' '+L('bank')):L('out'))
-  }
+  q+=row(L('scrap')+' × '+(S.scraps||0),L(v.blood?L('blood'):L('gear')));
+  if(!v.blood){
+   const sale=v.i===C.gearTown,sc=n=>max(1,round(n*(sale?C.gearSale:1)));
+   const ac=S.gear.armor,bl=S.gear.blade;
+   q+=title(L('gear')+(sale?' · '+L('cheap'):''));
+   if(ac<2)q+=row(L('armor')+' · '+L('armorLv')[ac]+hint(L('armorHint')),btn('gear:armor',sc(C.armorCost[ac][0])+' '+L('scrap')+' + '+sc(C.armorCost[ac][1])+' '+L('bank')));
+   else q+=row(L('armor')+' · '+L('armorLv')[2],L('best'));
+   if(bl<2)q+=row(L('blade')+' · '+L('bladeLv')[bl]+hint(L('bladeHint')),btn('gear:blade',sc(C.bladeCost[bl][0])+' '+L('scrap')+' + '+sc(C.bladeCost[bl][1])+' '+L('bank')));
+   else q+=row(L('blade')+' · '+L('bladeLv')[2],L('best'));
+   q+=title(L('stock'));
+   for(let i=0;i<9;i++){
+    const p=price(v,i);if(!p)continue;
+    q+=row(sticker(i)+L('goods')[i]+' × '+v.stock[i]+hint(L('desc')[i]),v.stock[i]?btn('b:'+i,v.gift&&C.specialty[v.i]===i?L('free'):p+' '+L('bank')):L('out'))
+   }
+  }else q+=row(L('blood'),L('out'));
  }
  q+=title(L('report'));
  for(const v of S.villages)q+=row(L('region')[v.i]+hint(L('tips')+L('rumor')[v.i]),L('states')[stateOf(v)]);
@@ -291,11 +301,13 @@ book.onclick=e=>{
  if(cmd==='u')ok=!H.repair&&apply(i,x);
  if(cmd==='med'&&v){ok=startRepair(H,v);if(ok)return closeBook()}
  if(cmd==='b'&&v)ok=buy(v,i);
- if(cmd==='gear'&&v&&!v.ash){
+ if(cmd==='gear'&&v&&!v.ash&&!v.blood){
   const g=S.gear||(S.gear={armor:0,blade:0}),lv=k==='armor'?g.armor:g.blade;
-  const cost=k==='armor'?C.armorCost[lv]:C.bladeCost[lv];
-  ok=lv<2&&S.coins>=cost;
-  if(ok){S.coins-=cost;if(k==='armor')g.armor=lv+1;else g.blade=lv+1;refresh=true;H.model=null}
+  const sale=v.i===C.gearTown,sc=n=>max(1,round(n*(sale?C.gearSale:1)));
+  const base=k==='armor'?C.armorCost[lv]:C.bladeCost[lv];
+  const cs=sc(base[0]),cc=sc(base[1]);
+  ok=lv<2&&(S.scraps||0)>=cs&&S.coins>=cc;
+  if(ok){S.scraps-=cs;S.coins-=cc;if(k==='armor')g.armor=lv+1;else g.blade=lv+1;refresh=true;H.model=null}
  }
  if(cmd==='job'&&v)message=requestJob(v);
  if(cmd==='gift'&&v){ok=consume(5);if(ok){v.stock[5]++;v.trust++}}
