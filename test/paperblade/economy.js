@@ -230,7 +230,7 @@ function inventory(v,c){
   else if(i!==8&&i!==0&&i!==5)tools=btn('u:'+i,L('use'));
   html+=row(sticker(i)+L('goods')[i]+' × '+S.bag[i]+(i===4?' · '+L('kit')+' '+S.flint:'')+hint(L('desc')[i]),tools)
  }
- return html+'<details><summary>'+L('help')+'</summary><p>'+L('controls')+'</p><p>'+L('keys')+'</p></details>'
+ return html+'<p>'+L('wounds')+'</p><details><summary>'+L('help')+'</summary><p>'+L('controls')+'</p><p>'+L('keys')+'</p></details>'
 }
 function market(v){
  let q='';

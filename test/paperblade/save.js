@@ -85,7 +85,7 @@ function respawn(){
  const v=S.villages[S.lastVillage];
  H.x=v.x;H.z=v.z+6;H.y=groundAt(H.x,H.z);H.a=H.anchor=0;
  H.immune=C.grace;H.alive=true;H.fall=0;H.blade='sheath';H.wait=0;H.order=null;
- for(const l of H.log)if(!l.i&&!l.singe&&!l.join){l.join=true;l.patch=true;l.tint=0xf3d7a9}
+ for(const l of H.log)if(!l.i&&!l.singe&&!l.join&&l.attack===H.lastHit&&H.cause!==4){l.join=true;l.patch=true;l.tint=0xf3d7a9}
  invalidate(H);toast(L('fallen'));writeSave()
 }
 addEventListener('pagehide',writeSave);

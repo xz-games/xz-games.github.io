@@ -9,7 +9,7 @@ for(const m of [mat,edgeMat,bright,shade]){
   if(m===mat||m===edgeMat){
    s.uniforms.uCut={value:cutaway};
    s.vertexShader='attribute float layer; varying vec3 vPage;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvPage=vec3(layer,position.y,-mvPosition.z);');
-   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vPage.x>0.5 && vPage.y>uCut.y-0.01 && vPage.z<uCut.x)discard; if(vPage.x< -0.5 && vPage.x> -1.5 && uCut.z>0.5 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,3.)<1.5)discard;');
+   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vPage.x>0.5 && vPage.y>uCut.y-0.01 && vPage.z<uCut.x)discard; if(vPage.x< -0.5 && vPage.x> -1.5 && uCut.z>0.5 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,3.)<.9)discard;');
   }
   if(m===mat)s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vPage.x< -0.5)diffuseColor.rgb*=1.26;');
   s.vertexShader='uniform vec3 uField;\n'+s.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\nif(uField.y>0.) vFogDepth=length(position.xz-uField.xz);\n#endif')
@@ -144,7 +144,7 @@ function gate(x,z,k){
   panel(land,0x6d554d,X,y+2.87,z+.17,.17,.16,0);
   pole(land,inkBlue,x+j*2,y,z,.61,.215);
   panel(land,straw,x+j*2,y+2.7,z+.03,.22,.18,0);
-  land.tri(inkBlue,x,y+3.78,z,x+j*3.2,y+4.12,z,x+j*2.76,y+3.54,z)
+  land.tri(inkBlue,x,y+3.78,z-.05,x+j*3.2,y+4.12,z-.05,x+j*2.76,y+3.54,z-.05)
  }
  panel(land,k,x,y+3.03,z,2.5,.16,0);
  panel(land,k,x,y+3.49,z,2.88,.27,0);
@@ -440,11 +440,11 @@ function display(){
  for(let j=-1;j<S.people.length;j++){
   const a=j<0?H:S.people[j],d=dist(H,a);
   if((!a.alive&&a.fall>=C.wind+.7)||d>camera.far||night&&d>(H.torch?C.torch:C.night)+2)continue;
-  if(j>=0&&d>6&&cos(angle(H,a)-H.a)<-.13)continue;
+  if(j>=0&&d>6&&cos(angle(H,a)-viewYaw())<-.13)continue;
   const x=a.x+(!a.alive?max(0,a.fall-C.wind)*15:0),y=groundAt(a.x,a.z);
-  if(tier<2&&d<28){
+  if((tier<2||j<0)&&d<28){
    disk(shadow,x+.12,y+.016,a.z-.13,a.scale*.53,a.scale*.26);
-   disk(shadow,x,y+.02,a.z,a.scale*.335,a.scale*.107)
+   if(d>9||!a.legs||!a.alive||a.duck||a.repair)disk(shadow,x,y+.02,a.z,a.scale*.335,a.scale*.107)
   }
   actors.layer=edges.layer=j<0?-1:-2;
   if(d<18&&actors.n<18600&&edges.n<8400&&actors.n+edges.n+air.n+land.n+shadow.n<76000||j<0)sheetPose(a,x,y,a.z);

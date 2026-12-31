@@ -147,6 +147,7 @@ function shift(a,dx,dz){
  z+=dz;if(!inside(x,z)||abs(dx)+abs(dz)<1e-7)return false;
  a.x=x;a.z=z;a.y=groundAt(x,z);return true
 }
+let strideYaw=0;
 function stepTo(a,x,z,speed,dt,face=true){
  let dx=x-a.x,dz=z-a.z,d=hypot(dx,dz);
  if(a.legs===0||a.role==='boss'&&a.legs<2||d<.06||a.stuck||a.repair||a.swing){a.walk=false;return}
@@ -165,6 +166,7 @@ function stepTo(a,x,z,speed,dt,face=true){
   }
  }
  const dir=atan2(dx,-dz);
+ if(a===H)strideYaw=dir;
  if(face){
   a.a=a.legs===2?dir:a.anchor+clamp(wrap(dir-a.anchor),-C.twist,C.twist)
  }
@@ -179,7 +181,7 @@ const movement=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','Arrow
 const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM']);
 let strikePending=false,keyFrame=false;
 function clearControls(){
- held.clear();strikePending=tapPending=keyFrame=false;
+ releaseLook();held.clear();strikePending=tapPending=keyFrame=false;
  stopTouch()
 }
 function evade(up){
@@ -199,7 +201,7 @@ addEventListener('keydown',e=>{
  unlock();
  if(k==='KeyB'){if(paused)closeBook();else showBook(0);return}
  if(!H.alive)return;
- if(k==='KeyF'){strikePending=true;return}
+ if(k==='KeyF'){strikePending=true;queueUntil=tick+.13;return}
  if(k==='Space'||k==='KeyC'){evade(k==='Space');return}
  if(movement.has(k)){H.goal=false;keyFrame=true}
  held.add(k)
@@ -222,7 +224,7 @@ function drive(dt){
  if(!f&&!r)return false;
  H.goal=false;
  if(!H.legs||H.swing||H.duck){H.walk=false;return true}
- const s=sin(H.a),c=cos(H.a);
+ const a=viewYaw(),s=sin(a),c=cos(a);
  const dx=f*s+r*c,dz=r*s-f*c;
  stepTo(H,H.x+dx,H.z+dz,walkSpeed(dx,dz),dt,false);
  return true
@@ -233,7 +235,7 @@ function walkSpeed(dx,dz){
 }
 function stopWalk(){H.walk=false;H.goal=false;H.phase=0}
 function heroStep(dt){
- if(!H.alive){if(held.size)clearControls();H.fall+=dt;if(H.fall>=C.wind+.7)respawn();return}
+ if(!H.alive){if(held.size||looking||requesting)clearControls();H.fall+=dt;if(H.fall>=C.wind+.7)respawn();return}
  actionStep(H,dt);
  if(H.torch)H.torch=raining?0:max(0,H.torch-dt);
  if(H.repair||grabbed){stopWalk();return}
@@ -513,10 +515,78 @@ function simulation(dt){
  for(let i=0;i<splinters.length;i++)splinters[i].time-=dt
 }
 let finger=null,xx,yy,when,origin,goal=0,drag=false,vertical=false,tapPending=false,tx,ty;
+// Pointer capture belongs only to the game canvas and a deliberate mouse click.
+let looking=false,requesting=false,dragLook=false,fallback=false;
+let azimuth=0,elevation=0,lastMouseX=0,lastMouseY=0,queueUntil=0,shoulder=0;
+const gentle=matchMedia('(prefers-reduced-motion: reduce)');
+const viewYaw=()=>looking?azimuth:H.a;
+function releaseLook(){
+ requesting=looking=dragLook=false;elevation=queueUntil=0;
+ if($('toast').textContent===L('lock'))$('toast').textContent='';
+ if(document.pointerLockElement===view)document.exitPointerLock()
+}
+function lockFailed(){
+ if(!requesting)return;
+ requesting=false;fallback=true;toast(L('drag'))
+}
+document.addEventListener('pointerlockerror',lockFailed);
+document.addEventListener('pointerlockchange',()=>{
+ if(document.pointerLockElement!==view){
+  looking=false;held.clear();strikePending=keyFrame=false;
+  if($('toast').textContent===L('lock'))$('toast').textContent='';
+  queueUntil=elevation=0;return
+ }
+ if(!requesting||paused||document.hidden||!H.alive){releaseLook();return}
+ requesting=false;fallback=false;looking=true;azimuth=H.a;elevation=0;
+ stopWalk();stopTouch();toast(L('lock'))
+});
+function lookBy(dx,dy){
+ if(!Number.isFinite(dx+dy))return;
+ azimuth+=dx*.0029;
+ elevation=clamp(elevation+dy*.00245,-.46,.76)
+}
+view.addEventListener('mousedown',e=>{
+ if(paused||!H.alive||e.sourceCapabilities?.firesTouchEvents||finger!==null)return;
+ if(e.button!==0&&e.button!==2)return;
+ e.preventDefault();unlock();H.goal=false;
+ if(e.button===2){
+  if(document.pointerLockElement!==view){
+   if(!looking){azimuth=H.a;elevation=0}
+   looking=dragLook=true;lastMouseX=e.clientX;lastMouseY=e.clientY
+  }
+  return
+ }
+ if(document.pointerLockElement===view||fallback||dragLook){
+  strikePending=true;queueUntil=tick+(H.swing?.13:.55);return
+ }
+ if(requesting)return;
+ requesting=true;
+ try{
+  const result=view.requestPointerLock();
+  if(result)result.catch(lockFailed)
+ }catch{lockFailed()}
+});
+document.addEventListener('mousemove',e=>{
+ if(!looking||paused||document.hidden)return;
+ if(document.pointerLockElement===view)lookBy(e.movementX,e.movementY);
+ else if(dragLook){
+  lookBy(e.clientX-lastMouseX,e.clientY-lastMouseY);
+  lastMouseX=e.clientX;lastMouseY=e.clientY
+ }
+});
+addEventListener('mouseup',e=>{if(e.button===2)dragLook=false});
+addEventListener('keydown',e=>{if(e.code==='Escape'&&(looking||fallback||requesting)){fallback=false;clearControls()}});
 const ray=new T.Vector3(),pick=new T.Vector3();
 function turnStep(dt){
  if(!H.legs||H.repair||!H.alive||grabbed)return;
  const key=axis('KeyE','KeyQ');
+ if(looking){
+  azimuth+=key*C.keyTurn*dt;
+  const delta=wrap(azimuth-H.a),cap=dt*(H.legs===1?PI:TAU);
+  const y=H.a+clamp(delta*(1-Math.exp(-dt/.068)),-cap,cap);
+  H.a=H.legs===1?H.anchor+clamp(wrap(y-H.anchor),-C.twist,C.twist):y;
+  return
+ }
  if((!drag||vertical)&&!key)return;
  const speed=(H.legs===1?PI:TAU)*dt;
  const inc=key?key*C.keyTurn*dt:(goal-H.a)*(1-Math.exp(-dt/C.smooth));
@@ -526,7 +596,8 @@ function turnStep(dt){
 function stopTouch(){finger=null;drag=vertical=false}
 view.oncontextmenu=e=>e.preventDefault();
 view.onpointerdown=e=>{
- if(paused||finger!==null||e.button!==0||!H.alive)return;
+ if(e.pointerType==='mouse'||paused||finger!==null||e.button!==0||!H.alive)return;
+ e.preventDefault();if(looking)releaseLook();
  unlock();view.setPointerCapture(finger=e.pointerId);
  xx=e.clientX;yy=e.clientY;when=performance.now();origin=goal=H.a
 };
@@ -551,7 +622,7 @@ view.onpointercancel=view.onlostpointercapture=e=>{if(e.pointerId===finger)stopT
 function cameraStep(dt=C.dt){
  syncLots();
  H.y=groundAt(H.x,H.z);
- const s=sin(H.a),c=cos(H.a);
+ const yaw=viewYaw(),s=sin(yaw),c=cos(yaw);
  let back=C.view;
  for(let i=0;i<lotCount;i++){
   const b=lots[i];if(b.ruin)continue;
@@ -570,21 +641,39 @@ function cameraStep(dt=C.dt){
   const t=entry(b,H.x,H.z,-s*camArm,c*camArm,min(C.radius-.024,.34*b.s+.089));
   boom=min(boom,t*camArm)
  }
- const X=H.x-s*boom,Z=H.z+c*boom;
- let h=H.y+C.eye+H.air*.58;
+ // Keep a close opponent visible beside the paper silhouette. Check the
+ // displaced camera ray against the wall and eaves before using it.
+ const target=selectTarget(),near=target&&abs(wrap(angle(H,target)-yaw))<.57;
+ const aim=near?1:0;
+ shoulder+=(aim-shoulder)*(1-Math.exp(-dt/(aim?.16:.32)));
+ const beat=actionPose(H);
+ if(!gentle.matches)boom*=1-.065*beat.push-.038*beat.power;
+ let side=shoulder*min(1.29,camera.aspect*1.32)*clamp((boom-1.3)/2.5,0,1);
+ const bx=H.x-s*boom,bz=H.z+c*boom;
+ for(let j=0;j<lotCount&&side>.001;j++){
+  const b=lots[j];if(b.ruin)continue;
+  const pad=min(.4,b.s*.34+.073);
+  const t=entry(b,bx,bz,c*side,s*side,pad);
+  side=min(side,t*side);
+  if(entry(b,H.x,H.z,-s*boom+c*side,c*boom+s*side,pad)<1)side=0
+ }
+ const X=bx+c*side,Z=bz+s*side;
+ const base=H.y+C.eye+H.air*.58;
+ let h=max(height(X,Z)+.24,base+boom*elevation);
  for(let i=0;i<lotCount;i++){
   const b=lots[i];
   if(!b.ruin&&abs(X-b.x)<b.w+.34*b.s+.045&&abs(Z-b.z)<b.d+.32*b.s+.072)h=min(h,b.eave-.31)
  }
  const tilt=clamp(1-camArm/C.view,0,1);
- const target=selectTarget();
- cutaway.set(boom-.16,H.y,target&&abs(wrap(angle(H,target)-H.a))<.23?1:0);
+ const cover=near&&abs(wrap(angle(H,target)-yaw)+atan2(side,boom)-atan2(side,boom+dist(H,target)))<.096;
+ cutaway.set(boom-.16,H.y,cover?1:0);
  camera.position.set(X,h,Z);
  // Over the head at short range, including under low eaves.
  const close=clamp((1.74-camArm)/1.41,0,1);
- const pitch=C.pitch*rad+tilt*tilt*C.closeTilt;
+ const pitch=C.pitch*rad+tilt*tilt*C.closeTilt+atan2(h-base,max(.35,boom));
+ const extra=clamp(elevation-atan2(h-base,max(.35,boom)),-.23,.16);
  const limit=min(.30,atan2(h-H.y-1.6-H.air,boom)-.24);
- camera.rotation.set(-pitch+close*(pitch-max(-.08,limit)),-H.a,0,'YXZ');
+ camera.rotation.set(-pitch+close*(pitch-max(-.08,limit))-extra,-yaw+atan2(side,boom+2.3),gentle.matches?0:-beat.push*beat.side*.027,'YXZ');
  camera.updateMatrixWorld()
 }
 function handleTap(onlyStrike=false){
@@ -628,7 +717,7 @@ function hud(){
  $('menu').firstChild.textContent=L('seal');
  const n=v?L('region')[v.i]:c?L(c.i===5?'boss':'camp'):L('region')[6];
  $('place').innerHTML=n+hint(L('sky')[raining?2:night?1:0]+' · '+(floor(S.time/C.day)+1));
- $('compass').textContent=L('heading')[(round(H.a*4/PI)%8+8)%8];
+ $('compass').textContent=L('heading')[(round(viewYaw()*4/PI)%8+8)%8];
  $('menu').title=L('book');
  if(tick>=noticeUntil)$('toast').textContent='';
  if(H.repair)$('toast').textContent=L('rest')+' · '+Math.ceil(H.repair);
@@ -642,9 +731,14 @@ function update(dt){
  if(paused)return;
  tick+=dt;
  if(finger!==null&&!drag&&(performance.now()-when)/1000>=C.hold){showBook(0);return}
- if(strikePending||tapPending){handleTap(strikePending);strikePending=false}
+ turnStep(dt);
+ const aligning=looking&&H.legs===2&&abs(wrap(azimuth-H.a))>.26&&tick<queueUntil;
+ const recover=H.swing>0&&H.swing<=.13&&tick<queueUntil+C.dt;
+ if(tapPending||strikePending&&!aligning&&!recover){
+  handleTap(strikePending);strikePending=false;queueUntil=0
+ }
  if(paused)return;
- turnStep(dt);simulation(dt);
+ simulation(dt);
  if(tick>=nextCheck){monitor();nextCheck=tick+C.alarmPeriod}
  cameraStep(dt);display();
  if(tick>=nextHud){hud();nextHud=tick+C.hudInterval}
@@ -653,3 +747,4 @@ function update(dt){
 $('menu').onclick=()=>{unlock();showBook(0)};
 addEventListener('resize',()=>{resize();resume()});
 loadSave();syncLots();audioLabel();resize();cameraStep();hud();resume();
+if(matchMedia('(pointer:fine)').matches){H.goal=false;toast(L('look'))}

@@ -178,7 +178,9 @@ function bake(a){
      const v=clipped(poly,l,-l.keep);if(v)paint(v,C.tapeTint.includes(l.tint)?l.tint:0xa8afb4,.024)
     }
    }
-   const h=.019+(j++)*.0013;
+   const h=(l.patch?.028:.019)+(j++)*.0013;
+   // Retain the exposed edge on a lost piece and the tape line on a repair.
+   if(!l.join)paint(segment(l,.017,.003),0x99765a,h);
    for(const sign of [-1,1]){
     if(l.join)add(segment(l,.029,.007),l.glue?0xe6e8ea:C.tapeTint.includes(l.tint)?l.tint:0xaeb6bc,h*sign,C.tape);
     add(segment(l,.007),0xffffff,(h+.001)*sign)
@@ -188,66 +190,85 @@ function bake(a){
  }
  return result
 }
+// Shoulder, hip and paper edges share the same deformation. Weapon roots
+// are sampled from the wrist in that same pose, including during a turn.
+const wrist=new T.Vector3(),offhand=new T.Vector3();
 function sheetPose(a,x,y,z){
- let ca=cos(a.a),sa=sin(a.a),w=a.scale;
- const dead=!a.alive,drop=dead?clamp(a.fall/.72,0,1):0;
+ const w=a.scale,dead=!a.alive,drop=dead?clamp(a.fall/.72,0,1):0;
  const prone=a.repair>0||a.duck>0||(a.legs===1&&a.walk);
  const lean=prone?1.27:drop*1.57,cl=cos(lean),sl=sin(lean);
  const foot=a.legs===0||a.role==='boss'&&a.legs<2?-.54:0;
  y+=w*foot*cl+(prone?.1:0)+a.air;
  if(!a.model)a.model=bake(a);
- let motion=a.swing,time=a.duration?clamp(1-motion/a.duration,0,1):0;
- const arc=sin(PI*time),walking=a.walk&&!dead;
+ const hero=a===H,armed=a.hands&&!medic(a)&&a.role!=='folk'&&a.role!=='cart'&&a.empty<=0;
+ const ready=armed&&(!hero||a.blade!=='sheath'||a.swing);
+ const hand=a.parts[2].attached?1:-1;
+ const beat=actionPose(a),p=beat.power,turn=hero?clamp(wrap(viewYaw()-a.a),-.96,.96):0;
+ const moving=a.walk&&!dead&&!prone;
+ const wave=moving?sin(a.phase*PI):0,breathe=dead||prone?0:sin(tick*2.6+a.id)*.008;
+ const strafe=moving&&hero?sin(strideYaw-a.a):0,run=moving&&hero?cos(strideYaw-a.a):1;
+ const bend=(prone||dead)?0:beat.bend+wave*wave*.032+(ready?.035:0);
+ const twist=beat.twist+wave*.12*run+turn*.31+(ready&&hero?.09*hand:0);
+ const facing=a.a+twist,fc=cos(facing),fs=sin(facing);
+ const head=a.a+turn*.83+twist*.29,hc=cos(head),hs=sin(head);
+ const ca=cos(a.a),sa=sin(a.a);
+ const drift=wave*.044+beat.sway+strafe*.052+turn*.061;
  for(let i=0;i<5;i++){
-  const g=a.model[i],sign=i%2?-1:1;
-  const step=walking?sin(a.phase*PI)*sign:0;
-  let angleZ=i===0?0:i<3?sign*(a.windup?.95:arc*.96+step*.11):step*.12;
-  if(prone&&i>0&&i<3)angleZ=sign*(.77+step*.47);
+  const g=a.model[i],sign=i%2?-1:1,arm=i===1||i===2,leg=i>2;
+  const step=wave*sign;
+  let angleZ=0,lift=0,forward=0,across=0;
+  if(arm){
+   const weapon=sign===hand,carry=ready&&weapon;
+   angleZ=sign*((carry?.16:.018)+step*.12*run+(weapon?beat.raise:beat.counter)+a.air*.31);
+   forward=-.22*step*run+(carry?.095:0)+(weapon?beat.reach:-.21*p);
+   if(ready&&!hero){
+    angleZ=sign*(-.11+beat.load*.48+beat.push*.12);
+    forward=.18+.21*beat.push;
+    lift=.08+.18*beat.load+.075*beat.push;
+    across=sign*(-.067+.038*beat.load-.09*beat.push)
+   }
+   if(prone){lift=across=0;angleZ=sign*(.77+sin(a.phase*PI)*sign*.47);forward=.3+.1*sin(a.phase*PI)*sign}
+  }else if(leg){
+   const side=sign*hand;
+   forward=step*.31*run+side*(p*.24+(ready?.076:0)+a.air*.2);
+   across=step*.23*strafe+sign*(p*.115+(ready?.045:0));
+   lift=(moving?max(0,cos(a.phase*PI)*sign)*.148:0)+a.air*(side>0?.21:.055)
+  }
   const s=sin(angleZ),c=cos(angleZ),u=C.pivots[i][0],v=C.pivots[i][1];
-  let lift=i>2?max(0,step)*.19:0,forward=step*(i>2?.32:-.14);
-  if(prone&&i>0&&i<3)forward=.3+.1*step;
-  let b=i>2&&a.legs===1?a.anchor:a.a,sb=sin(b),cb=cos(b);
-  for(let j=0;j<g.length;j+=4){
-   const U=g[j]-u,V=g[j+1]-v,h=u+U*c-V*s+(dead?drop*sign*.1:0);
-   const joint=i?clamp(-V/.43,0,1):0;
-   const Y=v+U*s+V*c+lift*joint,depth=g[j+2]+forward*joint;
-   const d=(Y*sl+depth*cl)*w;
+  const anchored=leg&&a.legs===1,bc=anchored?cos(a.anchor):ca,bs=anchored?sin(a.anchor):sa;
+  if(leg&&!dead&&!prone&&a.parts[i].attached&&a.air<.06&&lift<.09&&(hero||tier<2&&dist(a,H)<=9)){
+   const X=x+w*(bc*(sign*.127+across)+bs*forward),Z=z+w*(bs*(sign*.127+across)-bc*forward);
+   disk(shadow,X,groundAt(X,Z)+.019,Z,w*.144,w*.073)
+  }
+  const size=g.length;
+  const guard=arm&&ready&&!prone,bladeSide=arm&&sign===hand&&hero&&ready;
+  const grip=bladeSide?beat.cross:0;
+  for(let j=0;j<size+(arm?4:0);j+=4){
+   const palm=j===size;
+   const px=palm?.355*sign:g[j],py=palm?.707:g[j+1];
+   const U=px-u,V=py-v,joint=i?clamp(-V/(leg?.54:.395),0,1):0;
+   const elbow=guard?clamp((joint-.37)/.63,0,1):0;
+   const knee=leg?sin(PI*joint)*(lift*.32+bend*.24)*sign:0;
+   const h=u+U*c-V*s+across*joint+grip*elbow+knee+(dead?drop*sign*.1:0);
+   const anchor=leg?1-joint:1;
+   const Y=v+U*s+V*c+lift*joint-bend*anchor+breathe*clamp((py-.59)*2,0,1);
+   const depth=(palm?.009:g[j+2])+forward*joint+elbow*(bladeSide?.092:.068)+knee*sign*1.9;
+   const d=Y*sl+depth*cl;
+   const neck=i?0:clamp((py-1.13)/.1,0,1);
+   const upper=arm?1:leg?0:clamp((py-.62)*3.5,0,1);
+   const co=bc+(fc-bc)*upper+(hc-fc)*neck,si=bs+(fs-bs)*upper+(hs-fs)*neck;
+   const side=drift*(arm?1:clamp((py-.56)*1.7,0,1))+beat.tilt*(arm?.5:max(0,py-.61));
+   const lunge=(arm?1:clamp((py-.52)*1.4,0,1))*(beat.lean+(moving?.086*run:0));
+   const X=x+(co*h+si*d+ca*side+sa*lunge)*w;
+   const Z=z+(si*h-co*d+sa*side-ca*lunge)*w,B=y+(Y*cl-depth*sl)*w;
+   if(palm){(sign===hand?wrist:offhand).set(X,B,Z);continue}
    const buf=g[j+3]<0?edges:actors;
-   buf.v(x+cb*h*w+sb*d,y+(Y*cl-depth*sl)*w,z+sb*h*w-cb*d,g[j+3]<0?undefined:g[j+3],g[j],g[j+1])
+   buf.v(X,B,Z,g[j+3]<0?undefined:g[j+3],px,py)
   }
  }
- if(dead||prone)return;
- if(!a.hands||medic(a)||a.role==='folk'||a.role==='cart'||a.empty>0)return;
- const sc=a!==H,big=a.role==='boss';
- if(big&&(a.move==='fall'||a.move==='spin')&&(a.windup||a.stuck>0||a.flying))return;
- let hand=a.parts[2].attached?1:-1;
- const sheathed=!sc&&a.blade==='sheath'&&!motion;
- if(sheathed)return;
- const p=a.move==='left'?-1:a.move==='right'?1:hand;
- let swing=a.blade==='left'?-1:a.blade==='over'?0:1;
- if(motion)swing=(time*2-1)*p;
- for(let m=0;m<(sc&&a.hands===2?2:1);m++){
-  const side=m?-1:1;
-  const grip=big&&a.hands===2?side:hand;
-  const tilt=a.windup?.95:arc*.96+(walking?sin(a.phase*PI)*grip:0)*.11;
-  const dx=grip*(.23+.14*cos(tilt)+.4*sin(tilt));
-  const base=y+(1.1+.14*sin(tilt)-.4*cos(tilt))*w;
-  const fx=x+ca*dx*w-sa*.027,fz=z+sa*dx*w+ca*.027;
-  let right=sc?(big?side*.55:side*.16)*(a.windup?1.9:1):swing*.84;
-  let up=sc?(a.windup?.83:.41):a.move==='chop'&&motion?1-time*1.7:a.blade==='over'?.97:.41;
-  let out=sc?.45:.23;
-  if(motion){out+=arc*1.47;if(a.move==='point')right*=.25;if(a.move==='down')up=-.65*arc}
-  const tx=fx+(right*ca+sa*out)*w,tz=fz+(right*sa-ca*out)*w,ty=base+w*up;
-  const width=(big?.115:.046)*w;
-  const cross=atan2(up,right),u=-sin(cross)*width,v=cos(cross)*width;
-  actors.quad(sc?0xd3d5d8:0xffffff,fx+ca*u,base+v,fz+sa*u,fx-ca*u,base-v,fz-sa*u,tx-ca*u*.36,ty-v*.36,tz-sa*u*.36,tx+ca*u*.36,ty+v*.36,tz+sa*u*.36);
-  if(hypot(x-H.x,z-H.z)<7&&actors.n<actors.cap-2400){
-   rip(actors,0xfff3ce,fx+ca*u,base+v,fz+sa*u,tx+ca*u*.36,ty+v*.36,tz+sa*u*.36,ca*u*.52,v*.52,sa*u*.52,17)
-  }
-  actors.tri(0x777d87,fx+ca*u,base+v,fz+sa*u,tx+ca*u*.38,ty+v*.38,tz+sa*u*.38,fx,base,fz);
-  actors.tri(0xffffff,fx,base,fz,tx,ty,tz,fx+ca*width,base+.05,fz+sa*width);
-  actors.quad(sc?0x9c7974:0x5e9a92,fx-ca*.081,base-.04,fz-sa*.081,fx+ca*.081,base-.04,fz+sa*.081,fx+ca*.081,base+.02,fz+sa*.081,fx-ca*.081,base+.02,fz-sa*.081)
- }
+ if(dead||prone||!ready)return;
+ if(hero)drawKatana(a,wrist,beat,hand);
+ else if(!(a.role==='boss'&&(a.move==='fall'||a.move==='spin')&&(a.windup||a.stuck>0||a.flying)))drawShears(a,wrist,offhand,beat,hand)
 }
 // A ripped strip has a ragged coloured edge and a thinner exposed pulp edge.
 // Coordinates are seeded in world space so fibres stay put as the camera moves.

@@ -36,7 +36,7 @@ function dropItem(x,z,i=8,owner=0,part=0){
 function shard(a,p){
  for(let i=0;i<loose.length;i++){
   const g=loose[i];if(g.time>0)continue;
-  g.time=C.wind;g.x=a.x;g.y=a.y;g.z=a.z;g.a=a.a;g.size=a.scale;
+  g.time=C.wind;g.x=a.x;g.y=a.y+a.air;g.z=a.z;g.a=a.a;g.size=a.scale;
   g.sign=p[0][0]<0?-1:1;g.p=p;g.tri=T.ShapeUtils.triangulateShape(p.map(v=>new T.Vector2(...v)),[]);break
  }
 }
@@ -93,12 +93,16 @@ function slice(a,line,source,id,pierce=false){
    const head=signed([0,1.37],line)*signed([0,1.15],line)<0;
    fatality=fatal(part.poly,A,B,head,pierce)
   }
-  const kept=halves[sign>0?0:1],fallen=halves[sign>0?1:0];
+  const kept=halves[sign>0?0:1];
   const [x,y,len]=lineEnds(kept,line);
   if(!Number.isFinite(len)||len<.0001)continue;
   const n=a.log.length+1;
-  a.log.push({n,x,y,len,i,ang:line.ang,keep:sign,join:false,attack:id});
-  changed=true;shard(a,fallen);
+  const cut={n,x,y,len,i,ang:line.ang,keep:sign,join:false,attack:id};
+  const scraps=visiblePieces(a,i);
+  for(const poly of scraps){
+   const old=clipped(poly,cut,-sign);if(old)shard(a,old)
+  }
+  a.log.push(cut);markCut(a,cut);changed=true;
   if(i)dropItem(a.x+(i%2?-1:1)*.65*cos(a.a),a.z+(i%2?-1:1)*.65*sin(a.a),8,a.id,i)
  }
  if(!changed)return false;
@@ -110,8 +114,13 @@ function slice(a,line,source,id,pierce=false){
  if(fatality>=0)die(a,fatality,source);
  if(a===H){
   dirty=true;
+  if(a.alive){
+   const lost=a.log.filter(l=>l.attack===id).map(l=>L('parts')[l.i]);
+   toast(L('sever')+' · '+lost.join(' / '))
+  }
   if(a.legs<2)stopWalk()
  }
+ if(a===H||source===H)paperSound(true,0);
  tone(2,dist(a,H));return true
 }
 function wet(a){return raining||a.wet>0||a.skin===2}
@@ -198,7 +207,7 @@ function begin(a,name,b){
  a.markX=b?b.x:a.x;a.markZ=b?b.z:a.z;a.heading=a.a;
  if(name==='grip')grabbed=a;
  if(a!==H)tone(name==='fall'?8:3,dist(a,H));
- else tone(0,0)
+ else{tone(0,0);paperSound(false,a.duration*.23)}
 }
 function attack(b,prop){
  if(H.swing>0||H.wait>0||!H.alive||H.repair>0||H.air||H.duck>0)return;
@@ -273,6 +282,144 @@ function actionStep(a,dt){
   else if(a!==H)a.wait=n==='twice'?.6:n==='throw'?.8:a.role==='boss'?C.bossRecovery:C.recovery
  }
 }
+
+// A cut runs through preparation, acceleration, contact and follow-through.
+// Only the existing combat clock drives contact. These values are render-only.
+const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const reactions=new WeakMap();
+const pose={};
+function actionPose(a){
+ const player=a===H,live=a.swing>0&&a.duration>0;
+ const k=live?1-a.swing/a.duration:0,n=live?a.move:'';
+ const snap=player?1-C.impact:1-C.closing;
+ const wind=live?ease(k/(snap-.16)):0;
+ const swing=live?ease((k-snap+.205)/.41):0;
+ const settle=live?ease((k-(player?.73:.91))/(player?.27:.09)):0;
+ const push=live?ease((k-snap+.19)/.21)*(1-ease((k-snap-.045)/.33)):0;
+ const load=wind*(1-swing),finish=swing*(1-settle);
+ const side=n==='right'||n==='draw'||n==='miss'&&a.serial%2===0?-1:1;
+ const thrust=n==='point'||n==='push'||n==='rush'||n==='charge';
+ const vertical=n==='chop'||n==='up'||n==='down'||n==='fall';
+ const power=wind*(1-settle);
+ const hit=clamp(1-(tick-(reactions.get(a)??-1))/.27,0,1);
+ const kick=sin(PI*sqrt(hit))*hit;
+ pose.k=k;pose.n=n;pose.side=side;pose.swing=swing;pose.settle=settle;pose.power=power;
+ pose.load=load;pose.finish=finish;pose.push=push;
+ pose.twist=(load*.57-finish*.73)*side*(vertical?.42:thrust?.5:1)-kick*.31;
+ pose.sway=(load*.075-finish*.145)*side+kick*.095;
+ pose.tilt=(load*.14-finish*.175-push*.145)*side+kick*.16;
+ pose.cross=-(a.parts[2].attached?1:-1)*(.32*push+.24*finish+.13*load);
+ pose.lean=-load*.095+push*(thrust?.31:.18)+finish*.068-kick*.255;
+ pose.bend=load*.115+finish*.157+push*(n==='down'?.16:.085)+kick*.1;
+ pose.raise=(player?(n==='up'||n==='draw'?.09:n==='chop'?1.83:thrust?.04:.81):1.21)*load+push*.68+finish*(n==='up'?.95:.16)+kick*.24;
+ pose.counter=load*.29+push*.67+finish*.5+kick*.32;
+ pose.reach=push*(thrust?.43:.24)-load*.12+finish*.19;
+ return pose
+}
+const stroke=Array.from({length:18},()=>({t:-10,id:0}));
+let pen=0;
+function wakeBlade(a,k,P,x,y,z){
+ const node=stroke[pen];
+ node.x=x;node.y=y;node.z=z;node.t=tick;node.id=a.serial;
+ node.u=P.x;node.v=P.y;node.w=P.z;node.owner=a;
+ let b=node;
+ for(let n=1;n<stroke.length;n++){
+  const q=stroke[(pen+stroke.length-n)%stroke.length];
+  if(q.id!==a.serial||q.owner!==a||tick-q.t>.126||q.t>=b.t)break;
+  const fade=1-(tick-q.t)/.126;
+  const r=(.10+.19*sin(PI*k))*fade;
+  // Dark ink on the inside, a narrow gold line and a bright paper cutting edge.
+  for(let j=0;j<3;j++){
+   const d=j===0?0:j===1?.11:.25,e=j===0?.11:j===1?.25:1;
+   const R=r*(1+(b.t-q.t)*5),K=j===0?0xfffdf5:j===1?0xe4b46a:0x426677;
+   const A=b.u-b.x,B=b.v-b.y,D=b.w-b.z,U=q.u-q.x,V=q.v-q.y,W=q.w-q.z;
+   light.quad(K,b.x+A*d*R,b.y+B*d*R,b.z+D*d*R,q.x+U*d*r,q.y+V*d*r,q.z+W*d*r,
+    q.x+U*e*r,q.y+V*e*r,q.z+W*e*r,b.x+A*e*R,b.y+B*e*R,b.z+D*e*R)
+  }
+  b=q
+ }
+ pen=(pen+1)%stroke.length
+}
+function drawKatana(a,P,p,hand){
+ const n=p.n,t=p.swing,side=p.side,phase=p.power;
+ const sheath=a.blade==='sheath';
+ let A=hand*(a.blade==='left'?-1.19:a.blade==='point'?.24:1.24);
+ let V=a.blade==='over'?1.33:a.blade==='point'?.16:-.28;
+ if(n){
+  let az=side*(1.79-3.67*t),el=side*(.31-.63*t)+.11;
+  if(n==='draw'){az=-1.83+3.6*t;el=-.51+t*1.12}
+  if(n==='up'){az=hand*(.65-.99*t);el=-1.13+2.4*t}
+  if(n==='chop'||n==='down'){az=hand*(.29-.51*t);el=1.46-2.47*t}
+  if(n==='point'||n==='rush'){az=hand*(.94*(1-t)-.22);el=.38-.46*t}
+  if(n==='push'){az=hand*1.43;el=-.92}
+  const c=ease(p.k/.21)*(1-p.settle);
+  const final=C.moves[n][1];
+  if(final){A+=(hand*(final==='left'?-1.19:final==='point'?.24:1.24)-A)*p.settle;
+   V+=((final==='over'?1.33:final==='point'?.16:-.28)-V)*p.settle}
+  A+=(az-A)*c;V+=(el-V)*c
+ }
+ const yaw=a.a+A,co=cos(yaw),si=sin(yaw);
+ const scale=sheath&&n?clamp(p.k*6,0,1)*(n==='miss'?1-ease((p.k-.78)/.22):1):1;
+ const length=(1.11+.25*phase+.29*p.push)*scale;
+ const X=si*cos(V),Y=sin(V),Z=-co*cos(V);
+ const x=P.x+X*length,y=P.y+Y*length,z=P.z+Z*length;
+ const r=.051,dx=-si*Y*r,dy=cos(V)*r,dz=co*Y*r;
+ const m=P.x+X*length*.84+dx*.76,h=P.y+Y*length*.84+dy*.76,l=P.z+Z*length*.84+dz*.76;
+ const u=P.x+dx,v=P.y+dy,w=P.z+dz;
+ actors.quad(0x36576b,u,v,w,m,h,l,m-dx*.92,h-dy*.92,l-dz*.92,P.x,P.y,P.z);
+ actors.quad(0xe5ebe6,P.x,P.y,P.z,m-dx*.92,h-dy*.92,l-dz*.92,m-dx*1.65,h-dy*1.65,l-dz*1.65,P.x-dx,P.y-dy,P.z-dz);
+ light.tri(0xffefc8,m,h,l,x,y,z,m-dx*1.65,h-dy*1.65,l-dz*1.65);
+ light.quad(0xfff8df,P.x-dx,P.y-dy,P.z-dz,x,y,z,m-dx*1.38,h-dy*1.38,l-dz*1.38,P.x-dx*.65,P.y-dy*.65,P.z-dz*.65);
+ actors.quad(0x294350,P.x+dx*.55,P.y+dy*.55,P.z+dz*.55,P.x-dx*.55,P.y-dy*.55,P.z-dz*.55,
+ P.x-X*.245-dx*.55,P.y-Y*.245-dy*.55,P.z-Z*.245-dz*.55,P.x-X*.245+dx*.55,P.y-Y*.245+dy*.55,P.z-Z*.245+dz*.55);
+ light.quad(0xcda063,P.x+dx*2.3,P.y+dy*2.3,P.z+dz*2.3,P.x-dx*2.3,P.y-dy*2.3,P.z-dz*2.3,P.x+X*.051-dx*2,P.y+Y*.051-dy*2,P.z+Z*.051-dz*2,P.x+X*.051+dx*2,P.y+Y*.051+dy*2,P.z+Z*.051+dz*2);
+ if(n&&n!=='push'&&p.k>.18&&p.k<.86)wakeBlade(a,p.k,P,x,y,z)
+}
+function drawShears(a,P,Q,p,hand){
+ const w=a.scale,s=sin(a.a),c=cos(a.a),two=a.hands===2;
+ const x=two?(P.x+Q.x)*.5:P.x,y=two?(P.y+Q.y)*.5:P.y,z=two?(P.z+Q.z)*.5:P.z;
+ const cx=x+s*w*.46,cy=y+(.16+.08*p.power)*w,cz=z-c*w*.46;
+ for(let i=0;i<(two?2:1);i++){
+  const M=i?Q:P,t=i?-hand:hand;
+  const X=c*w*.052,Z=s*w*.052;
+  actors.quad(0x784d40,M.x+X,M.y,M.z+Z,cx+X,cy,cz+Z,cx-X,cy,cz-Z,M.x-X,M.y,M.z-Z);
+  const side=-t*w*(.29+.34*p.load-.25*p.push);
+  const tx=cx+c*side+s*w*(.42+.44*p.push),tz=cz+s*side-c*w*(.42+.44*p.push);
+  const ty=cy+w*(.39+.25*p.load-.48*p.push);
+  actors.tri(0x44505c,cx-X,cy,cz-Z,tx,ty,tz,cx,cy+.03,cz);
+  actors.tri(0xc4d1cd,cx+X,cy,cz+Z,tx,ty,tz,cx,cy+.03,cz)
+ }
+ actors.quad(0xc79758,cx-c*w*.078,cy,cz-s*w*.078,cx,cy+.078*w,cz,cx+c*w*.078,cy,cz+s*w*.078,cx,cy-.078*w,cz)
+}
+
+// Ink flashes and torn fibres start on the real cut, in the sheet's coordinates.
+const flares=Array.from({length:16},()=>({until:-1}));
+let sparkIndex=0;
+function markCut(a,l){
+ const f=flares[sparkIndex++%flares.length],k=a.scale;
+ f.owner=H;f.until=tick+.27;f.yaw=a.a;
+ f.length=l.len*k;f.ang=l.ang;
+ f.x=a.x+(l.x+cos(l.ang)*l.len*.5)*k*cos(a.a);
+ f.y=a.y+a.air+(l.y+sin(l.ang)*l.len*.5)*k;
+ f.z=a.z+(l.x+cos(l.ang)*l.len*.5)*k*sin(a.a);
+ reactions.set(a,tick)
+}
+function cutLight(){
+ for(const f of flares){
+  if(f.until<=tick||f.owner!==H)continue;
+  const k=(f.until-tick)/.27,r=1-k*k,d=(.14+f.length*.56)*(.74+r),c=cos(f.yaw),s=sin(f.yaw);
+  const U=cos(f.ang)*d,V=sin(f.ang)*d;
+  const x=f.x,y=f.y,z=f.z,b=.052*k*k;
+  light.quad(0xffebbf,x-c*U,y-V,z-s*U,x-c*sin(f.ang)*b,y+cos(f.ang)*b,z-s*sin(f.ang)*b,
+    x+c*U,y+V,z+s*U,x+c*sin(f.ang)*b,y-cos(f.ang)*b,z+s*sin(f.ang)*b);
+  for(let j=0;j<12;j++){
+   const a=f.ang+j*2.4,h=.32+.4*rnd(j),t=sin(a)*h+.12;
+   const X=x+cos(a)*r*h,Y=y+t*r-.26*r*r,Z=z+sin(a*6)*r*.45;
+   const R=.027*k;
+   light.tri(j%3===0?0x355167:j%2?0xfffbef:0xedbd77,X-R,Y,Z,X+R,Y+R,Z+R,X+k*cos(a)*.127,Y+k*t*.21,Z-R)
+  }
+ }
+}
 function flyingBlade(x,y,z,dir,len,w){
  const dx=sin(dir),dz=-cos(dir);
  light.tri(0xffffff,x+w*dz,y,z-w*dx,x+len*dx,y+.13,z+len*dz,x-w*dz,y+.06,z+w*dx);
@@ -292,13 +439,7 @@ function drawCombat(){
   }
   if(a.move==='sweep'&&a.windup)flyingBlade(a.x,a.y+.24,a.z,a.aim+a.swing*2.4-.44,C.sweep,.33)
  }
- if(H.swing>0&&H.move!=='miss'&&H.move!=='push'){
-  const k=1-H.swing/H.duration,dir=H.heading+(k-.5)*(H.move==='left'?-2:2);
-  for(let i=0;i<7;i++){
-   const d=dir-i*.085,r=1.5+sin(PI*k)*.65,y=H.y+.87+cos(k*PI)*.21;
-   light.tri(0xffffff,H.x+r*sin(d),y,H.z-r*cos(d),H.x+r*sin(d-.105),y,H.z-r*cos(d-.105),H.x+(r-.14+i*.016)*sin(d),y,H.z-(r-.14+i*.016)*cos(d))
-  }
- }
+ cutLight();
  for(let i=0;i<missiles.length;i++){
   const p=missiles[i];if(!p.live)continue;
   for(let j=0;j<2;j++)flyingBlade(p.x,groundAt(p.x,p.z)+.84,p.z,p.t*14+j*2.76,p.name==='spin'?1.39:.61,.15)
@@ -314,8 +455,27 @@ function drawCombat(){
   const g=loose[i];if(g.time<=0)continue;
   const t=C.wind-g.time,r=min(1,t*1.45),s=sin(r*PI/2),c=cos(r*PI/2);
   for(let j=0;j<g.tri.length;j++)for(let k=0;k<3;k++){
-   const p=g.p[g.tri[j][k]],u=p[0]*g.size+g.sign*.23*r,v=p[1]*g.size;
-   air.v(g.x+u*cos(g.a)+v*s*sin(g.a)+max(0,t-1.5)**2*4,g.y+v*c+.066,g.z+u*sin(g.a)-v*s*cos(g.a),0xffffff)
+   const p=g.p[g.tri[j][k]],u=p[0]*g.size+g.sign*.49*r,v=p[1]*g.size;
+   air.v(g.x+u*cos(g.a)+v*s*sin(g.a)+max(0,t-1.5)**2*4,g.y+v*c+.066+.24*sin(PI*r),g.z+u*sin(g.a)-v*s*cos(g.a),0xffffff)
   }
  }
+}
+// Filtered paper rustle, routed through the existing mute/volume bus.
+let fibreNoise;
+function paperSound(tear,delay){
+ if(!sound||!master||!level()||sound.state!=='running'||document.hidden)return;
+ if(!fibreNoise){
+  fibreNoise=sound.createBuffer(1,Math.ceil(sound.sampleRate*.32),sound.sampleRate);
+  const a=fibreNoise.getChannelData(0);
+  for(let i=0;i<a.length;i++)a[i]=rnd(i*27)-.5
+ }
+ const b=sound.createBufferSource(),g=sound.createGain(),f=sound.createBiquadFilter();
+ const t=sound.currentTime+delay,d=tear?.103:.204;
+ b.buffer=fibreNoise;f.type='bandpass';f.Q.value=tear?.8:1.65;
+ f.frequency.setValueAtTime(tear?6700:830,t);
+ f.frequency.exponentialRampToValueAtTime(tear?940:3540,t+d*.48);
+ f.frequency.exponentialRampToValueAtTime(tear?1800:280,t+d);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(tear?.81:.59,t+(tear?.004:.053));
+ g.gain.exponentialRampToValueAtTime(.0001,t+d);
+ b.connect(f);f.connect(g);g.connect(master);b.start(t);b.stop(t+d+.014)
 }
