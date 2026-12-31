@@ -219,11 +219,27 @@ function choose(a,b){
  if(a.hands<2&&(n==='draw'||n==='chop')||a.legs<2&&(n==='up'||n==='rush'))return 'miss';
  return n
 }
+// The shears must point at the line that is really going to be cut. strike()
+// picks that line from the move name plus which side of the victim is facing
+// the attacker, so the same two inputs drive this pre-aim angle: the blade now
+// travels along it during the wind-up instead of swinging out of a neutral pose
+// and snapping to a surprise angle on contact.
+function aimAngle(a,b,name,dir){
+ if(!b)return 0;
+ const side=sin(dir-b.a)>=0?1:-1;
+ if(name==='sweep'||name==='down'||name==='snip')return .78*side;
+ if(name==='chop'||name==='fall')return PI/2;
+ if(name==='point')return .09;
+ if(name==='up'||name==='draw')return .023;
+ if(name==='rush'||name==='charge'||name==='single')return side*.49;
+ return side*.17
+}
+
 function begin(a,name,b){
  let m=C.moves[name];
  a.move=name;a.duration=a.swing=m[0]*(a===H?1:(C.foeSlow||1));a.serial=++S.seq;a.done=false;
  a.windup=a!==H;a.target=b?b.id:0;a.aim=b?angle(a,b):a.a;
- a.markX=b?b.x:a.x;a.markZ=b?b.z:a.z;a.heading=a.a;
+ a.markX=b?b.x:a.x;a.markZ=b?b.z:a.z;a.heading=a.a;a.aimAng=b?aimAngle(a,b,name,a.aim):0;
  if(a===H){a.chain=tick-(a.chainAt??-9)<=C.chainHold?a.chain+1:1;a.chainAt=tick}
  if(name==='grip')grabbed=a;
  if(a!==H)tone(name==='fall'?8:3,dist(a,H));
@@ -367,22 +383,23 @@ function wakeBlade(a,k,P,x,y,z){
  }
  pen=(pen+1)%stroke.length
 }
-function drawKatana(a,P,p,hand){
- const n=p.n,t=p.swing,side=p.side,phase=p.power;
+function drawKatana(a,P,p,hand,mirror){
+ const hd=mirror?-hand:hand;
+ const n=p.n,t=p.swing,side=mirror?-p.side:p.side,phase=p.power;
  const sheath=a.blade==='sheath';
- let A=hand*(a.blade==='left'?-1.19:a.blade==='point'?.24:a.blade==='sheath'?.62:1.24);
+ let A=hd*(a.blade==='left'?-1.19:a.blade==='point'?.24:a.blade==='sheath'?.62:1.24);
  let V=a.blade==='over'?1.33:a.blade==='point'?.16:a.blade==='sheath'?-.78:-.28;
  if(n){
   let az=side*(1.79-3.67*t),el=side*(.31-.63*t)+.11;
   if(n==='draw'){az=-1.83+3.6*t;el=-.51+t*1.12}
-  if(n==='up'){az=hand*(.65-.99*t);el=-1.13+2.4*t}
-  if(n==='chop'||n==='down'){az=hand*(.29-.51*t);el=1.46-2.47*t}
-  if(n==='point'||n==='rush'){az=hand*(.94*(1-t)-.22);el=.38-.46*t}
-  if(n==='spin'||n==='sweep'){az=hand*(-1.62+3.24*t);el=.06}
-  if(n==='push'){az=hand*1.43;el=-.92}
+  if(n==='up'){az=hd*(.65-.99*t);el=-1.13+2.4*t}
+  if(n==='chop'||n==='down'){az=hd*(.29-.51*t);el=1.46-2.47*t}
+  if(n==='point'||n==='rush'){az=hd*(.94*(1-t)-.22);el=.38-.46*t}
+  if(n==='spin'||n==='sweep'){az=hd*(-1.62+3.24*t);el=.06}
+  if(n==='push'){az=hd*1.43;el=-.92}
   const c=ease(p.k/.21)*(1-p.settle);
   const final=C.moves[n][1];
-  if(final){A+=(hand*(final==='left'?-1.19:final==='point'?.24:1.24)-A)*p.settle;
+  if(final){A+=(hd*(final==='left'?-1.19:final==='point'?.24:1.24)-A)*p.settle;
    V+=((final==='over'?1.33:final==='point'?.16:-.28)-V)*p.settle}
   A+=(az-A)*c;V+=(el-V)*c
  }
@@ -401,10 +418,13 @@ function drawKatana(a,P,p,hand){
  actors.quad(0x294350,P.x+dx*.55,P.y+dy*.55,P.z+dz*.55,P.x-dx*.55,P.y-dy*.55,P.z-dz*.55,
  P.x-X*.245-dx*.55,P.y-Y*.245-dy*.55,P.z-Z*.245-dz*.55,P.x-X*.245+dx*.55,P.y-Y*.245+dy*.55,P.z-Z*.245+dz*.55);
  light.quad(0xcda063,P.x+dx*2.3,P.y+dy*2.3,P.z+dz*2.3,P.x-dx*2.3,P.y-dy*2.3,P.z-dz*2.3,P.x+X*.051-dx*2,P.y+Y*.051-dy*2,P.z+Z*.051-dz*2,P.x+X*.051+dx*2,P.y+Y*.051+dy*2,P.z+Z*.051+dz*2);
- if(n&&n!=='push'&&p.k>.18&&p.k<.86)wakeBlade(a,p.k,P,x,y,z)
+ if(!mirror&&n&&n!=='push'&&p.k>.18&&p.k<.86)wakeBlade(a,p.k,P,x,y,z)
 }
 function drawShears(a,P,Q,p,hand){
- const w=a.scale,s=sin(a.a),c=cos(a.a),two=a.hands===2;
+ // The whole shears frame is turned onto the pre-aim angle, so this weapon is
+ // visibly already lined up with the cut before the arms move. Two hands hold
+ // one pair of shears; the second handle is just the other fist on the same tool.
+ const A=a.a+(a.aimAng||0),w=a.scale,s=sin(A),c=cos(A),two=a.hands===2;
  const x=two?(P.x+Q.x)*.5:P.x,y=two?(P.y+Q.y)*.5:P.y,z=two?(P.z+Q.z)*.5:P.z;
  const cx=x+s*w*.46,cy=y+(.16+.08*p.power)*w,cz=z-c*w*.46;
  for(let i=0;i<(two?2:1);i++){
