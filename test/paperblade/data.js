@@ -20,7 +20,7 @@ const CONFIG={
  // plain blade shaves a sliver instead of parting the sheet in one pass.
  bladeBoost:[0,.10,.22],armorGuard:[0,.055,.13],
  // Gear is paid in two currencies: paper torn off the dead, plus coin for the work.
- scrapDrop:5,gearSale:.6,gearTown:1,armorCost:[[8,14],[26,40]],bladeCost:[[7,13],[24,44]],
+ scrapDrop:5,gearSale:.6,gearTown:1,gather:2.6,armorCost:[[8,14],[26,40]],bladeCost:[[7,13],[24,44]],
  through:.83,foldGuard:.12,stiffGuard:.13,plyGuard:.1,speedPenalty:.35,alarmPeriod:.55,hudInterval:.22,
  newRun:190,ink:7,coins:22,autoSave:9,flash:2.8,pack:[2,2,1,1,1,0,0,0,2],tapeTint:[0xbec1c4,0xd8d9da,0x9fa6ad,0xaaaeb2,0xcbced1],
  // Coordinates run north to south. Each camp controls one village.
@@ -176,6 +176,7 @@ pair('scrap','Paper scraps','纸片');
 pair('cheap','Cheap work here','此处工钱便宜');
 pair('blood','You cut their people. This village trades nothing and its guards hunt you.','你剪过这里的村民。此村不再与你交易，守卫会一直追杀你。');
 pair('needScrap','Not enough scraps','纸片不足');
+pair('take','Take the scraps','收走纸片');
 pair('edge',['Worn','Keen'],['钝','利']);
 pair('notice','Folded lands','折纸山河');
 pair('smoke','Spreading fire','火星蔓延了');
