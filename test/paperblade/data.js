@@ -16,6 +16,9 @@ const CONFIG={
  legLoss:.35,dayRaid:.17,nightRaid:.81,retreat:6,swarm:2,aidRadius:1.38,hearing:54,torchTime:35,wetTime:9,
  campForce:2,reinforce:2,lootDelay:.36,reachMargin:.35,enemyArc:.83,boost:.15,uphill:48,downhill:40,route:144,
  recovery:.94,bossRecovery:1.12,interrupted:.56,impact:.48,closing:.12,dull:.78,soft:.82,coatLoss:.42,wetCut:.83,rainCut:1.18,
+ // Gear is bought, never given: an unarmoured runner is a bare sheet, and a
+ // plain blade shaves a sliver instead of parting the sheet in one pass.
+ bladeBoost:[0,.10,.22],armorGuard:[0,.055,.13],armorCost:[18,64],bladeCost:[16,72],
  through:.83,foldGuard:.12,stiffGuard:.13,plyGuard:.1,speedPenalty:.35,alarmPeriod:.55,hudInterval:.22,
  newRun:190,ink:7,coins:22,autoSave:9,flash:2.8,pack:[2,2,1,1,1,0,0,0,2],tapeTint:[0xbec1c4,0xd8d9da,0x9fa6ad,0xaaaeb2,0xcbced1],
  // Coordinates run north to south. Each camp controls one village.
@@ -159,6 +162,14 @@ pair('threat','Scissor gang','剪帮');
 pair('win2','Continue','继续旅程');
 pair('joints','Rejoined','接回部位');
 pair('sharp','Blade','纸刃');
+pair('gear','Smithy','铁匠铺');
+pair('armor','Armour','盔甲');
+pair('blade','Blade','刀');
+pair('armorLv',['Bare sheet','Paper kabuto','Plated kabuto'],['白板','纸兜','板甲兜']);
+pair('bladeLv',['Plain blade','Honed blade','Tempered blade'],['普通刀','磨刃刀','钢口刀']);
+pair('armorHint','Enemy cuts land shallower','敌人砍你会切得更浅');
+pair('bladeHint','One pass parts the sheet','一刀就能砍穿，不用在同一处反复割');
+pair('best','Owned','已备');
 pair('edge',['Worn','Keen'],['钝','利']);
 pair('notice','Folded lands','折纸山河');
 pair('smoke','Spreading fire','火星蔓延了');
