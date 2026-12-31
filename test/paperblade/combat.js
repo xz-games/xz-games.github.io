@@ -187,10 +187,27 @@ function selectTarget(){
  }
  return best
 }
+// The chain decides which cut comes next. Height and range only veto the
+// options that physically cannot land, so a rapid tap never wastes a swing.
+function comboMove(a,b,d){
+ const fresh=tick-(a.chainAt??-9)<=C.chainHold;
+ let n=C.combo[(fresh?a.chain:0)%C.combo.length];
+ const high=b.y>a.y+.16||b.air>.2;
+ if(n==='draw'&&a.blade!=='sheath')n='point';
+ if(n==='up'&&!high)n='chop';
+ if(n==='rush'&&d<=.7)n='chop';
+ if(n==='point'&&d<=C.short*.82)n='right';
+ if(n==='left'&&a.blade==='left')n='right';
+ if(n==='right'&&a.blade==='right')n='left';
+ if(a.hands<2&&(n==='draw'||n==='chop'))n='left';
+ if(a.legs<2&&(n==='up'||n==='rush'))n='down';
+ return n
+}
 function choose(a,b){
  if(!b)return 'miss';
  const d=dist(a,b);
  if(!a.hands)return 'push';
+ if(a===H)return comboMove(a,b,d);
  let n=a.blade==='sheath'&&d<=C.nearCut?'draw':
  d<C.short?'push':d>C.reach?'rush':
  b.duck||b.repair||b.legs<2||b.y<a.y-.32?'down':
@@ -205,6 +222,7 @@ function begin(a,name,b){
  a.move=name;a.duration=a.swing=m[0];a.serial=++S.seq;a.done=false;
  a.windup=a!==H;a.target=b?b.id:0;a.aim=b?angle(a,b):a.a;
  a.markX=b?b.x:a.x;a.markZ=b?b.z:a.z;a.heading=a.a;
+ if(a===H){a.chain=tick-(a.chainAt??-9)<=C.chainHold?a.chain+1:1;a.chainAt=tick}
  if(name==='grip')grabbed=a;
  if(a!==H)tone(name==='fall'?8:3,dist(a,H));
  else{tone(0,0);paperSound(false,a.duration*.23)}
@@ -343,8 +361,8 @@ function wakeBlade(a,k,P,x,y,z){
 function drawKatana(a,P,p,hand){
  const n=p.n,t=p.swing,side=p.side,phase=p.power;
  const sheath=a.blade==='sheath';
- let A=hand*(a.blade==='left'?-1.19:a.blade==='point'?.24:1.24);
- let V=a.blade==='over'?1.33:a.blade==='point'?.16:-.28;
+ let A=hand*(a.blade==='left'?-1.19:a.blade==='point'?.24:a.blade==='sheath'?.62:1.24);
+ let V=a.blade==='over'?1.33:a.blade==='point'?.16:a.blade==='sheath'?-.78:-.28;
  if(n){
   let az=side*(1.79-3.67*t),el=side*(.31-.63*t)+.11;
   if(n==='draw'){az=-1.83+3.6*t;el=-.51+t*1.12}
@@ -360,7 +378,7 @@ function drawKatana(a,P,p,hand){
  }
  const yaw=a.a+A,co=cos(yaw),si=sin(yaw);
  const scale=sheath&&n?clamp(p.k*6,0,1)*(n==='miss'?1-ease((p.k-.78)/.22):1):1;
- const length=(1.11+.25*phase+.29*p.push)*scale;
+ const length=(.95+.22*phase+.26*p.push)*scale;
  const X=si*cos(V),Y=sin(V),Z=-co*cos(V);
  const x=P.x+X*length,y=P.y+Y*length,z=P.z+Z*length;
  const r=.051,dx=-si*Y*r,dy=cos(V)*r,dz=co*Y*r;
