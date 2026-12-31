@@ -483,7 +483,7 @@ function burn(b,dt){
 }
 function simulation(dt){
  syncLots();
- S.time+=dt;night=S.time%C.day>=C.dusk;
+ S.time+=dt;const t0=S.time%C.day;night=clamp(min(t0,C.dusk-t0)/C.fade,0,1)<.62;
  if(S.time>S.nextWeather){S.nextWeather=S.time+C.weather;S.rain=random()<C.shower}
  raining=S.rain;
  if(S.time>S.nextRaid){raidEvent();S.nextRaid=S.time+C.raid}
