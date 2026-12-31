@@ -55,6 +55,8 @@ function die(a,why,source){
  a.walk=a.windup=false;a.model=null;
  if(grabbed===a||a===H)grabbed=null;
  if(why!==4&&hostile(a))dropItem(a.x,a.z);
+ // A dead raider sheds paper, and paper is the material every smith asks for.
+ if(source===H&&hostile(a)&&why!==4){S.scraps=(S.scraps||0)+C.scrapDrop;toast(L('scrap')+' +'+C.scrapDrop)}
  if(a===H){stopWalk();lostPack();toast(L('death')[why]);record('death');dirty=true}
  else if(hostile(a)){
   const c=S.camps[a.home];
@@ -70,7 +72,16 @@ function die(a,why,source){
   if(a.role==='cart'){v.cutoff=true;toast(L('trade'))}
   else v.lost++;
   if(a.role==='healer')v.noMedic=true;
-  if(source===H)v.trust=max(0,v.trust-1)
+  if(source===H){
+   v.trust=max(0,v.trust-1);
+   if(!v.blood){
+    v.blood=true;S.hate+=4;toast(L('blood'));
+    for(let j=0;j<S.camps.length;j++){S.camps[j].grudge=true;S.camps[j].call=v.i}
+    for(let j=0;j<2;j++){
+     const g=addPerson('raider',v.x+(j?2.2:-2.2),v.z+2.6,v.i,3);g.anger=true;g.raid=-1
+    }
+   }
+  }
  }
  tone(4,dist(a,H))
 }
