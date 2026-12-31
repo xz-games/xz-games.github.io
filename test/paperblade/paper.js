@@ -136,16 +136,29 @@ function visiblePieces(a,i){
 }
 // A cut edge reads as a faint darker hairline hugging the contour. At this
 // scale real thickness is under one pixel, so the line is what sells the paper.
-function rimEdge(p,out,k,z0,thick){
+function rimEdge(p,out,k,z0,thick,hair){
  const n=p.length;if(n<3)return;
  let s=0;
  for(let j=0;j<n;j++){const A=p[j],B=p[(j+1)%n];s+=A[0]*B[1]-B[0]*A[1]}
- const sg=s>0?1:-1,w=.0115,Z=z0+thick*.5+.0004;
+ const sg=s>0?1:-1,w=.0115,Z=z0+thick*.5+.0004,SY=Z+.0002;
  for(let j=0;j<n;j++){
   const A=p[j],B=p[(j+1)%n];
   const dx=B[0]-A[0],dy=B[1]-A[1],l=hypot(dx,dy)||1;
   const nx=sg*dy/l,ny=-sg*dx/l;
-  const ax=A[0]+nx*w,ay=A[1]+ny*w,bx=B[0]+nx*w,by=B[1]+ny*w;
+  // Torn fibres escape the cut. A few pale threads per edge is what makes a
+  // silhouette read as paper rather than as a printed shape.
+  if(hair&&rnd(j*4.7+n*9.1)>.42){
+   const t=.15+rnd(j*6.3)*.7,px=A[0]+dx*t,py=A[1]+dy*t;
+   const len=.014+rnd(j*8.9+n*2.2)*.018,bend=(rnd(j*5.1)-.5)*1.9,bw=.0024;
+   const hx=px+nx*len+dx/l*len*bend,hy=py+ny*len+dy/l*len*bend;
+   out.push(px-dx/l*bw,py-dy/l*bw,SY,k,
+            px+dx/l*bw,py+dy/l*bw,SY,k,
+            hx,hy,SY,k)
+  }
+  // The outer edge of the rim wanders in and out, so the silhouette itself is
+  // ragged instead of being a clean vector outline.
+  const wa=w*(.42+rnd(j*13.1+n*5.3)*1.9),wb=w*(.42+rnd((j+1)*13.1+n*5.3)*1.9);
+  const ax=A[0]+nx*wa,ay=A[1]+ny*wa,bx=B[0]+nx*wb,by=B[1]+ny*wb;
   out.push(A[0],A[1],Z,k,ax,ay,Z,k,bx,by,Z,k);
   out.push(A[0],A[1],Z,k,bx,by,Z,k,B[0],B[1],Z,k)
  }
@@ -161,15 +174,15 @@ function bake(a){
    if(cut)for(const l of part.cuts){p=clipped(p,l,l.keep);if(!p)return}
    if(!p||p.length<3)return;
    // A hair of irregularity along the contour: hand-cut edges, never a lathed board.
-   p=p.map((v,j)=>[v[0]+(rnd(j*7.13+part.i*31.7+.5)-.5)*.0017,v[1]+(rnd(j*3.71+part.i*17.3+2.2)-.5)*.0017]);
+   p=p.map((v,j)=>[v[0]+(rnd(j*7.13+part.i*31.7+.5)-.5)*.0055,v[1]+(rnd(j*3.71+part.i*17.3+2.2)-.5)*.0055]);
    if(thick){
     const sh=new T.Shape();sh.moveTo(...p[0]);for(let j=1;j<p.length;j++)sh.lineTo(...p[j]);sh.closePath();
     const g=new T.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:false,steps:1,curveSegments:1});
     const t=g.attributes.position,limit=g.groups[0].count;
     for(let j=0;j<t.count;j++){
-     // Sub-millimetre unevenness: a sheet is never a perfect plane, and flat
-     // shading turns each ripple into its own faint facet of light.
-     const wob=(rnd(j*11.7+part.i*29.3+1.7)-.5)*.0013;
+     // The face stays flat. A crumpled normal would read as texture, and paper
+     // has none; only the silhouette is allowed to be ragged.
+     const wob=(rnd(j*11.7+part.i*29.3+1.7)-.5)*.0003;
      out.push(t.getX(j),t.getY(j),t.getZ(j)+z-thick/2+wob,j<limit?k:-1)
     }
     g.dispose()
@@ -185,7 +198,7 @@ function bake(a){
   // less light the deeper it goes. One tone step is enough to read as layers.
   const limb=i?dim(skin,.945):skin;
   for(const poly of sheets)add(poly,limb,i?.009:0,thick,0,false);
-  for(const poly of sheets)rimEdge(poly,out,0x8b7c66,i?.009:0,thick);
+  for(const poly of sheets)rimEdge(poly,out,0x8b7c66,i?.009:0,thick,!i);
   if(i===0){
    // A sash and a headband sit a hair in front of the body sheet, so the
    // figure reads as several sheets layered on top of one another.
