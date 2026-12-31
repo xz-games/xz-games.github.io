@@ -7,14 +7,14 @@ const CONFIG={
  houseW:2.1,houseD:1.65,houseH:2.36,ruinH:.63,radius:.43,cameraPad:.105,recoverView:.17,closeTilt:.57,
  fov:57,near:.04,far:[120,80,50,35],dpr:[2,1.5,1,1],grain:[512,256,128,64],
  view:4.2,eye:1.9,pitch:18,offset:.145,focus:1.05,shoulder:.26,dt:.066,smooth:.07,swipe:12,tap:.25,hold:.52,
- vertical:42,jump:.78,duck:.95,step:.34,stride:1.008,rest:.4,twist:70*rad,
+ vertical:42,jump:.78,duck:.95,step:.27,stride:1.02,rest:.4,twist:70*rad,
  day:480,dusk:330,night:6,active:200,cycle:18,weather:74,shower:.27,fade:12,
  start:[-12,10,0],bounds:[-104,374,-229,366],range:2.6,cone:60*rad,short:1.2,nearCut:1.5,reach:2.4,
- thickness:.0022,tape:.0012,lock:.15,wind:2,loot:1.32,visit:15,fire:7,torch:13,burn:4,spark:.28,
+ thickness:.0017,tape:.0012,lock:.15,wind:2,loot:1.32,visit:15,fire:7,torch:13,burn:4,spark:.28,
  split:.25,remain:.5,grace:5,rebuild:155,raid:65,caravan:91,doctor:4,supply:3,charge:3,
- patrol:18,notice:11,alarm:24,bow:8,clash:1.85,pace:1.36,sweep:4.4,drop:3.5,throwSpeed:7,
+ patrol:18,notice:11,alarm:24,bow:8,clash:1.85,pace:2.4,sweep:4.4,drop:3.5,throwSpeed:7,
  legLoss:.35,dayRaid:.17,nightRaid:.81,retreat:6,swarm:2,aidRadius:1.38,hearing:54,torchTime:35,wetTime:9,
- campForce:2,reinforce:2,lootDelay:.36,reachMargin:.35,enemyArc:.83,boost:.15,uphill:61,downhill:49,route:144,
+ campForce:2,reinforce:2,lootDelay:.36,reachMargin:.35,enemyArc:.83,boost:.15,uphill:48,downhill:40,route:144,
  recovery:.94,bossRecovery:1.12,interrupted:.56,impact:.48,closing:.12,dull:.78,soft:.82,coatLoss:.42,wetCut:.83,rainCut:1.18,
  through:.83,foldGuard:.12,stiffGuard:.13,plyGuard:.1,speedPenalty:.35,alarmPeriod:.55,hudInterval:.22,
  newRun:32,ink:7,coins:22,autoSave:9,flash:2.8,pack:[2,2,1,1,1,0,0,0,2],tapeTint:[0xbec1c4,0xd8d9da,0x9fa6ad,0xaaaeb2,0xcbced1],
@@ -29,6 +29,8 @@ const CONFIG={
  chop:[.55,'over',1.18],push:[.20,'',0],down:[.50,'point',.9],up:[.48,'over',.91],
  rush:[.62,'over',1],miss:[.35,'',0],snip:[.75,'',.68],twice:[.39,'',.74],charge:[1.32,'',1.2],
  throw:[.8,'',.86],fall:[2.15,'',1.3],sweep:[1.2,'',1.1],spin:[1.12,'',1],grip:[1.5,'',1.2],single:[.9,'',.88]},
+ // Rapid taps walk this order, so each swing meets the sheet from a new angle.
+ combo:['draw','left','right','chop','point','up','down','rush'],chainHold:.92,
  // Local coordinates of the folded body and its separate sheets.
  shapes:[
  [[-.18,1.46],[0,1.55],[.18,1.46],[.165,1.26],[.09,1.21],[.26,1.145],[.19,.85],[.27,.58],[-.27,.58],[-.19,.85],[-.26,1.145],[-.09,1.21],[-.165,1.26]],
