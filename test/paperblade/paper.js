@@ -112,7 +112,7 @@ function silhouette(i){
   return shape.concat([[.076,1.206],[.069,1.174],[.205,1.139],[.221,1.072],[.187,.83],[.195,.632],[.176,.58],[-.174,.58],[-.195,.632],[-.187,.83],[-.221,1.072],[-.205,1.139]])
  }
  const s=i%2?-1:1;
- const line=i<3?[[.155,1.142],[.222,1.139],[.271,1.108],[.40,.763],[.409,.706],[.395,.674],[.353,.654],[.313,.667],[.289,.703],[.158,1.014]]:
+ const line=i<3?[[.152,1.142],[.216,1.139],[.262,1.108],[.372,.766],[.380,.708],[.366,.676],[.336,.656],[.306,.666],[.284,.702],[.155,1.016]]:
  [[.182,.66],[.202,.071],[.189,.024],[.159,.011],[.087,.012],[.061,.031],[.055,.08],[.022,.604],[.043,.65]];
  return line.map(v=>[v[0]*s,v[1]])
 }
@@ -130,6 +130,23 @@ function visiblePieces(a,i){
  }
  return sheets
 }
+// A cut edge reads as a faint darker hairline hugging the contour. At this
+// scale real thickness is under one pixel, so the line is what sells the paper.
+function rimEdge(p,out,k,z0,thick){
+ const n=p.length;if(n<3)return;
+ let s=0;
+ for(let j=0;j<n;j++){const A=p[j],B=p[(j+1)%n];s+=A[0]*B[1]-B[0]*A[1]}
+ const sg=s>0?1:-1,w=.0046,Z=z0+thick*.5+.0004;
+ for(let j=0;j<n;j++){
+  const A=p[j],B=p[(j+1)%n];
+  const dx=B[0]-A[0],dy=B[1]-A[1],l=hypot(dx,dy)||1;
+  const nx=sg*dy/l,ny=-sg*dx/l;
+  const ax=A[0]+nx*w,ay=A[1]+ny*w,bx=B[0]+nx*w,by=B[1]+ny*w;
+  out.push(A[0],A[1],Z,k,ax,ay,Z,k,bx,by,Z,k);
+  out.push(A[0],A[1],Z,k,bx,by,Z,k,B[0],B[1],Z,k)
+ }
+}
+
 function bake(a){
  const foe=hostile(a),skin=C.skins[a.skin],ink=0x29282a;
  const result=[];
@@ -145,7 +162,12 @@ function bake(a){
     const sh=new T.Shape();sh.moveTo(...p[0]);for(let j=1;j<p.length;j++)sh.lineTo(...p[j]);sh.closePath();
     const g=new T.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:false,steps:1,curveSegments:1});
     const t=g.attributes.position,limit=g.groups[0].count;
-    for(let j=0;j<t.count;j++)out.push(t.getX(j),t.getY(j),t.getZ(j)+z-thick/2,j<limit?k:-1);
+    for(let j=0;j<t.count;j++){
+     // Sub-millimetre unevenness: a sheet is never a perfect plane, and flat
+     // shading turns each ripple into its own faint facet of light.
+     const wob=(rnd(j*11.7+part.i*29.3+1.7)-.5)*.0013;
+     out.push(t.getX(j),t.getY(j),t.getZ(j)+z-thick/2+wob,j<limit?k:-1)
+    }
     g.dispose()
    }else{
     const tris=T.ShapeUtils.triangulateShape(p.map(v=>new T.Vector2(...v)),[]);
@@ -154,7 +176,9 @@ function bake(a){
   }
   function paint(p,k,z=.007,side=0){if(side>=0)add(p,k,z);if(side<=0)add(p,k,-z)}
   const sheets=visiblePieces(a,i);
-  for(const poly of sheets)add(poly,skin,i?.009:0,C.thickness+(a.fold?.003:0),0,false);
+  const thick=C.thickness+(a.fold?.003:0);
+  for(const poly of sheets)add(poly,skin,i?.009:0,thick,0,false);
+  for(const poly of sheets)rimEdge(poly,out,0xcbc3b2,i?.009:0,thick);
   if(i===0){
    // The front alone carries two eyes and a mouth.
    for(const s of [-1,1]){
