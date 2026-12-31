@@ -178,7 +178,7 @@ function stepTo(a,x,z,speed,dt,face=true){
 }
 const held=new Set();
 const movement=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
-const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM']);
+const controls=new Set([...movement,'KeyQ','KeyE','Space','KeyC','KeyF','KeyB','KeyM','KeyR']);
 let strikePending=false,keyFrame=false;
 function clearControls(){
  releaseLook();held.clear();strikePending=tapPending=keyFrame=false;
@@ -200,6 +200,7 @@ addEventListener('keydown',e=>{
  if(k==='KeyM'){toggleAudio();return}
  unlock();
  if(k==='KeyB'){if(paused)closeBook();else showBook(0);return}
+ if(k==='KeyR'){healSelf();return}
  if(!H.alive)return;
  if(k==='KeyF'){strikePending=true;queueUntil=tick+.13;return}
  if(k==='Space'||k==='KeyC'){evade(k==='Space');return}
@@ -388,6 +389,7 @@ function enemy(a,dt){
 // and they walk the straight camp-to-village line, which the player almost
 // never crosses. These men are already angry at the hero, so they close in.
 function wildFoes(){
+ if(C.test)return;
  const want=night?6:4;
  let have=0;
  for(let i=0;i<S.people.length;i++){
@@ -528,6 +530,7 @@ function simulation(dt){
  raining=S.rain;
  if(S.time>S.nextRaid){raidEvent();S.nextRaid=S.time+C.raid}
  if(S.time>S.nextWild){wildFoes();S.nextWild=S.time+2.6}
+ if(C.test&&S.time>=nextTest){spawnTest();nextTest=S.time+10}
  if(S.time>S.nextCart){
   const road=C.roads[floor(random()*4)],v=S.villages[road[0]];
   if(!v.ash&&dist(H,v)<C.active&&!S.people.some(a=>a.role==='cart'&&a.alive&&a.home===v.i)){
@@ -804,3 +807,58 @@ $('menu').onclick=()=>{unlock();showBook(0)};
 addEventListener('resize',()=>{resize();resume()});
 loadSave();syncLots();audioLabel();resize();cameraStep();hud();resume();
 if(matchMedia('(pointer:fine)').matches){H.goal=false;toast(L('look'))}
+
+// ---------------------------------------------------------------------------
+// Test rig. C.test keeps the ordinary roaming raiders out of the way and instead
+// walks a fixed roster past the hero one body every ten seconds, so every attack
+// pattern can be met on demand. R rebuilds the hero from scratch, which is the
+// only way to keep testing after a limb comes off.
+const testRoster=[
+ ['raider',1,'剪手'],
+ ['raider',2,'双剪手'],
+ ['raider',3,'走位剪手'],
+ ['raider',4,'冲锋手'],
+ ['raider',5,'投掷手'],
+ ['sewer',1,'医匠'],
+ ['boss',5,'帮主']
+];
+let testIndex=0,nextTest=0;
+function spawnTest(){
+ const row=testRoster[testIndex%testRoster.length];testIndex++;
+ const ang=H.a+(random()-.5)*1.05,r=5+random()*2.5;
+ const x=H.x+sin(ang)*r,z=H.z+cos(ang)*r;
+ const a=addPerson(row[0],x,z,0,row[1]);
+ a.anger=true;a.wild=true;a.tag=row[2];
+ toast(row[2]);
+}
+function healSelf(){
+ H.log.length=0;
+ H.alive=true;H.fall=0;H.stuck=0;H.repair=0;H.swing=0;H.windup=false;
+ H.move='';H.duration=0;H.duck=0;H.jump=0;H.air=0;H.wet=0;H.flying=false;
+ H.immune=0;H.cutCooldown=0;H.blade='sheath';H.torch=0;
+ parts(H);
+ H.y=groundAt(H.x,H.z);
+ toast(L('healAll'));
+}
+// Names ride as DOM rather than sprites: the text stays crisp at any distance,
+// costs one transform per body, and only the few men inside tagRange are drawn.
+const tagBox=$('tags'),tagPool=[],tagAt=new T.Vector3();
+function nameTags(){
+ if(!tagBox)return;
+ const w=innerWidth,h=innerHeight;
+ let n=0;
+ for(let i=0;i<S.people.length;i++){
+  const a=S.people[i];
+  if(!a.alive||!a.tag||dist(a,H)>C.tagRange)continue;
+  tagAt.set(a.x,a.y+1.74*a.scale,a.z).project(camera);
+  if(tagAt.z>1)continue;
+  if(n>=12)break;
+  const e=tagPool[n]||(tagPool[n]=tagBox.appendChild(document.createElement('i')));
+  n++;
+  if(e.textContent!==a.tag)e.textContent=a.tag;
+  if(e.className!==a.role)e.className=a.role;
+  e.style.display='block';
+  e.style.transform='translate(-50%,-100%) translate('+round((tagAt.x*.5+.5)*w)+'px,'+round((-.5*tagAt.y+.5)*h)+'px)'
+ }
+ for(let i=n;i<tagPool.length;i++)if(tagPool[i].style.display!=='none')tagPool[i].style.display='none'
+}
