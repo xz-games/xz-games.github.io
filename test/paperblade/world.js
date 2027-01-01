@@ -9,7 +9,10 @@ for(const m of [mat,edgeMat,bright,shade]){
   if(m===mat||m===edgeMat){
    s.uniforms.uCut={value:cutaway};
    s.vertexShader='attribute float layer; varying vec3 vPage;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvPage=vec3(layer,position.y,-mvPosition.z);');
-   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vPage.x>0.5 && vPage.y>uCut.y-0.01 && vPage.z<uCut.x)discard; if(vPage.x< -0.5 && vPage.x> -1.5 && uCut.z>0.5 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,3.)<.9)discard;');
+   // The eye is pulled clear of every wall instead of the wall being punched
+   // through: geometry that got cut away read as a house vanishing in mid-air
+   // whenever the camera swung past it.
+   s.fragmentShader='varying vec3 vPage; uniform vec3 uCut;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n');
   }
   if(m===mat)s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vPage.x< -0.5)diffuseColor.rgb*=1.26;');
   s.vertexShader='uniform vec3 uField;\n'+s.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\nif(uField.y>0.) vFogDepth=length(position.xz-uField.xz);\n#endif')
