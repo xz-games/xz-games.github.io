@@ -562,40 +562,64 @@ function simulation(dt){
 }
 let finger=null,xx,yy,when,origin,goal=0,drag=false,vertical=false,tapPending=false,tx,ty;
 // Pointer capture belongs only to the game canvas and a deliberate mouse click.
-let looking=false,requesting=false,dragLook=false,fallback=false,fallbackUntil=0;
+let looking=false,requesting=false,freeLook=false,fallback=false,fallbackUntil=0,lockTimer=0,cursorHidden=false;
 let azimuth=0,elevation=0,lastMouseX=0,lastMouseY=0,queueUntil=0,shoulder=0;
 const gentle=matchMedia('(prefers-reduced-motion: reduce)');
 const viewYaw=()=>looking?azimuth:H.a;
-// A refused lock is not permanent. The pointer is retried a few seconds later,
-// so the mouse gets captured as soon as the browser allows it again instead of
-// leaving the player stuck with hold-right-to-look forever.
+// A refused lock is not permanent, and not fatal either: if the browser refuses
+// to capture the pointer (an embedded webview usually does) the camera falls
+// back to raw mouse movement, so the view still turns without holding a button.
 const dragging=()=>fallback&&tick<fallbackUntil;
+function setCursor(hide){
+ if(cursorHidden===hide)return;
+ cursorHidden=hide;view.style.cursor=hide?'none':''
+}
+function enterFree(){
+ if(document.pointerLockElement===view)return;
+ if(!freeLook){freeLook=true;azimuth=H.a;elevation=0;toast(L('free'))}
+ looking=true
+}
 function lockView(){
  if(document.pointerLockElement===view||requesting)return;
  requesting=true;
+ lockTimer=setTimeout(()=>{
+  if(!requesting||document.pointerLockElement===view)return;
+  requesting=false;lockFailed()
+ },480);
  try{
   const result=view.requestPointerLock();
   if(result)result.catch(lockFailed)
  }catch{lockFailed()}
 }
 function releaseLook(){
- requesting=looking=dragLook=false;elevation=queueUntil=0;
- if($('toast').textContent===L('lock'))$('toast').textContent='';
+ clearTimeout(lockTimer);
+ requesting=looking=dragLook=freeLook=false;elevation=queueUntil=0;
+ setCursor(false);
+ if($('toast').textContent===L('lock')||$('toast').textContent===L('free'))$('toast').textContent='';
  if(document.pointerLockElement===view)document.exitPointerLock()
 }
 function lockFailed(){
+ clearTimeout(lockTimer);
  if(!requesting)return;
- requesting=false;fallback=true;fallbackUntil=tick+3;toast(L('drag'))
+ requesting=false;fallback=true;fallbackUntil=tick+3;
+ // Whatever the reason, the mouse keeps driving the camera from this point on,
+ // so a refused capture can never leave the player unable to look around.
+ enterFree()
 }
 document.addEventListener('pointerlockerror',lockFailed);
 document.addEventListener('pointerlockchange',()=>{
  if(document.pointerLockElement!==view){
-  looking=false;held.clear();strikePending=keyFrame=false;
+  clearTimeout(lockTimer);requesting=false;
+  // Losing the capture only ends mouse look when there is no raw-mouse fallback
+  // running behind it, otherwise the camera would freeze the moment the browser
+  // drops the pointer for any reason.
+  if(!freeLook){looking=false;held.clear();strikePending=keyFrame=false}
   if($('toast').textContent===L('lock'))$('toast').textContent='';
   queueUntil=elevation=0;return
  }
  if(!requesting||paused||document.hidden||!H.alive){releaseLook();return}
- requesting=false;fallback=false;looking=true;azimuth=H.a;elevation=0;
+ clearTimeout(lockTimer);requesting=false;fallback=false;freeLook=false;
+ looking=true;azimuth=H.a;elevation=0;
  stopWalk();stopTouch();toast(L('lock'))
 });
 function lookBy(dx,dy){
@@ -604,37 +628,40 @@ function lookBy(dx,dy){
  elevation=clamp(elevation+dy*.00245,-.46,.76)
 }
 view.addEventListener('mousedown',e=>{
- if(paused||!H.alive||e.sourceCapabilities?.firesTouchEvents||finger!==null)return;
+ // Touch is filtered by "a real touch happened within the last moment" instead of
+ // the browser's own flag, so a mouse click on a touchscreen laptop is never
+ // mistaken for a finger and silently ignored.
+ if(paused||!H.alive||finger!==null||performance.now()-lastTouch<800)return;
  if(e.button!==0&&e.button!==2)return;
  e.preventDefault();unlock();H.goal=false;
- if(e.button===2){
-  if(document.pointerLockElement===view)return;
-  // The right button now tries to capture the pointer instead of starting a
-  // drag, and only falls back to hold-to-look once the browser has refused.
-  // Capture, not dragging, is what the player expects from a 3D game.
-  if(!dragging()){
-   if(!looking){azimuth=H.a;elevation=0}
-   lockView();return
-  }
-  if(!looking){azimuth=H.a;elevation=0}
-  looking=dragLook=true;lastMouseX=e.clientX;lastMouseY=e.clientY;
-  return
+ if(document.pointerLockElement!==view)enterFree();
+ if(e.button===2)return;
+ if(!fallback||tick>=fallbackUntil)lockView();
+ if(document.pointerLockElement===view||freeLook){
+  strikePending=true;queueUntil=tick+(H.swing?.13:.55)
  }
- if(document.pointerLockElement===view||dragLook||dragging()){
-  strikePending=true;queueUntil=tick+(H.swing?.13:.55);return
- }
- lockView()
 });
 document.addEventListener('mousemove',e=>{
- if(!looking||paused||document.hidden)return;
- if(document.pointerLockElement===view)lookBy(e.movementX,e.movementY);
- else if(dragLook){
-  lookBy(e.clientX-lastMouseX,e.clientY-lastMouseY);
-  lastMouseX=e.clientX;lastMouseY=e.clientY
- }
+ if(paused||document.hidden)return;
+ if(document.pointerLockElement===view){lookBy(e.movementX,e.movementY);return}
+ if(!freeLook||!looking)return;
+ lookBy(e.movementX,e.movementY);
+ lastMouseX=e.clientX;lastMouseY=e.clientY
 });
 addEventListener('mouseup',e=>{if(e.button===2)dragLook=false});
-addEventListener('keydown',e=>{if(e.code==='Escape'&&(looking||fallback||requesting)){fallback=false;clearControls()}});
+addEventListener('keydown',e=>{if(e.code==='Escape'&&(looking||fallback||requesting||freeLook)){fallback=false;releaseLook();clearControls()}});
+// Raw mouse look cannot cross the window border, so pushing the pointer into an
+// edge keeps turning the view the way a captured pointer would.
+function edgeSpin(dt){
+ if(!freeLook||!looking||paused||document.pointerLockElement===view)return;
+ const m=64,w=innerWidth,h=innerHeight;
+ let s=0;
+ if(lastMouseX<m)s=-(1-lastMouseX/m);
+ else if(lastMouseX>w-m)s=1-(w-lastMouseX)/m;
+ else if(lastMouseY<m)s=-(1-lastMouseY/m);
+ else if(lastMouseY>h-m)s=1-(h-lastMouseY)/m;
+ if(s)azimuth+=s*abs(s)*2.6*dt
+}
 const ray=new T.Vector3(),pick=new T.Vector3();
 function turnStep(dt){
  if(!H.legs||H.repair||!H.alive||grabbed)return;
@@ -653,9 +680,11 @@ function turnStep(dt){
  H.a=H.legs===1?clamp(yaw,H.anchor-C.twist,H.anchor+C.twist):yaw
 }
 function stopTouch(){finger=null;drag=vertical=false}
+let lastTouch=0;
 view.oncontextmenu=e=>e.preventDefault();
 view.onpointerdown=e=>{
  if(e.pointerType==='mouse'||paused||finger!==null||e.button!==0||!H.alive)return;
+ lastTouch=performance.now();
  e.preventDefault();if(looking)releaseLook();
  unlock();view.setPointerCapture(finger=e.pointerId);
  xx=e.clientX;yy=e.clientY;when=performance.now();origin=goal=H.a
@@ -809,9 +838,11 @@ function hud(){
  }
 }
 function update(dt){
- if(paused)return;
+ if(paused){setCursor(false);return}
  tick+=dt;
+ setCursor(looking&&(freeLook||document.pointerLockElement===view));
  if(finger!==null&&!drag&&(performance.now()-when)/1000>=C.hold){showBook(0);return}
+ edgeSpin(dt);
  turnStep(dt);
  const aligning=looking&&H.legs===2&&abs(wrap(azimuth-H.a))>.26&&tick<queueUntil;
  const recover=H.swing>0&&H.swing<=.13&&tick<queueUntil+C.dt;
