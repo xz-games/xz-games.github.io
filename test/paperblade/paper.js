@@ -71,19 +71,24 @@ function parts(a){
  for(const l of a.log){
   let r=p[l.i];
   if(l.singe){r.bridges.push(l);continue}
+  if(l.join){
+   // Tape holds the sheet together again, so the sheet is never sliced here.
+   // Slicing every existing fragment made the fragment count double per patch
+   // and per death, which is what used to freeze the page after a body was cut
+   // clean in half and then stitched back together on respawn.
+   r.glued=!!l.glue||r.glued;r.hasTape=true;
+   r.bridges.push(l);continue
+  }
   const z=slicePolygon(r.poly,l);
   if(!z[1])continue;
-  if(l.join){
-   const all=[];
-   for(const sub of r.pieces){const pair=slicePolygon(sub,l);all.push(pair[0]);if(pair[1])all.push(pair[1])}
-   r.pieces=all;r.glued=!!l.glue||r.glued;r.hasTape=true;
-  }else{
-   r.poly=z[l.keep>0?0:1];r.cuts.push(l);
-   r.pieces=r.pieces.map(q=>clipped(q,l,l.keep)).filter(Boolean);
-   if(l.i){r.attached=false;if(bodyArea(r.poly)<bodyArea(C.shapes[l.i])*.6)r.gone=true}
-  }
+  r.poly=z[l.keep>0?0:1];r.cuts.push(l);
+  r.pieces=r.pieces.map(q=>clipped(q,l,l.keep)).filter(Boolean);
+  if(l.i){r.attached=false;if(bodyArea(r.poly)<bodyArea(C.shapes[l.i])*.6)r.gone=true}
   r.bridges.push(l)
  }
+ // Hard ceiling: a long cut log can only ever produce a handful of visible
+ // scraps before it stops paying for itself.
+ for(const r of p)if(r.pieces.length>24)r.pieces=[r.poly];
  a.body=p[0];a.limbs=p.slice(1);a.parts=p;
  a.hands=+p[1].attached + +p[2].attached;a.legs=+p[3].attached + +p[4].attached;
  a.hurt=a.log.some(l=>!l.join&&!l.singe);a.soft=p[1].hasTape||p[2].hasTape;
@@ -155,12 +160,12 @@ function visiblePieces(a,i){
  let sheets=[outlines[i]];
  for(const l of a.log){
   if(l.i!==i||l.singe)continue;
+  // Tape and stitches put the sheet back together, so they never multiply it.
+  if(l.join)continue;
   const next=[];
-  for(const p of sheets){
-   if(l.join){const pair=slicePolygon(p,l);next.push(pair[0]);if(pair[1])next.push(pair[1])}
-   else{const q=clipped(p,l,l.keep);if(q)next.push(q)}
-  }
-  sheets=next
+  for(const p of sheets){const q=clipped(p,l,l.keep);if(q)next.push(q)}
+  sheets=next;
+  if(sheets.length>24){sheets=[a.parts[i].poly];break}
  }
  return sheets
 }
