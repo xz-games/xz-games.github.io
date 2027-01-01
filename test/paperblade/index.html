@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 <title>PAPERBLADE · 纸刃</title>
 </head>
 <body>
@@ -16,7 +16,7 @@
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=30"></script>
+<script src="data.js?v=31"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
@@ -52,6 +52,19 @@ const edgeMat=new T.MeshBasicMaterial({color:0xcfc8b8,side:T.DoubleSide});
 const bright=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
 const shade=new T.MeshBasicMaterial({color:0x363b44,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide});
 let tier=0,raf,last,start,frames,seconds=0,total=0;
+// A frame this long is never just the graphics card. Keep the last twenty so the
+// cause is still on record after the game has come back to normal.
+function slowFrame(ms){
+ try{
+  const s=JSON.parse(localStorage.getItem('paperblade.slow')||'[]');
+  s.push({ms:round(ms),at:round(tick),people:S?S.people.length:0,
+   flying:missiles.filter(p=>p.live).length,loot:S?S.loot.length:0,
+   cuts:H?H.log.length:0,scraps:loose.filter(g=>g.time>0).length});
+  while(s.length>20)s.shift();
+  localStorage.setItem('paperblade.slow',JSON.stringify(s))
+ }catch{}
+ if(fps)fps.value='⏱'+round(ms)
+}
 function resize(){
  const w=view.clientWidth,h=view.clientHeight;
  if(!w||!h)return;
@@ -63,6 +76,7 @@ function resize(){
  mat.map=papers[tier];
 }
 function frame(now){
+ const t0=performance.now();
  try{
   const dt=clamp((now-last)/1000,0,C.dt);last=now;
   if(start===null)start=now;else ++frames;
@@ -86,6 +100,8 @@ function frame(now){
   // image until something else happens to restart it.
   if(typeof reportError==='function'){try{reportError(err)}catch{}}else console.error(err)
  }
+ const cost=performance.now()-t0;
+ if(cost>90)slowFrame(cost);
  raf=requestAnimationFrame(frame);
 }
 function resume(){
@@ -95,11 +111,11 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=30"></script>
-<script src="world.js?v=30"></script>
-<script src="combat.js?v=30"></script>
-<script src="economy.js?v=30"></script>
-<script src="save.js?v=30"></script>
-<script src="game.js?v=30"></script>
+<script src="paper.js?v=31"></script>
+<script src="world.js?v=31"></script>
+<script src="combat.js?v=31"></script>
+<script src="economy.js?v=31"></script>
+<script src="save.js?v=31"></script>
+<script src="game.js?v=31"></script>
 </body>
 </html>
