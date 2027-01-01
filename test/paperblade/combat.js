@@ -13,7 +13,10 @@ function person(role,x,z,home,rank=1){
   skin:0,front:false,back:false,fold:false,ply:0,sharp:C.ink,alive:true,log:[],blade:'sheath',
   anchor:0,walk:false,phase:0,windup:false,fall:0,cutCooldown:0,immune:0,step:0,move:'',swing:0,duration:0,
   wait:0,empty:0,stuck:0,repair:0,duck:0,jump:0,air:0,wet:0,torch:0,flying:false,
-  serial:0,lastHit:0,target:0,done:true,anger:false,combo:0,raid:-1,chain:0,route:0,heading:0};
+  serial:0,lastHit:0,target:0,done:true,anger:false,combo:0,raid:-1,chain:0,route:0,heading:0,
+  // About one body in five still carries the shears; the rest of the gang chops
+  // with a blade, which keeps scissors a rare and readable threat.
+  shear:role==='raider'&&random()<.2};
  parts(a);return a
 }
 function addPerson(role,x,z,home,rank){
@@ -399,8 +402,8 @@ function wakeBlade(a,k,P,x,y,z){
  }
  pen=(pen+1)%stroke.length
 }
-function drawKatana(a,P,p,hand,mirror){
- const hd=mirror?-hand:hand;
+function drawKatana(a,P,p,hand,mirror,quiet){
+ const hd=mirror?-hand:hand,foe=a!==H;
  const n=p.n,t=p.swing,side=mirror?-p.side:p.side,phase=p.power;
  const sheath=a.blade==='sheath';
  let A=hd*(a.blade==='left'?-1.19:a.blade==='point'?.24:a.blade==='sheath'?.62:1.24);
@@ -414,12 +417,15 @@ function drawKatana(a,P,p,hand,mirror){
   if(n==='spin'||n==='sweep'){az=hd*(-1.62+3.24*t);el=.06}
   if(n==='push'){az=hd*1.43;el=-.92}
   const c=ease(p.k/.21)*(1-p.settle);
-  const final=C.moves[n][1];
+  const mv=C.moves[n],final=mv?mv[1]:0;
   if(final){A+=(hd*(final==='left'?-1.19:final==='point'?.24:1.24)-A)*p.settle;
    V+=((final==='over'?1.33:final==='point'?.16:-.28)-V)*p.settle}
   A+=(az-A)*c;V+=(el-V)*c
  }
- const yaw=a.a+A,co=cos(yaw),si=sin(yaw);
+ // Enemies swing this blade instead of the shears they used to carry, so the
+ // whole swing is rotated onto the pre-aim line that strike() will really cut
+ // along: the wind-up already points at the wound, never at empty air.
+ const yaw=a.a+(foe?(a.aimAng||0):0)+A,co=cos(yaw),si=sin(yaw);
  const scale=sheath&&n?clamp(p.k*6,0,1)*(n==='miss'?1-ease((p.k-.78)/.22):1):1;
  const length=(.95+.22*phase+.26*p.push)*scale;
  const X=si*cos(V),Y=sin(V),Z=-co*cos(V);
@@ -434,7 +440,7 @@ function drawKatana(a,P,p,hand,mirror){
  actors.quad(0x294350,P.x+dx*.55,P.y+dy*.55,P.z+dz*.55,P.x-dx*.55,P.y-dy*.55,P.z-dz*.55,
  P.x-X*.245-dx*.55,P.y-Y*.245-dy*.55,P.z-Z*.245-dz*.55,P.x-X*.245+dx*.55,P.y-Y*.245+dy*.55,P.z-Z*.245+dz*.55);
  light.quad(0xcda063,P.x+dx*2.3,P.y+dy*2.3,P.z+dz*2.3,P.x-dx*2.3,P.y-dy*2.3,P.z-dz*2.3,P.x+X*.051-dx*2,P.y+Y*.051-dy*2,P.z+Z*.051-dz*2,P.x+X*.051+dx*2,P.y+Y*.051+dy*2,P.z+Z*.051+dz*2);
- if(!mirror&&n&&n!=='push'&&p.k>.18&&p.k<.86)wakeBlade(a,p.k,P,x,y,z)
+ if(!mirror&&!quiet&&n&&n!=='push'&&p.k>.18&&p.k<.86)wakeBlade(a,p.k,P,x,y,z)
 }
 function drawShears(a,P,Q,p,hand){
  // The whole shears frame is turned onto the pre-aim angle, so this weapon is
