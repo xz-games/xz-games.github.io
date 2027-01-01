@@ -477,7 +477,17 @@ function sheetPose(a,x,y,z){
   // off hand feel like losing a blade instead of nothing.
   if(a.parts[1].attached&&a.parts[2].attached)drawKatana(a,offhand,beat,-hand,true)
  }
- else if(!(a.role==='boss'&&(a.move==='fall'||a.move==='spin')&&(a.windup||a.stuck>0||a.flying)))drawShears(a,wrist,offhand,beat,hand)
+ else if(a.role==='boss'||a.shear){
+  // Only the chief and the few shear-bearers still carry the shears: the giant
+  // pair that drops out of the sky is the set-piece, the rest have become the
+  // rare, readable sight they were meant to be.
+  if(!(a.role==='boss'&&(a.move==='fall'||a.move==='spin')&&(a.windup||a.stuck>0||a.flying)))drawShears(a,wrist,offhand,beat,hand)
+ }else{
+  // Most of the gang fights with plain chopping blades now, so an ordinary
+  // encounter is a sword exchange rather than another pair of scissors.
+  drawKatana(a,wrist,beat,hand,false,true);
+  if(a.hands===2&&a.parts[1].attached&&a.parts[2].attached)drawKatana(a,offhand,beat,-hand,true,true)
+ }
 }
 // A ripped strip has a ragged coloured edge and a thinner exposed pulp edge.
 // Coordinates are seeded in world space so fibres stay put as the camera moves.
