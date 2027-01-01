@@ -74,6 +74,7 @@ pair('keys','Click the scene to lock the pointer. Look with the mouse. WASD / ar
 pair('look','Click to look around  ·  WASD to move','点击锁定鼠标　·　WASD 移动');
 pair('lock','Left click to strike  ·  Esc to release','左键出刀　·　Esc 释放鼠标');
 pair('drag','Hold right mouse to look  ·  Left click to strike','按住右键环视　·　左键出刀');
+pair('free','Move the mouse to look  ·  Left click to strike  ·  Esc releases','移动鼠标环视　·　左键出刀　·　Esc 释放鼠标');
 pair('sever','Cut away','纸片脱落');
 pair('wounds','Lost pieces stay missing until repaired. Repairs leave seams, even after reloading.','缺失的纸片要修补才能接回。修补会留下接缝，重新读档也会保留。');
 pair('title','PAPERBLADE','纸刃');
