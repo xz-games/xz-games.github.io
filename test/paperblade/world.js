@@ -363,12 +363,21 @@ function flag(x,y,z,k,h=2.4){
  air.quad(k,x,y+h,z,x+.98,y+h-.17+f,z+f,x+.82,y+h-.64+f,z+f,x,y+h-.56,z);
  air.tri(cream,x+.21,y+h-.18,z+.02,x+.52,y+h-.31,z+f*.54+.018,x+.17,y+h-.44,z+.024)
 }
+// Fire is three stacked layers of coloured paper: a deep orange-red outer petal,
+// a saturated orange body, a gold tongue and a pale hot core, so it reads as a
+// real flame instead of the grey-white shards it used to be.
 function flame(x,y,z,s){
+ const tint=[0xe0481d,0xff7b17,0xffb02e,0xffe6a0];
  for(let i=0;i<4;i++){
   let r=(tick*1.21+i/4)%1,d=(i-2)*.11*s,t=s*(1+r);
-  light.tri(i%2?0xffffff:0xe0e1e1,x+d-.21*s,y,z-d,x+d+.21*s,y,z+d,x+.17*sin(tick*7+i),y+t*.6,z+d)
+  light.tri(tint[i],x+d-.21*s,y,z-d,x+d+.21*s,y,z+d,x+.17*sin(tick*7+i),y+t*.6,z+d)
  }
- flat(light,0xffffff,x,y+.05,z,s*.33,s*.33)
+ flat(light,0xffb64a,x,y+.04,z,s*.23,s*.23)
+ flat(light,0xfff2c6,x,y+.06,z,s*.11,s*.11)
+ for(let i=0;i<3;i++){
+  const r=(tick*.83+i/3)%1,u=(i-1)*.17*s,v=y+(.55+r*1.05)*s;
+  light.tri(0xffc451,x+u,v,z+s*.09,x+u-.045*s,v-.1*s,z,x+u+.04*s,v-.05*s,z)
+ }
 }
 function wheel(x,y,z,r,n){
  for(let j=0;j<n;j++){
