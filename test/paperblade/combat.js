@@ -64,7 +64,11 @@ function die(a,why,source){
   const sc=dropItem(a.x+1.05*cos(a.a),a.z+1.05*sin(a.a),8);
   sc.scrap=C.scrapDrop;sc.manual=true
  }
- if(a===H){stopWalk();lostPack();toast(L('death')[why]);record('death');dirty=true}
+ if(a===H){stopWalk();lostPack();toast(L('death')[why]);record('death');dirty=true;
+  // A thrown blade still in the air has nobody left to cut, and keeping it
+  // flying only keeps paying for obstacle tests every frame during the death.
+  for(const p of missiles)p.live=false
+ }
  else if(hostile(a)){
   const c=S.camps[a.home];
   if(a.role==='sewer'){
