@@ -83,12 +83,15 @@ function parts(a){
   if(!z[1])continue;
   r.poly=z[l.keep>0?0:1];r.cuts.push(l);
   r.pieces=r.pieces.map(q=>clipped(q,l,l.keep)).filter(Boolean);
+  // The ceiling has to bite inside the loop, not after it: one long cut log could
+  // otherwise multiply the scraps past any budget before the check ever ran.
+  if(r.pieces.length>8)r.pieces=[r.poly];
   if(l.i){r.attached=false;if(bodyArea(r.poly)<bodyArea(C.shapes[l.i])*.6)r.gone=true}
   r.bridges.push(l)
  }
  // Hard ceiling: a long cut log can only ever produce a handful of visible
  // scraps before it stops paying for itself.
- for(const r of p)if(r.pieces.length>24)r.pieces=[r.poly];
+ for(const r of p)if(r.pieces.length>8)r.pieces=[r.poly];
  a.body=p[0];a.limbs=p.slice(1);a.parts=p;
  a.hands=+p[1].attached + +p[2].attached;a.legs=+p[3].attached + +p[4].attached;
  a.hurt=a.log.some(l=>!l.join&&!l.singe);a.soft=p[1].hasTape||p[2].hasTape;
@@ -165,7 +168,7 @@ function visiblePieces(a,i){
   const next=[];
   for(const p of sheets){const q=clipped(p,l,l.keep);if(q)next.push(q)}
   sheets=next;
-  if(sheets.length>24){sheets=[a.parts[i].poly];break}
+  if(sheets.length>8){sheets=[a.parts[i].poly];break}
  }
  return sheets
 }
@@ -278,7 +281,12 @@ function bake(a){
   // Limbs sit a shade under the body sheet, the way a cut-out stack catches
   // less light the deeper it goes. One tone step is enough to read as layers.
   const limb=i?dim(skin,.945):skin;
-  for(const poly of sheets)add(poly,limb,i?.009:0,thick,0,false);
+  // Only the intact sheet pays for an extruded rim. Every loose scrap uses flat
+  // triangulation instead: extruding each of them built a fresh ExtrudeGeometry
+  // per scrap per rebuild, which is what made a body that had been cut many times
+  // stutter for dozens of frames the moment another blade landed.
+  let solid=1;
+  for(const poly of sheets)add(poly,limb,i?.009:0,solid-->0?thick:0,0,false);
   for(const poly of sheets)rimEdge(poly,out,0x8b7c66,i?.009:0,thick,!i);
   // A sheet that has actually been cut shows the pale inner fibre along the
   // whole seam. Without this the part simply reads as "drawn a little shorter",
