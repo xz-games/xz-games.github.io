@@ -102,6 +102,13 @@ function localLine(a,x,y,z,X,Y,Z){
  return {x:((x-a.x)*c+(z-a.z)*s)/a.scale,y:(y-a.y-a.air)/a.scale,
   ang:atan2(Y-y,(X-x)*c+(Z-z)*s)}
 }
+// A whole volley can hit inside one frame. The paper still tears for each cut,
+// but the tear only needs to be heard once at this rate.
+let tearAt=-9;
+function tearSound(){
+ if(tick-tearAt<.05)return;
+ tearAt=tick;paperSound(true,0)
+}
 function slice(a,line,source,id,pierce=false){
  if(!a.alive||a.lastHit===id||a.cutCooldown>0||a.immune>0)return false;
  a.lastHit=id;
@@ -136,13 +143,16 @@ function slice(a,line,source,id,pierce=false){
  if(fatality>=0)die(a,fatality,source);
  if(a===H){
   dirty=true;
-  if(a.alive){
+  if(a.alive&&tick>=(a.noteAt??-9)){
+   // A blade volley can cut several times inside one second. Every cut still has
+   // to be felt, but rebuilding the toast for each of them is wasted work.
+   a.noteAt=tick+C.chainHold*.5;
    const lost=a.log.filter(l=>l.attack===id).map(l=>L('parts')[l.i]);
    toast(L('sever')+' · '+lost.join(' / '))
   }
   if(a.legs<2)stopWalk()
  }
- if(a===H||source===H)paperSound(true,0);
+ if(a===H||source===H)tearSound();
  tone(2,dist(a,H));return true
 }
 function wet(a){return raining||a.wet>0||a.skin===2}
