@@ -562,10 +562,22 @@ function simulation(dt){
 }
 let finger=null,xx,yy,when,origin,goal=0,drag=false,vertical=false,tapPending=false,tx,ty;
 // Pointer capture belongs only to the game canvas and a deliberate mouse click.
-let looking=false,requesting=false,dragLook=false,fallback=false;
+let looking=false,requesting=false,dragLook=false,fallback=false,fallbackUntil=0;
 let azimuth=0,elevation=0,lastMouseX=0,lastMouseY=0,queueUntil=0,shoulder=0;
 const gentle=matchMedia('(prefers-reduced-motion: reduce)');
 const viewYaw=()=>looking?azimuth:H.a;
+// A refused lock is not permanent. The pointer is retried a few seconds later,
+// so the mouse gets captured as soon as the browser allows it again instead of
+// leaving the player stuck with hold-right-to-look forever.
+const dragging=()=>fallback&&tick<fallbackUntil;
+function lockView(){
+ if(document.pointerLockElement===view||requesting)return;
+ requesting=true;
+ try{
+  const result=view.requestPointerLock();
+  if(result)result.catch(lockFailed)
+ }catch{lockFailed()}
+}
 function releaseLook(){
  requesting=looking=dragLook=false;elevation=queueUntil=0;
  if($('toast').textContent===L('lock'))$('toast').textContent='';
@@ -573,7 +585,7 @@ function releaseLook(){
 }
 function lockFailed(){
  if(!requesting)return;
- requesting=false;fallback=true;toast(L('drag'))
+ requesting=false;fallback=true;fallbackUntil=tick+3;toast(L('drag'))
 }
 document.addEventListener('pointerlockerror',lockFailed);
 document.addEventListener('pointerlockchange',()=>{
@@ -596,21 +608,22 @@ view.addEventListener('mousedown',e=>{
  if(e.button!==0&&e.button!==2)return;
  e.preventDefault();unlock();H.goal=false;
  if(e.button===2){
-  if(document.pointerLockElement!==view){
+  if(document.pointerLockElement===view)return;
+  // The right button now tries to capture the pointer instead of starting a
+  // drag, and only falls back to hold-to-look once the browser has refused.
+  // Capture, not dragging, is what the player expects from a 3D game.
+  if(!dragging()){
    if(!looking){azimuth=H.a;elevation=0}
-   looking=dragLook=true;lastMouseX=e.clientX;lastMouseY=e.clientY
+   lockView();return
   }
+  if(!looking){azimuth=H.a;elevation=0}
+  looking=dragLook=true;lastMouseX=e.clientX;lastMouseY=e.clientY;
   return
  }
- if(document.pointerLockElement===view||fallback||dragLook){
+ if(document.pointerLockElement===view||dragLook||dragging()){
   strikePending=true;queueUntil=tick+(H.swing?.13:.55);return
  }
- if(requesting)return;
- requesting=true;
- try{
-  const result=view.requestPointerLock();
-  if(result)result.catch(lockFailed)
- }catch{lockFailed()}
+ lockView()
 });
 document.addEventListener('mousemove',e=>{
  if(!looking||paused||document.hidden)return;
@@ -823,11 +836,11 @@ if(matchMedia('(pointer:fine)').matches){H.goal=false;toast(L('look'))}
 // pattern can be met on demand. R rebuilds the hero from scratch, which is the
 // only way to keep testing after a limb comes off.
 const testRoster=[
- ['raider',1,'剪手'],
- ['raider',2,'双剪手'],
- ['raider',3,'走位剪手'],
- ['raider',4,'冲锋手'],
- ['raider',5,'投掷手'],
+ ['raider',1,'砍手'],
+ ['raider',2,'双刀手'],
+ ['raider',3,'剪手'],
+ ['raider',4,'冲锋刀手'],
+ ['raider',5,'飞刃手'],
  ['sewer',1,'医匠'],
  ['boss',5,'帮主']
 ];
@@ -837,6 +850,9 @@ function spawnTest(){
  const ang=H.a+(random()-.5)*1.05,r=5+random()*2.5;
  const x=H.x+sin(ang)*r,z=H.z+cos(ang)*r;
  const a=addPerson(row[0],x,z,0,row[1]);
+ // The roster is deliberately mostly blades; only the one shears row is forced
+ // to carry scissors, so the player can compare both weapon sets on demand.
+ a.shear=row[2]==='剪手';
  a.anger=true;a.wild=true;a.tag=row[2];
  toast(row[2]);
 }
