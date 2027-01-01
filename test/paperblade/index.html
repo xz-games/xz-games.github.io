@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 <title>PAPERBLADE · 纸刃</title>
 </head>
 <body>
@@ -16,7 +16,7 @@
 <div id="toast" role="status"></div>
 <dialog id="book"></dialog>
 <script src="three.global.js?v=1"></script>
-<script src="data.js?v=29"></script>
+<script src="data.js?v=30"></script>
 <script>
 'use strict';
 const renderer=new T.WebGLRenderer({canvas:view,alpha:true,antialias:false});
@@ -63,23 +63,29 @@ function resize(){
  mat.map=papers[tier];
 }
 function frame(now){
- const dt=clamp((now-last)/1000,0,C.dt);last=now;
- if(start===null)start=now;else ++frames;
- const span=(now-start)/1000;
- if(span>=1){
-  const rate=frames/span;fps.value=round(rate);
-  if(seconds<2)total+=rate;
-  ++seconds;
-  let next=tier;
-  if(rate<45)next=tier<2?2:3;
-  else if(seconds===2&&total/2<58&&tier===0)next=1;
-  if(next!==tier){tier=next;resize()}
-  start=now;frames=0;
+ try{
+  const dt=clamp((now-last)/1000,0,C.dt);last=now;
+  if(start===null)start=now;else ++frames;
+  const span=(now-start)/1000;
+  if(span>=1){
+   const rate=frames/span;fps.value=round(rate);
+   if(seconds<2)total+=rate;
+   ++seconds;
+   let next=tier;
+   if(rate<45)next=tier<2?2:3;
+   else if(seconds===2&&total/2<58&&tier===0)next=1;
+   if(next!==tier){tier=next;resize()}
+   start=now;frames=0;
+  }
+  update(dt);
+  if(paused)return;
+  renderer.render(scene,camera);
+  nameTags();
+ }catch(err){
+  // One bad frame must never kill the loop, or the canvas freezes on a still
+  // image until something else happens to restart it.
+  if(typeof reportError==='function'){try{reportError(err)}catch{}}else console.error(err)
  }
- update(dt);
- if(paused)return;
- renderer.render(scene,camera);
- nameTags();
  raf=requestAnimationFrame(frame);
 }
 function resume(){
@@ -89,11 +95,11 @@ function resume(){
  raf=requestAnimationFrame(frame);
 }
 </script>
-<script src="paper.js?v=29"></script>
-<script src="world.js?v=29"></script>
-<script src="combat.js?v=29"></script>
-<script src="economy.js?v=29"></script>
-<script src="save.js?v=29"></script>
-<script src="game.js?v=29"></script>
+<script src="paper.js?v=30"></script>
+<script src="world.js?v=30"></script>
+<script src="combat.js?v=30"></script>
+<script src="economy.js?v=30"></script>
+<script src="save.js?v=30"></script>
+<script src="game.js?v=30"></script>
 </body>
 </html>
