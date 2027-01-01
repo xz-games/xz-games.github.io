@@ -40,6 +40,10 @@ book.addEventListener('input',e=>{
 book.addEventListener('change',e=>{if(e.target.id==='volume')tone(6,0)});
 function tone(i,d){
  if(!master||!level()||sound.state!=='running'||d>C.hearing||document.hidden)return;
+ // The same cue twice inside one frame is never audible, but it does cost a fresh
+ // oscillator and gain pair each time.
+ if(tone.t===tick&&tone.i===i)return;
+ tone.t=tick;tone.i=i;
  const t=sound.currentTime,osc=sound.createOscillator(),gain=sound.createGain();
  const f=C.audio[i],len=i===8?.46:i===5?.24:.116;
  osc.type=i===6||i===1?'sine':'triangle';
@@ -593,7 +597,7 @@ function lockView(){
 }
 function releaseLook(){
  clearTimeout(lockTimer);
- requesting=looking=dragLook=freeLook=false;elevation=queueUntil=0;
+ requesting=looking=freeLook=false;elevation=queueUntil=0;
  setCursor(false);
  if($('toast').textContent===L('lock')||$('toast').textContent===L('free'))$('toast').textContent='';
  if(document.pointerLockElement===view)document.exitPointerLock()
@@ -648,7 +652,7 @@ document.addEventListener('mousemove',e=>{
  lookBy(e.movementX,e.movementY);
  lastMouseX=e.clientX;lastMouseY=e.clientY
 });
-addEventListener('mouseup',e=>{if(e.button===2)dragLook=false});
+addEventListener('mouseup',e=>{if(e.button===2&&fallback)fallbackUntil=0});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&(looking||fallback||requesting||freeLook)){fallback=false;releaseLook();clearControls()}});
 // Raw mouse look cannot cross the window border, so pushing the pointer into an
 // edge keeps turning the view the way a captured pointer would.
