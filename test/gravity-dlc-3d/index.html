@@ -434,6 +434,30 @@
     .touch-ui #fire{height:43px}
   }
 
+/* ── 引力 → 模型 谱系：一排小模型，从左到右引力越来越大 ── */
+#p-visrow{margin:0 0 7px}
+#p-visrow .cap{font-size:9.5px;color:#5d7b95;letter-spacing:.04em;margin:0 0 4px}
+#p-visrow .chips{display:flex;gap:4px;align-items:stretch}
+#p-visrow .chip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:4px 2px 3px;border:1px solid rgba(110,175,240,.16);border-radius:7px;
+  background:rgba(12,20,33,.5);color:#9fc4e2;font:inherit;line-height:1.1;cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s,transform .1s}
+#p-visrow .chip:active{transform:scale(.96)}
+#p-visrow .chip .orb{width:15px;height:15px;border-radius:50%;flex:none;
+  box-shadow:0 0 5px rgba(0,0,0,.7) inset,0 0 7px rgba(0,0,0,.45)}
+#p-visrow .chip .nm{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#p-visrow .chip .mt{font-size:8px;color:#52708a;font-variant-numeric:tabular-nums}
+#p-visrow .chip.on{border-color:#8fe0bd;background:rgba(31,66,54,.62);color:#d8f5e8}
+#p-visrow .chip.on .mt{color:#8fe0bd}
+@media (max-width:520px){
+  #p-visrow .chip .nm{font-size:8px}
+  #p-visrow .chip .mt{font-size:7.5px}
+}
+.touch-ui #p-visrow{margin:0 0 5px}
+.touch-ui #p-visrow .cap{font-size:10px;margin-bottom:3px}
+.touch-ui #p-visrow .chip{min-height:46px;justify-content:center;padding:3px 1px}
+.touch-ui #p-visrow .chip .nm{font-size:10px}
+.touch-ui #p-visrow .chip .mt{font-size:8.5px}
 </style>
 <link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="space"></script><link rel="stylesheet" href="/test/visual.css?v=1"></head>
 <body>
@@ -532,6 +556,7 @@
     <span style="font-size:10px;color:#5d7b95;margin-left:6px">由强度算出 · 不能单独改</span></div>
   <div id="power-row" class="erowline"><label for="p-mu">强度</label><input id="p-mu" type="range" min="200" max="4000" step="50" value="1200">
     <span id="p-muv" style="font-size:11px;color:#9fc4e2;width:40px;text-align:right">1200</span><span id="p-vis" style="font-size:11px;color:#8fe0bd;margin-left:6px"></span></div>
+  <div id="p-visrow" aria-label="按引力大小排列的天体模型"></div>
   <div id="p-actions" class="erowline"><button class="ebtn" id="p-add">放置</button>
     <button id="p-again" hidden>取消试摆</button><button class="ebtn" id="p-clear">清空</button><button class="ebtn" id="quick-fire">发射</button></div>
   <div id="reset-row" class="erowline"><button class="ebtn" id="p-reset">本关复原</button></div>
@@ -552,7 +577,7 @@
     <div class="erowline"><button class="ebtn" id="p-play">试玩</button>
       <button class="ebtn" id="p-pub">发布到大厅</button></div>
   </div>
-  <div id="p-info"></div><small id="build">3D v29</small>
+  <div id="p-info"></div><small id="build">3D v31</small>
   </div>
 </div>
 
@@ -565,6 +590,6 @@
 
 <script src="lib/three.global.js?v=1"></script>
 <script src="../gwshare.js?v=1"></script>
-<script src="game.js?v=30"></script>
+<script src="game.js?v=31"></script>
 </body>
 </html>
