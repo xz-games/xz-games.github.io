@@ -195,12 +195,15 @@
     TEXC[key] = t; return t;
   }
   function bandTex(colors) {
-    return makeTex(512, 256, (g, w, h) => {
+    const key = 'b' + colors.join('');
+    if (TEXC[key]) return TEXC[key];       // 换档会反复重建巨行星，贴图不能每次都新做一张
+    const t = makeTex(512, 256, (g, w, h) => {
       let y = 0;
       while (y < h) { const bh = 6 + Math.random() * 22; g.fillStyle = colors[(Math.random() * colors.length) | 0]; g.globalAlpha = .55 + Math.random() * .45; g.fillRect(0, y, w, bh); y += bh; }
       g.globalAlpha = .16;
       for (let i = 0; i < 40; i++) { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 60, 4 + Math.random() * 10, 0, 0, 7); g.fill(); }
     });
+    TEXC[key] = t; return t;
   }
 
   /* ───────── 星空 ─────────
@@ -613,8 +616,9 @@
     if (vis === 'whitehole') return Math.max(1.8, Math.min(16, Math.cbrt(a / K_WH)));
     return Math.max(2, Math.min(16, Math.cbrt(a / RHO)));
   }
-  function radiusFor(muAbs, repel) {
-    return radiusOfMu(muAbs, visOf({ kind: repel ? 'whitehole' : 'moon', mu: muAbs }));
+  function radiusFor(muAbs, repel, vis) {
+    // vis 传进来就按那一档的密度算（黑洞线性、中子星/白洞按极高密度）
+    return radiusOfMu(muAbs, vis || visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs }));
   }
 
   function glowSprite(color, size, opacity) {
@@ -1242,10 +1246,10 @@
     el.otitle.textContent = ok ? '通过' : '未通过';
     if (state.custom) {
       el.osub.textContent = ok ? '你摆的场能过。' : why;
-      el.obtn.textContent = ok ? '再试一次' : '重来';
+      el.obtn.textContent = ok ? '再试一次' : '继续调整';
     } else {
       el.osub.textContent = ok ? (state.level < LEVELS.length - 1 ? '下一关。' : '八关全过。编辑器在右上角。') : why;
-      el.obtn.textContent = ok ? (state.level < LEVELS.length - 1 ? '下一关' : '重玩第一关') : '重来';
+      el.obtn.textContent = ok ? (state.level < LEVELS.length - 1 ? '下一关' : '重玩第一关') : '继续调整';
     }
     el.over.classList.add('on');
   }
@@ -1385,10 +1389,12 @@
   });
   el.obtn.addEventListener('click', () => {
     if (state.hall) { openHall(); return; }
-    if (state.custom) { refreshDraft(); return; }
+    /* 没通关时这颗按钮就是「继续调整」：不清场、不退回关卡原样，
+       已经摆好的天体全留着，只把球收回来再给一次发射机会 */
+    if (state.custom) { resumeAdjust(); return; }
     if (el.otitle.textContent === '通过' && state.level < LEVELS.length - 1) { state.level++; applyLevel(LEVELS[state.level]); }
     else if (el.otitle.textContent === '通过') { state.level = 0; applyLevel(LEVELS[0]); }
-    else resetBoard();
+    else resumeAdjust();
     if (state.mode === 'edit') setMode('play');
   });
 
@@ -1503,10 +1509,63 @@
     const repel = P.kind && P.kind.value === 'repel';
     const muAbs = Math.abs(num(P.mu.value, 1400));
     const mu = (repel ? -1 : 1) * muAbs;
-    P.vis.textContent = vistag({ kind: repel ? 'whitehole' : 'moon', mu: mu });
     const current = activeBody();
-    if (P.rshow) P.rshow.textContent = (current && current.mu===mu ? current.r : radiusFor(muAbs,repel)).toFixed(1);
+    /* 选中的是中子星 / 白洞时，它不在「卫星→黑洞」这条线上，按它自己的形态报 */
+    const kindHint = current && (current.kind === 'neutron' || current.kind === 'whitehole')
+      ? current.kind : (repel ? 'whitehole' : 'moon');
+    const vis = visOf({ kind: kindHint, mu });
+    P.vis.textContent = VISTAG[vis] || '天体';
+    if (P.rshow) P.rshow.textContent = (current && current.mu===mu ? current.r : radiusFor(muAbs,repel,vis)).toFixed(1);
+    paintVisChips(vis);
   }
+
+  /* ───────── 引力 → 模型：把现有的模型按引力从小到大排成一行 ─────────
+     现实里是质量定了形态：小的是卫星、岩块，中等撑起大气成类地行星，
+     再大压成气态巨行星，再大点燃成恒星，塌过临界就是黑洞。
+     这一行就是同一套分档的可视版：点哪一档，滑杆直接跳过去，
+     场上选中的那颗天体当场换成长相 —— 同一个天体，引力不同就是不同东西。 */
+  const TIERS = [
+    { vis: 'moon',      name: '卫星',   full: '卫星',       mu: 300,  face: 'radial-gradient(circle at 34% 30%,#dfe7ef,#8b96a2 52%,#343c45 100%)' },
+    { vis: 'rock',      name: '岩石',   full: '岩石行星',   mu: 750,  face: 'radial-gradient(circle at 34% 30%,#eec3a6,#a4634a 54%,#32201a 100%)' },
+    { vis: 'planet',    name: '类地',   full: '类地行星',   mu: 1500, face: 'radial-gradient(circle at 34% 30%,#a9dcff,#2f7fb5 52%,#10303f 100%)' },
+    { vis: 'gas',       name: '巨行星', full: '气态巨行星', mu: 2300, face: 'linear-gradient(180deg,#f0e3c6 0%,#c9a877 26%,#9d7f57 48%,#e3cfa4 68%,#8a6a48 100%)' },
+    { vis: 'sun',       name: '恒星',   full: '恒星',       mu: 2900, face: 'radial-gradient(circle at 34% 30%,#fff2c8,#ffb066 50%,#c8601a 100%)' },
+    { vis: 'blackhole', name: '黑洞',   full: '黑洞',       mu: 3800, face: 'radial-gradient(circle,#000 46%,#ffb066 62%,#2a1408 100%)' }
+  ];
+  let visRow = null;
+  function buildVisRow() {
+    const host = document.getElementById('p-visrow');
+    if (!host) return;
+    host.innerHTML = '<div class="cap">引力越大 → 形态越极端（点一档直接跳过去）</div><div class="chips"></div>';
+    const wrap = host.querySelector('.chips');
+    for (const t of TIERS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip';
+      btn.dataset.vis = t.vis;
+      btn.title = t.full + ' · 强度 ' + t.mu;
+      btn.innerHTML = '<span class="orb" style="background:' + t.face + '"></span>' +
+        '<span class="nm">' + t.name + '</span><span class="mt">' + t.mu + '</span>';
+      btn.onclick = () => {
+        P.mu.value = t.mu; if (P.muv) P.muv.textContent = t.mu;
+        // 排斥走的是白洞那一套，不在这条线上；点档位时顺手切回吸引
+        if (P.kind && P.kind.value === 'repel') P.kind.value = 'attract';
+        paintVisTag(); refreshPreview(); paintPlaneMark(); queueLive();
+      };
+      wrap.appendChild(btn);
+    }
+    visRow = wrap;
+  }
+  function paintVisChips(vis) {
+    if (!visRow) return;
+    if (!vis) {
+      const repel = P.kind && P.kind.value === 'repel';
+      const muAbs = Math.abs(num(P.mu.value, 1400));
+      vis = visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs });
+    }
+    for (const c of visRow.children) c.classList.toggle('on', c.dataset.vis === vis);
+  }
+  buildVisRow();
   function paintRead(b, idx, head) {
     paintVisTag();
     if (!b) { P.read.innerHTML = ''; return; }
@@ -1531,17 +1590,19 @@
     if (panelMode === 'edit') {
       remember();draft.bodies.push(cfg); renderList(); refreshDraft(); return;
     }
-    // 改“关卡自带”的那颗：只换强度/大小/坐标，星球长相保持本关原来的样子
+    // 改“关卡自带”的那颗：换强度/大小/坐标（外观按新引力那一档重画）
     if (lvSel >= 0 && lvBodies[lvSel]) {
       const k = lvSel, old = lvBodies[k];
       const kind = repel ? 'whitehole' : old.kind==='whitehole' ? 'moon' : old.kind;
-      const next={kind, r, mu:cfg.mu, p};
+      const muSigned = cfg.mu;
+      const rv = radiusFor(muAbs, repel, visOf({ kind, mu: muSigned }));
+      const next={kind, r: rv, mu: muSigned, p};
       if(JSON.stringify(next)!==JSON.stringify(old))remember();
       lvBodies[k] = next;
       buildField();
       paintPick(null);
       selectLevelBody(k);
-      P.info.textContent = '已改关卡自带：' + vistag(lvBodies[k]) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + r.toFixed(1) + '（按 R 恢复原样）';
+      P.info.textContent = '已改关卡自带：' + vistag(lvBodies[k]) + ' → ' + (repel ? '排斥' : '吸引') + ' ' + muAbs + ' · 半径 ' + rv.toFixed(1) + '（按 R 恢复原样）';
       return;
     }
     if (sel >= 0 && state.placed[sel]) {
@@ -1880,23 +1941,35 @@
     const b = isLv ? (state.lvObj || [])[lvSel] : (state.placedObj || [])[sel];
     const repel = P.kind.value === 'repel';
     const muAbs = Math.abs(num(P.mu.value, 1200));
-    const vis = visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs });
     const mu = (repel ? -1 : 1) * muAbs;
-    // 拖动位置不改变关卡自带球的特定半径。
-    const r = b && b.mu===mu ? b.r : radiusFor(muAbs,repel);
+    /* 这颗引力该长成什么样：卫星 / 岩石行星 / 类地行星 / 气态巨行星 / 恒星 / 黑洞。
+       外观永远取「改完强度之后」这一档，所以拖滑杆时模型就是跟着变的。
+       中子星、白洞不在这条线上，它们按自己的形态走。 */
+    const wantVis = visOf({ kind: repel ? 'whitehole' : cfg.kind, mu });
+    const r = radiusFor(muAbs, repel, wantVis);
     const p = fieldsPoint().toArray();
-    if (cfg.mu!==mu || cfg.p.some((v,i)=>v!==p[i]) || b.r!==r) {
+    if (cfg.mu!==mu || cfg.r!==r || cfg.p.some((v,i)=>v!==p[i])) {
       remember('live');dirtyBoard=true;
     }
-    cfg.r = r; cfg.mu = mu; cfg.p = p;
+    cfg.mu = mu; cfg.r = r; cfg.p = p;
     if (P.rshow) P.rshow.textContent = r.toFixed(1);
-    if (b) {
-      b.r = r; b.mu = mu; b.vis = cfg.kind === 'whitehole' || cfg.kind === 'neutron' ? b.vis : vis;
+    /* 分档变了就得整套换模型，光把球缩放是不够的：黑洞要长吸积盘、
+       恒星要自己发光、卫星不该有大气层 —— 这些是不同几何体，只能重建。 */
+    const restyle = !!b && b.vis !== wantVis;
+    if (b && !restyle) {
+      b.r = r; b.mu = mu; b.vis = wantVis;
       b.obj.position.set(p[0], p[1], p[2]);
       const base = b.r0 || 4.6;
       b.obj.scale.setScalar(Math.max(.2, r / base));
     }
+    if (restyle) {
+      const keepLv = lvSel, keepSel = sel;
+      buildField();
+      if (keepLv >= 0) selectLevelBody(keepLv);
+      else selectBody(keepSel);
+    }
     paintSel();updatePreview();reportPlacement();
+    paintVisTag();
     if (isLv) {
       paintRead(cfg, lvSel, '关卡自带 · ' + vistag(cfg));
     } else {
@@ -1907,7 +1980,7 @@
       const sp = row.querySelector('span');
       if (sp) sp.innerHTML = rowInner(sel, cfg);
     }
-    P.info.textContent='坐标与引力已更新，点「应用改动」同步外观。';
+    P.info.textContent='外观已跟着引力实时变 · 「应用改动」只是把这一步定格。';
   }
   function queueLive() {
     if (liveQueued) return;
@@ -2416,15 +2489,22 @@
     setPlaying(!playing);
   };
   seek.addEventListener('input',()=>{scrub(+seek.value);setPlaying(false);});
-  byId('adjust').onclick=()=>{
+  /* 「继续调整」：结局之后回到能改的状态，场上你自己摆的天体一颗都不动，
+     也不会把关卡自带的星恢复原样。只有按钮上写着「本关复原」/按 R 才是真清场。 */
+  function resumeAdjust(){
     if(state.phase!=='done')return;
     closePanel();resetFlightUI(true);
     state.phase='aim';state.flight=0;hitT=0;hitFx.visible=false;trailClear();
+    ball.visible=false;st.p.copy(turret.position);st.v.set(0,0,0);
+    prevGeo.setDrawRange(0,0);dotGeo.setDrawRange(0,0);
+    routeEnd.visible=false;turns.setDrawRange(0,0);
     el.over.classList.remove('on');
     updatePreview();openPanel('play');
     if(state.placed.length) selectBody(state.placed.length-1);
     else {seedPlacePoint();syncDepth();paintPlaneMark();}
-  };
+    P.info.textContent='进度留着 · 改完强度或坐标，再按空格发射。';
+  }
+  byId('adjust').onclick=resumeAdjust;
 
   /* 把各天体对球的力投影到屏幕。箭头示方向，圈出 |μ|/r² 最大的来源。 */
   const vectors=byId('vectors'),forceBtn=byId('forces'),sourceRing=byId('source-ring');
