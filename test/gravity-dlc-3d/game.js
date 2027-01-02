@@ -15,8 +15,13 @@
 
   /* ───────── 渲染底座 ───────── */
   const canvas = document.getElementById('c');
+  /* 手机/平板：真机 DPR 常常是 3，按 2 倍再叠 4×MSAA 就是桌面四倍的像素量，
+     手机上先要的是稳住的帧率，清晰度交给下面那层自适应慢慢加回来。 */
+  const IS_TOUCH = (navigator.maxTouchPoints || 0) > 0 ||
+    (window.matchMedia && matchMedia('(any-pointer: coarse)').matches);
+  const DPR_CAP = IS_TOUCH ? 1.5 : 2;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
   renderer.setSize(innerWidth, innerHeight, false);
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -29,6 +34,93 @@
   const key = new T.DirectionalLight(0xfff2dc, 3.25); scene.add(key);
   const rim = new T.DirectionalLight(0x6fa8ff, 1.15); scene.add(rim);
   const fill = new T.DirectionalLight(0x8fb4e6, .28); fill.position.set(-70, 40, 110); scene.add(fill);
+
+  /* ───────── 轻量辉光（bloom） ─────────
+     恒星、吸积盘、命中闪光以前只是「亮」，没有真正往外溢的光。
+     这里做标准三步：主画面进 RT → 亮部抽出来降到 1/4 → 两次分离模糊 → 加法叠回去。
+     全部自写、不依赖 three 的 examples，手机上把模糊降到 1/6 或整段关掉即可。 */
+  const fsScene = new T.Scene();
+  const fsCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const fsQuad = new T.Mesh(new T.PlaneGeometry(2, 2), null);
+  fsQuad.frustumCulled = false; fsScene.add(fsQuad);
+  const brightMat = new T.ShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, uTh: { value: .64 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTh; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv);
+        float l = max(c.r, max(c.g, c.b));
+        float k = smoothstep(uTh, uTh + .22, l);
+        gl_FragColor = vec4(c.rgb * k, 1.); }`
+  });
+  const blurMat = new T.ShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, uDir: { value: new T.Vector2(1, 0) }, uTexel: { value: new T.Vector2(1 / 4, 1 / 4) } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uDir; uniform vec2 uTexel; varying vec2 vUv;
+      void main(){
+        vec2 d = uDir * uTexel;
+        vec3 s = texture2D(tDiffuse, vUv).rgb * .227;
+        s += (texture2D(tDiffuse, vUv + d * 1.3846).rgb + texture2D(tDiffuse, vUv - d * 1.3846).rgb) * .316;
+        s += (texture2D(tDiffuse, vUv + d * 3.2308).rgb + texture2D(tDiffuse, vUv - d * 3.2308).rgb) * .070;
+        gl_FragColor = vec4(s, 1.);
+      }`
+  });
+  const compMat = new T.ShaderMaterial({
+    uniforms: { tScene: { value: null }, tBloom: { value: null }, uAmt: { value: .62 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uAmt; varying vec2 vUv;
+      void main(){
+        vec3 base = texture2D(tScene, vUv).rgb;
+        vec3 bl = texture2D(tBloom, vUv).rgb;
+        vec3 c = max(base + bl * uAmt, 0.);
+        /* 中间缓冲是线性的，这里自己补上 sRGB 编码——
+           交给浏览器直接显示线性值会让整个画面压暗一档，星空尤其明显 */
+        c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(vec3(.0031308), c));
+        gl_FragColor = vec4(c, 1.);
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  let rtScene = null, rtA = null, rtB = null, bloomDiv = 4;
+  function resizeBloom() {
+    const w = Math.max(1, Math.floor(innerWidth * dprNow)), h = Math.max(1, Math.floor(innerHeight * dprNow));
+    if (!rtScene) {
+      /* samples:4 保住 MSAA——搬进 RT 之后如果不开多重采样，边缘会肉眼可见地变糊 */
+      rtScene = new T.WebGLRenderTarget(w, h, { samples: IS_TOUCH ? 0 : 4, depthBuffer: true });
+      rtA = new T.WebGLRenderTarget(Math.max(1, w / bloomDiv | 0), Math.max(1, h / bloomDiv | 0), { depthBuffer: false });
+      rtB = new T.WebGLRenderTarget(Math.max(1, w / bloomDiv | 0), Math.max(1, h / bloomDiv | 0), { depthBuffer: false });
+      /* 标成 sRGB：采样时硬件解码回线性，bloom 就在线性空间里算，最后 compMat 再编码回 sRGB。
+         标成线性反而会双重编码——画面发白、颜色被冲淡，这一条是实测踩出来的。 */
+      rtScene.texture.colorSpace = T.SRGBColorSpace;
+    } else {
+      rtScene.setSize(w, h);
+      rtA.setSize(Math.max(1, w / bloomDiv | 0), Math.max(1, h / bloomDiv | 0));
+      rtB.setSize(Math.max(1, w / bloomDiv | 0), Math.max(1, h / bloomDiv | 0));
+    }
+    blurMat.uniforms.uTexel.value.set(1 / rtA.width, 1 / rtA.height);
+  }
+  function renderFrame() {
+    const useBloom = QL < 2;
+    if (!useBloom) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    if (!rtScene) resizeBloom();
+    renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
+
+    fsQuad.material = brightMat;
+    brightMat.uniforms.tDiffuse.value = rtScene.texture;
+    renderer.setRenderTarget(rtA); renderer.render(fsScene, fsCam);
+
+    fsQuad.material = blurMat;
+    blurMat.uniforms.tDiffuse.value = rtA.texture;
+    blurMat.uniforms.uDir.value.set(1, 0);
+    renderer.setRenderTarget(rtB); renderer.render(fsScene, fsCam);
+    blurMat.uniforms.tDiffuse.value = rtB.texture;
+    blurMat.uniforms.uDir.value.set(0, 1);
+    renderer.setRenderTarget(rtA); renderer.render(fsScene, fsCam);
+
+    fsQuad.material = compMat;
+    compMat.uniforms.tScene.value = rtScene.texture;
+    compMat.uniforms.tBloom.value = rtA.texture;
+    compMat.uniforms.uAmt.value = QL === 0 ? .44 : .30;
+    renderer.setRenderTarget(null); renderer.render(fsScene, fsCam);
+  }
 
   /* ───────── 程序化贴图 ───────── */
   function makeTex(w, h, draw) {
@@ -121,7 +213,8 @@
   function rockyTex(seed, moonish) {
     const key = 'r' + seed + (moonish ? 'm' : '');
     if (TEXC[key]) return TEXC[key];
-    const W = 768, H = 384;
+    /* 手机用 512×256：行星在屏幕上直径常常不到 200px，768×384 是白烧的显存带宽 */
+    const W = IS_TOUCH ? 512 : 768, H = IS_TOUCH ? 256 : 384;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const img = g.createImageData(W, H), d = img.data;
@@ -174,7 +267,7 @@
   function cloudTex(seed) {
     const key = 'c' + seed;
     if (TEXC[key]) return TEXC[key];
-    const W = 512, H = 256;
+    const W = IS_TOUCH ? 384 : 512, H = IS_TOUCH ? 192 : 256;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const img = g.createImageData(W, H), d = img.data;
@@ -212,8 +305,19 @@
         星云色斑、成片的细星全画在图里，运行时只是贴一张球，比一万个点还便宜；
      ② 一层锐利的星点留在真 3D 里，转视角时有视差，看得出这不是一张静止壁纸。 */
   const sky = new T.Group(); scene.add(sky);
-  (function buildSky() {
-    const W = 2048, H = 1024;
+  /* 星空那张图要跑几十万次噪声，原来是在启动时一口气同步烘完的——手机上就是白屏干等。
+     现在先挂一张纯深色的天球占位，让第一帧立刻能出画面，真正的星图分片烘完再换上去。 */
+  /* 分片烘焙的让路：不挂 setTimeout，而是排到主循环的下一帧再继续。
+     定时器在后台标签、无头浏览器里会被限流成 1 秒一次，星空要几十秒才贴得上；
+     主循环本来就在 rAF 里，按帧切片既稳又不会让首帧卡住。 */
+  const skyWaiters = [];
+  const idleTick = () => new Promise(r => skyWaiters.push(r));
+  function flushSkyWaiters() { if (skyWaiters.length) for (const r of skyWaiters.splice(0)) r(); }
+  const skyPlaceholder = new T.Mesh(new T.SphereGeometry(2600, 16, 10),
+    new T.MeshBasicMaterial({ color: 0x05080f, side: T.BackSide, depthWrite: false, fog: false }));
+  skyPlaceholder.renderOrder = -10; sky.add(skyPlaceholder);
+  (async function buildSky() {
+    const W = IS_TOUCH ? 1536 : 2048, H = IS_TOUCH ? 768 : 1024;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     let skySeed=712039;
@@ -244,8 +348,10 @@
       if (x > W - pad) fn(x - W);
     }
 
-    // Seamless, seeded dust lane. Bake once, at half resolution, before placing stars.
-    const sw=1024, sh=512, sc=document.createElement('canvas');
+    // Seamless, seeded dust lane. Bake once, at quarter resolution, before placing stars.
+    /* 只有 1/4 分辨率：这层是低频的雾带，放大插值后肉眼看不出差别，
+       像素量却掉到 1/16，手机上从「一两秒」变成几十毫秒。 */
+    const sw=W>>2, sh=H>>2, sc=document.createElement('canvas');
     sc.width=sw;sc.height=sh;
     const c2=sc.getContext('2d'), pixels=c2.createImageData(sw,sh), data=pixels.data;
     const lut=new Float32Array(256*256);
@@ -257,6 +363,7 @@
       return (lut[a+i]*(1-x)+lut[a+j]*x)*(1-y)+(lut[b+i]*(1-x)+lut[b+j]*x)*y;
     }
     for(let x=0;x<sw;x++){
+      if((x&127)===0) await idleTick();   // 每 128 列让出一次，总共只切几片
       const u=x/sw, angle=u*Math.PI*2;
       const band=.484+.16*Math.sin(angle+.68)+.027*Math.sin(angle*3-.1);
       const blue=.5+.5*Math.cos(angle*3-.4);
@@ -281,12 +388,14 @@
     g.drawImage(sc,0,0,W,H);
     g.globalCompositeOperation='lighter';
     for(let i=0;i<3900;i++){
+      if((i&1023)===0) await idleTick();
       const x=rnd()*W, u=x/W*2*Math.PI;
       const y=(i<950?(.484+.16*Math.sin(u+.68)+.027*Math.sin(u*3-.1)+(rnd()+rnd()-1)*.12):rnd())*H;
       const r=.55+rnd()*.8, a=.13+rnd()*.39, k=pick();
       wrapX(x,5,xx=>star(xx,y,r,a,k));
     }
     for(let i=0;i<115;i++){
+      if((i&31)===0) await idleTick();
       const x=rnd()*W,y=rnd()*H,k=pick();
       wrapX(x,16,xx=>{star(xx,y,7,.09,k);star(xx,y,1.45,.72,k)});
     }
@@ -297,11 +406,12 @@
     tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter;
     tex.generateMipmaps = false;
     const dome = new T.Mesh(
-      new T.SphereGeometry(2600, 64, 40),
+      new T.SphereGeometry(2600, IS_TOUCH ? 48 : 64, IS_TOUCH ? 30 : 40),
       new T.MeshBasicMaterial({ map: tex, side: T.BackSide, depthWrite: false, fog: false })
     );
     dome.renderOrder = -10;
     sky.add(dome);
+    if (skyPlaceholder.parent) { sky.remove(skyPlaceholder); skyPlaceholder.geometry.dispose(); skyPlaceholder.material.dispose(); }
 
     // ⑥ 真 3D 的锐星：贴图会被放大两三倍，最亮那几十颗交给点来画才够挺
     const N = 820, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), sz = new Float32Array(N), c = new T.Color();
@@ -318,7 +428,7 @@
     geo.setAttribute('asize', new T.BufferAttribute(sz, 1));
     sky.add(new T.Points(geo, new T.ShaderMaterial({
       transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true,
-      uniforms: { uPix: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+      uniforms: { uPix: { value: Math.min(window.devicePixelRatio || 1, DPR_CAP) } },
       vertexShader: `attribute float asize; varying vec3 vC; uniform float uPix;
         void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=asize*uPix*1.15; gl_Position=projectionMatrix*mv; }`,
       fragmentShader: `varying vec3 vC;
@@ -339,7 +449,11 @@
       dgeo.setAttribute('color', new T.BufferAttribute(dcol, 3));
       sky.add(new T.Points(dgeo, new T.PointsMaterial({ map: TEX.glow, size: 1.2, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending })));
     }
-  })();
+  })().catch(e => {
+    /* 烘焙挂了也别白屏：留着深色天球，星点层照常出来 */
+    console.warn('[sky] 星图烘焙失败，保留深色天球', e);
+    window.__skyErr = String((e && e.stack) || e);
+  });
 
   /* ───────── 死墙（透明） ───────── */
   const wallGroup = new T.Group(); scene.add(wallGroup);
@@ -354,11 +468,104 @@
     }
   })();
 
-  /* ───────── 框子上的坐标系（永久）：12 条棱打刻度，按轴配色 ───────── */
+  /* ───────── 框上的坐标系（永久）：12 条棱打刻度，按轴配色 ───────── */
   const AXC = [0xff8a78, 0x8dffa8, 0x8ab8ff];   // X 红 / Y 绿 / Z 蓝
   const frameGroup = new T.Group(); scene.add(frameGroup);
   const frameLabels = [];   // 框上的字：按「棱」分组，整组一起开关
   const frameEdges = [];
+
+  /* ── 框上数字改成「一张图集 + 一个 InstancedMesh」 ──
+     原来每个数字都是一个 Sprite，60 多个 Sprite 就是 60 多次 draw call，
+     占了整帧绘制数的七成。现在所有字烘进一张 2048² 图集，
+     一次画完；要藏某个字就把它的实例矩阵缩成 0。 */
+  const LB = { size: 2048, sw: 256, sh: 64, perRow: 8, next: 0, list: [] };
+  const lbCanvas = document.createElement('canvas');
+  lbCanvas.width = lbCanvas.height = LB.size;
+  const lbG = lbCanvas.getContext('2d');
+  const lbTex = new T.CanvasTexture(lbCanvas);
+  if ('colorSpace' in lbTex) lbTex.colorSpace = T.SRGBColorSpace;
+
+  function paintLabel(g, s, css, plate) {
+    g.clearRect(0, 0, 256, 64);
+    g.font = 'bold 40px "Segoe UI", system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (plate) {
+      g.fillStyle = 'rgba(8,14,22,.62)';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(6, 6, 244, 52, 12); else g.rect(6, 6, 244, 52);
+      g.fill();
+    }
+    g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 12;
+    // 没有底板的字（框上的坐标数字）：描一圈深色边，星星上也能看清
+    if (!plate) { g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = 'rgba(3,7,13,.9)'; g.strokeText(s, 128, 34); }
+    g.fillStyle = css; g.fillText(s, 128, 34); g.shadowBlur = 0;
+  }
+  /* 把一行字烘进图集的下一格，返回这一格的 uv 与位置信息 */
+  function bakeLabel(txt, css, w, alpha, v, edge) {
+    const i = LB.next++;
+    const cx = (i % LB.perRow) * LB.sw, cy = ((i / LB.perRow) | 0) * LB.sh;
+    if (cy + LB.sh > LB.size) return null;           // 图集满了就别画，别把别的字写花
+    const c = document.createElement('canvas'); c.width = LB.sw; c.height = LB.sh;
+    paintLabel(c.getContext('2d'), txt, css, false);
+    lbG.drawImage(c, cx, cy);
+    lbTex.needsUpdate = true;
+    const ent = {
+      u: cx / LB.size, v: 1 - (cy + LB.sh) / LB.size,
+      su: LB.sw / LB.size, sv: LB.sh / LB.size,
+      w, alpha, val: v, edge, boost: 1, show: true
+    };
+    LB.list.push(ent);
+    return ent;
+  }
+  let labelMesh = null;
+  function buildLabelMesh() {
+    const n = LB.list.length; if (!n) return;
+    const geo = new T.PlaneGeometry(1, 1);
+    const uvArr = new Float32Array(n * 4), alArr = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const L = LB.list[i];
+      uvArr[i * 4] = L.u; uvArr[i * 4 + 1] = L.v; uvArr[i * 4 + 2] = L.su; uvArr[i * 4 + 3] = L.sv;
+      alArr[i] = L.alpha;
+    }
+    geo.setAttribute('aUv', new T.InstancedBufferAttribute(uvArr, 4));
+    geo.setAttribute('aAlpha', new T.InstancedBufferAttribute(alArr, 1));
+    const mat = new T.ShaderMaterial({
+      uniforms: { map: { value: lbTex } },
+      transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec4 aUv; attribute float aAlpha;
+        varying vec2 vUv; varying float vA;
+        void main(){
+          vUv = uv * aUv.zw + aUv.xy; vA = aAlpha;
+          vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.);
+          gl_Position = projectionMatrix * p;
+        }`,
+      fragmentShader: `
+        uniform sampler2D map; varying vec2 vUv; varying float vA;
+        void main(){ vec4 c = texture2D(map, vUv); if(c.a < .02) discard;
+          gl_FragColor = vec4(c.rgb, c.a * vA); }`
+    });
+    labelMesh = new T.InstancedMesh(geo, mat, n);
+    labelMesh.frustumCulled = false;
+    labelMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    labelMesh.renderOrder = 4;
+    scene.add(labelMesh);
+    syncLabels();
+  }
+  /* 每帧把实例矩阵摆好：位置 + 始终正对镜头 + 按屏幕高度补好的字号 */
+  const _lm = new T.Matrix4(), _ls = new T.Vector3();
+  function syncLabels() {
+    if (!labelMesh) return;
+    const q = camera.quaternion;
+    for (let i = 0; i < LB.list.length; i++) {
+      const L = LB.list[i];
+      const w = L.show ? L.w * L.boost : 0;
+      _ls.set(w, w / 4, 1);
+      _lm.compose(L.pos, q, _ls);
+      labelMesh.setMatrixAt(i, _lm);
+    }
+    labelMesh.instanceMatrix.needsUpdate = true;
+  }
   (function buildFrame() {
     const H = HALF;
     // 给一条棱记下「必须和镜头同号」的固定坐标（只算 x / z，y 不算：人总在上头）
@@ -393,15 +600,16 @@
         segs[ax].push(p[0], p[1], p[2], p[0] + inw[0] * L, p[1] + inw[1] * L, p[2] + inw[2] * L);
       }
       // 这条棱上的所有字归一组：要么一起显示，要么一起藏
-      const grp = { ax, mid, cull: cullSpec(ax, a), w: 13, sprites: [] };
+      const grp = { ax, mid, cull: cullSpec(ax, a), w: 13, show: 1, entries: [] };
+      const edgeIdx = frameEdges.length;
       frameEdges.push(grp);
       // 轴名：放在每条棱的中点外侧
       /* 轴名不带底板：每条棱一个，带底板就是满屏黑块，把球和刻度都盖住了 */
-      const nm = textSprite('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 13, false);
-      nm.material.opacity = .85;
-      nm.position.set(mid[0] + inw[0] * 3.4, mid[1] + inw[1] * 3.4, mid[2] + inw[2] * 3.4);
-      grp.sprites.push(nm); frameLabels.push(nm);
-      frameGroup.add(nm);
+      const nmEnt = bakeLabel('XYZ'[ax], '#' + AXC[ax].toString(16).padStart(6, '0'), 13, .85, null, edgeIdx);
+      if (nmEnt) {
+        nmEnt.pos = new V(mid[0] + inw[0] * 3.4, mid[1] + inw[1] * 3.4, mid[2] + inw[2] * 3.4);
+        grp.entries.push(nmEnt);
+      }
       // 数字：底面四条棱每 10 一个（大字号，看清天体在哪格），竖棱只标 20 的倍数（竖向太挤）
       const labelable = (ax !== 1 && a[1] === -H) || (ax === 1 && (a[0] === H || a[2] === H));
       const steps = ax === 1 ? [-40, -20, 20, 40] : [-40, -30, -20, -10, 10, 20, 30, 40];
@@ -412,12 +620,11 @@
           if (s > H - 2 || s < -(H - 2)) continue;
           const p = [0, 0, 0];
           p[ax] = s; p[fx[0]] = a[fx[0]]; p[fx[1]] = a[fx[1]];
-          const tg = textSprite(String(s).replace('-', '−'), '#' + AXC[ax].toString(16).padStart(6, '0'), fontW, false);
-          tg.material.opacity = 1;
-          tg.userData.v = Math.abs(s);
-          tg.position.set(p[0] + inw[0] * 5.2, p[1] + inw[1] * 5.2, p[2] + inw[2] * 5.2);
-          grp.sprites.push(tg); frameLabels.push(tg);
-          frameGroup.add(tg);
+          const tgEnt = bakeLabel(String(s).replace('-', '−'), '#' + AXC[ax].toString(16).padStart(6, '0'),
+            fontW, 1, Math.abs(s), edgeIdx);
+          if (!tgEnt) continue;
+          tgEnt.pos = new V(p[0] + inw[0] * 5.2, p[1] + inw[1] * 5.2, p[2] + inw[2] * 5.2);
+          grp.entries.push(tgEnt);
         }
       }
     }
@@ -462,10 +669,7 @@
     const rescale = Math.abs(boost - _labelBoost) > .02;
     if (rescale) {
       _labelBoost = boost;
-      for (let i = 0; i < frameLabels.length; i++) {
-        const s = frameLabels[i], w = s.userData.w * boost;
-        s.scale.set(w, w / 4, 1);
-      }
+      for (let i = 0; i < LB.list.length; i++) LB.list[i].boost = boost;
     }
     const pxX = innerWidth / 2, pxY = innerHeight / 2;
     _rightV.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -492,9 +696,11 @@
         if (d10 < glyphPx * 1.15) show = 2;
         if (d10 * 2 < glyphPx * 1.15) show = 0;
       }
-      for (let i = 0; i < ed.sprites.length; i++) {
-        const sp = ed.sprites[i];
-        sp.visible = show !== 0 && (show === 1 || sp.userData.v == null || sp.userData.v % 20 === 0);
+      ed.show = show;
+      const ents = ed.entries;
+      for (let i = 0; i < ents.length; i++) {
+        const en = ents[i];
+        en.show = show !== 0 && (show === 1 || en.val == null || en.val % 20 === 0);
       }
     }
   }
@@ -503,21 +709,7 @@
   function textSprite(txt, css, w, plate) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const g = c.getContext('2d');
-    g.font = 'bold 40px "Segoe UI", system-ui, -apple-system, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    function draw(s, col) {
-      g.clearRect(0, 0, 256, 64);
-      if (plate) {
-        g.fillStyle = 'rgba(8,14,22,.62)';
-        g.beginPath();
-        if (g.roundRect) g.roundRect(6, 6, 244, 52, 12); else g.rect(6, 6, 244, 52);
-        g.fill();
-      }
-      g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 12;
-      // 没有底板的字（框上的坐标数字）：描一圈深色边，星星上也能看清
-      if (!plate) { g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = 'rgba(3,7,13,.9)'; g.strokeText(s, 128, 34); }
-      g.fillStyle = col || css; g.fillText(s, 128, 34); g.shadowBlur = 0;
-    }
+    const draw = (s, col) => paintLabel(g, s, col || css, plate);
     draw(txt, css);
     const t = new T.CanvasTexture(c);
     if ('colorSpace' in t) t.colorSpace = T.SRGBColorSpace;
@@ -621,9 +813,186 @@
     return radiusOfMu(muAbs, vis || visOf({ kind: repel ? 'whitehole' : 'moon', mu: (repel ? -1 : 1) * muAbs }));
   }
 
+  /* 光晕登记表：所有 additive 柔光都记在这里一次，
+     ① 质量阶梯降档时整体缩小（叠加层数是手机填充率的大头）
+     ② 每帧把「铺满整屏」的那种巨大光晕按屏幕尺寸压回来，避免高倍放大时糊成一片白 */
+  const halos = [];
+  function registerHalos(root) {
+    root.traverse(o => {
+      if (o.isSprite && o.userData.isGlow && !o.userData.haloReg) {
+        o.userData.haloReg = true;
+        halos.push({ sp: o, sx: o.scale.x, sy: o.scale.y });
+      }
+    });
+  }
+  /* ── 屏幕空间恒定粗细的折线 ──
+     WebGL 里 LineBasicMaterial 的 linewidth 在绝大多数平台被忽略，线永远只有 1 像素：
+     在 3 倍屏的手机上细到几乎看不见。这里把折线展开成一条面向镜头的三角带，
+     每个顶点在着色器里按「屏幕像素」往法线方向撑开，所以缩放时粗细不变。 */
+  const fatLines = [];
+  function makeFatLine(maxPts, color, widthPx, opt) {
+    opt = opt || {};
+    const VN = maxPts * 2;
+    const pos = new Float32Array(VN * 3), prv = new Float32Array(VN * 3), nxt = new Float32Array(VN * 3);
+    const side = new Float32Array(VN), dist = new Float32Array(VN);
+    for (let i = 0; i < maxPts; i++) { side[i * 2] = -1; side[i * 2 + 1] = 1; }
+    const idx = new Uint32Array(Math.max(0, (maxPts - 1) * 6));
+    for (let i = 0; i < maxPts - 1; i++) {
+      const b = i * 6, v = i * 2;
+      idx[b] = v; idx[b + 1] = v + 1; idx[b + 2] = v + 2;
+      idx[b + 3] = v + 2; idx[b + 4] = v + 1; idx[b + 5] = v + 3;
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('aPrev', new T.BufferAttribute(prv, 3));
+    geo.setAttribute('aNext', new T.BufferAttribute(nxt, 3));
+    geo.setAttribute('aSide', new T.BufferAttribute(side, 1));
+    geo.setAttribute('aDist', new T.BufferAttribute(dist, 1));
+    geo.setIndex(new T.BufferAttribute(idx, 1));
+    const mat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      blending: opt.dashed ? T.NormalBlending : T.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new T.Color(color) },
+        uW: { value: widthPx }, uOp: { value: opt.opacity === undefined ? .9 : opt.opacity },
+        uRes: { value: new T.Vector2(innerWidth, innerHeight) },
+        uDash: { value: opt.dashed ? new T.Vector2(opt.dashSize || 2.2, (opt.dashSize || 2.2) + (opt.gapSize || 1.35)) : new T.Vector2(0, 1) }
+      },
+      vertexShader: `
+        uniform vec2 uRes; uniform float uW;
+        attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
+        varying float vD;
+        void main(){
+          vD = aDist;
+          vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+          vec4 p = projectionMatrix * modelViewMatrix * vec4(aPrev, 1.);
+          vec4 q = projectionMatrix * modelViewMatrix * vec4(aNext, 1.);
+          vec2 sc = c.xy / max(1e-4, c.w);
+          vec2 sp = p.xy / max(1e-4, p.w);
+          vec2 sq = q.xy / max(1e-4, q.w);
+          vec2 d = (sq - sp) * uRes;
+          if (dot(d, d) < 1e-12) d = vec2(1.0, 0.0);
+          d = normalize(d);
+          vec2 n = vec2(-d.y, d.x);
+          c.xy += n * (uW * .5) * aSide * 2.0 / uRes * c.w;
+          gl_Position = c;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uOp; uniform vec2 uDash; varying float vD;
+        void main(){
+          if (uDash.x > 0.0 && mod(vD, uDash.y) > uDash.x) discard;
+          gl_FragColor = vec4(uColor, uOp);
+        }`
+    });
+    const mesh = new T.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    if (opt.renderOrder !== undefined) mesh.renderOrder = opt.renderOrder;
+    mesh.visible = opt.visible !== false;
+    scene.add(mesh);
+    let cnt = 0;
+    function commit(n) {
+      cnt = n;
+      for (let i = 0; i < n; i++) {
+        const a = i > 0 ? i - 1 : 0, b = i < n - 1 ? i + 1 : n - 1;
+        const i3 = i * 3, a3 = a * 3, b3 = b * 3, v6 = i * 6;
+        prv[v6] = pos[a3]; prv[v6 + 1] = pos[a3 + 1]; prv[v6 + 2] = pos[a3 + 2];
+        nxt[v6] = pos[b3]; nxt[v6 + 1] = pos[b3 + 1]; nxt[v6 + 2] = pos[b3 + 2];
+        prv[v6 + 3] = pos[a3]; prv[v6 + 4] = pos[a3 + 1]; prv[v6 + 5] = pos[a3 + 2];
+        nxt[v6 + 3] = pos[b3]; nxt[v6 + 4] = pos[b3 + 1]; nxt[v6 + 5] = pos[b3 + 2];
+      }
+      let acc = 0;
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        if (i) acc += Math.hypot(pos[i3] - pos[i3 - 3], pos[i3 + 1] - pos[i3 - 2], pos[i3 + 2] - pos[i3 - 1]);
+        dist[i * 2] = acc; dist[i * 2 + 1] = acc;
+      }
+      geo.attributes.position.needsUpdate = true;
+      geo.attributes.aPrev.needsUpdate = true;
+      geo.attributes.aNext.needsUpdate = true;
+      geo.attributes.aDist.needsUpdate = true;
+      geo.setDrawRange(0, Math.max(0, (n - 1) * 6));
+    }
+    const api = {
+      mesh, geo, mat,
+      setColor(hex) { mat.uniforms.uColor.value.setHex(hex); },
+      setPoints(src, n) {
+        n = Math.min(n, maxPts);
+        for (let i = 0; i < n * 3; i++) pos[i] = src[i];
+        commit(n);
+      },
+      push(x, y, z) {
+        if (cnt >= maxPts) return;
+        pos[cnt * 3] = x; pos[cnt * 3 + 1] = y; pos[cnt * 3 + 2] = z;
+        commit(cnt + 1);
+      },
+      setCount(n) { geo.setDrawRange(0, Math.max(0, (Math.min(n, maxPts) - 1) * 6)); },
+      clear() { cnt = 0; geo.setDrawRange(0, 0); },
+      resize() { mat.uniforms.uRes.value.set(innerWidth, innerHeight); },
+      get visible() { return mesh.visible; },
+      set visible(v) { mesh.visible = v; }
+    };
+    fatLines.push(api);
+    return api;
+  }
+
   function glowSprite(color, size, opacity) {
     const s = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color, transparent: true, opacity: opacity === undefined ? 1 : opacity, depthWrite: false, blending: T.AdditiveBlending }));
-    s.scale.set(size, size, 1); return s;
+    s.scale.set(size, size, 1); s.userData.isGlow = true; return s;
+  }
+
+  /* 球体细分按屏幕大小走：远处只有几十像素的球没必要用 56×36 的网格。
+     每颗球备一高一低两套几何体，镜头拉近拉远时切换，切换点带一点回差。 */
+  const lodList = [];
+  const _lodV = new T.Vector3();
+  function lodSphere(r, segA, segB, mat) {
+    const loA = Math.max(10, Math.round(segA * .45)), loB = Math.max(8, Math.round(segB * .45));
+    const hi = new T.SphereGeometry(r, segA, segB), lo = new T.SphereGeometry(r, loA, loB);
+    const m = new T.Mesh(hi, mat);
+    m.userData.lod = { hi, lo, r, low: false };
+    lodList.push(m);
+    return m;
+  }
+  function applyLOD() {
+    const focal = innerHeight * camera.projectionMatrix.elements[5] * .5;
+    for (let i = 0; i < lodList.length; i++) {
+      const m = lodList[i];
+      if (!m.parent) continue;
+      const d = camera.position.distanceTo(m.getWorldPosition(_lodV));
+      const px = m.userData.lod.r * 2 * focal / Math.max(1, d);
+      const wantLow = px < 70;
+      if (wantLow !== m.userData.lod.low) {
+        m.userData.lod.low = wantLow;
+        m.geometry = wantLow ? m.userData.lod.lo : m.userData.lod.hi;
+      }
+    }
+  }
+
+  /* 边缘光壳：一颗比本体大 3.5% 的球，只在轮廓处发亮。
+     平行光只能给明暗分界，球体看起来还是「贴了张图的塑料球」；
+     加一层菲涅尔边缘光之后，球才有厚度，也才像一颗悬在真空里的天体。 */
+  const RIM_TINT = {
+    planet: 0x8fd0ff, gas: 0xcfe4ff, moon: 0xbcd8f5, rock: 0xffcfae,
+    blackhole: 0xffc78a, sun: 0xffe4bb, whitehole: 0xdff4ff, neutron: 0xcfe8ff
+  };
+  function addRim(g, vis, r) {
+    const col = RIM_TINT[vis]; if (!col) return;
+    const mat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uCol: { value: new T.Color(col) }, uP: { value: vis === 'gas' || vis === 'sun' ? .30 : .44 } },
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main(){ vN = normalize(normalMatrix * normal);
+          vec4 p = modelViewMatrix * vec4(position, 1.);
+          vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uP; varying vec3 vN; varying vec3 vP;
+        void main(){
+          float f = 1. - abs(dot(normalize(vN), normalize(-vP)));
+          float a = pow(clamp(f, 0., 1.), 2.8) * uP;
+          gl_FragColor = vec4(uCol, a);
+        }`
+    });
+    const m = new T.Mesh(new T.SphereGeometry(r * 1.035, 26, 18), mat);
+    m.userData.rim = true;
+    g.add(m);
   }
 
   function makeBody(cfg) {
@@ -635,12 +1004,12 @@
     const b = { kind: cfg.kind, vis: vis, r, r0: r, mu, pos: g.position, obj: g };
 
     if (vis === 'sun') {
-      g.add(new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: TEX.sun, color: 0xffd9a0 })));
+      g.add(lodSphere(r, 48, 32, new T.MeshBasicMaterial({ map: TEX.sun, color: 0xffd9a0 })));
       g.add(glowSprite(0xffb066, r * 6, .30)); g.add(glowSprite(0xffd08a, r * 2.4, .34));
     } else if (vis === 'planet' || vis === 'moon' || vis === 'rock') {
       const isMoon = vis === 'moon', isRock = vis === 'rock';
       const tex = isMoon ? rockyTex(7, true) : (isRock ? rockyTex(11, false) : rockyTex(3, false));
-      g.add(new T.Mesh(new T.SphereGeometry(r, 56, 36),
+      g.add(lodSphere(r, 56, 36,
         new T.MeshStandardMaterial({ map: tex, roughness: isRock ? .97 : .93, metalness: .02,
           color: isRock ? 0xd8b6a0 : 0xffffff })));
       if (!isMoon && !isRock) {
@@ -674,7 +1043,7 @@
       }
     } else if (vis === 'gas') {
       const tex = bandTex(['#c9a877', '#e3cfa4', '#9d7f57', '#f0e3c6', '#8a6a48']);
-      g.add(new T.Mesh(new T.SphereGeometry(r, 44, 30), new T.MeshStandardMaterial({ map: tex, roughness: .95 })));
+      g.add(lodSphere(r, 44, 30, new T.MeshStandardMaterial({ map: tex, roughness: .95 })));
       const rg = new T.RingGeometry(r * 1.55, r * 2.9, 128, 2);
       const uv = rg.attributes.uv, pp = rg.attributes.position;
       for (let i = 0; i < uv.count; i++) {
@@ -689,7 +1058,7 @@
          把黑洞最该有的「黑」全盖掉了 —— 收成 1.015~1.055 的一条线，
          吸积盘外径也按活动区尺寸封顶，不然 r=11 时盘会扫到框子外面 */
       const IN = r * 1.10, OUT = Math.min(r * 4.6, 44), SPAN = Math.max(.01, OUT - IN);
-      g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0x000000 })));
+      g.add(lodSphere(r, 32, 24, new T.MeshBasicMaterial({ color: 0x000000 })));
       const rg = new T.RingGeometry(IN, OUT, 128, 2);
       const uv = rg.attributes.uv, pp = rg.attributes.position;
       for (let i = 0; i < uv.count; i++) {
@@ -705,7 +1074,7 @@
       photon.rotation.x = Math.PI / 2; g.add(photon);
       g.add(glowSprite(0xffb066, Math.min(r * 4.6, 46), .16));
     } else if (vis === 'whitehole') {
-      g.add(new T.Mesh(new T.SphereGeometry(r, 32, 24), new T.MeshBasicMaterial({ color: 0xe8f4ff })));
+      g.add(lodSphere(r, 32, 24, new T.MeshBasicMaterial({ color: 0xe8f4ff })));
       g.add(glowSprite(0xdff4ff, r * 6.4, .5)); g.add(glowSprite(0x9fe4ff, r * 2.6, .9));
       for (const s of [-1, 1]) {
         const jet = glowSprite(0xc8e8ff, r * 6.6, .30);
@@ -722,7 +1091,7 @@
       }
       b.rings = rings;
     } else if (vis === 'neutron') {
-      g.add(new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshBasicMaterial({ color: 0xeaf6ff })));
+      g.add(lodSphere(r, 24, 18, new T.MeshBasicMaterial({ color: 0xeaf6ff })));
       g.add(glowSprite(0xbfe0ff, r * 12, .55));
       const beamMat = new T.MeshBasicMaterial({ map: TEX.beam, color: 0x9fd0ff, transparent: true, opacity: .30, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
       const beams = new T.Group();
@@ -732,6 +1101,8 @@
       }
       g.add(beams); b.beams = beams;
     }
+    addRim(g, vis, r);
+    registerHalos(g);
     bodyGroup.add(g);
     return b;
   }
@@ -859,6 +1230,7 @@
   /* 炮口闪光 + 炮管后坐：纯表现，发射点坐标只由 turret.position / aimDir 决定，不参与物理 */
   const muzzleFlash = glowSprite(0xd9f2ff, 1, 0);
   muzzleFlash.visible = false;
+  muzzleFlash.userData.dyn = true;      // 它的尺寸每帧都在被动画改，别让光晕调度去动它
   scene.add(muzzleFlash);
   let recoil = 0, flashT = 0;
   const FLASH_MS = .26;
@@ -869,23 +1241,20 @@
   ball.add(ballGlow); ball.visible = false; scene.add(ball);
 
   const TRAIL_MAX = 1200;
-  const trailGeo = new T.BufferGeometry();
-  trailGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(TRAIL_MAX * 3), 3));
-  const trail = new T.Line(trailGeo, new T.LineBasicMaterial({ color: 0x7fdcff, transparent: true, opacity: .85, blending: T.AdditiveBlending, depthWrite: false }));
-  trail.frustumCulled = false; scene.add(trail);
+  /* 实弹轨迹：屏幕空间恒定粗细（手机上 1px 线基本看不见） */
+  const trail = makeFatLine(TRAIL_MAX, 0x7fdcff, 2.4, { opacity: .85 });
   let trailN = 0;
   function trailPush(p) {
     if (trailN >= TRAIL_MAX) return;
-    const a = trailGeo.attributes.position;
-    a.setXYZ(trailN, p.x, p.y, p.z); trailN++; a.needsUpdate = true; trailGeo.setDrawRange(0, trailN);
+    trailN++; trail.push(p.x, p.y, p.z);
   }
-  function trailClear() { trailN = 0; trailGeo.setDrawRange(0, 0); }
+  function trailClear() { trailN = 0; trail.clear(); }
 
   const PREV_MAX = Math.ceil(20 / SUB) + 3; // 出膛、每个子步和终点均留有空间
   const prevGeo = new T.BufferGeometry();
   prevGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(PREV_MAX * 3), 3));
-  const prevLine = new T.Line(prevGeo, new T.LineBasicMaterial({ color: 0x9feaff, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending }));
-  prevLine.frustumCulled = false; scene.add(prevLine);
+  const prevLine = makeFatLine(PREV_MAX, 0x9feaff, 2.2, { opacity: .58 });
+  prevLine.visible = true;
 
   // 轨迹上的发光小点：远处也看得清这一条飞行的路
   const dotGeo = new T.BufferGeometry();
@@ -1014,6 +1383,11 @@
 
   /* ───────── 状态 ───────── */
   const cam = { yaw: .8, pitch: .15, dist: 136, bias: .22 };
+  /* 双击/双击空白回到这个机位。转过视角之后想一眼回到「正对着场地」的状态 */
+  const CAM_HOME = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist };
+  let glideYaw = 0, glidePitch = 0;          // 松手之后的惯性（每帧衰减）
+  /* 触觉反馈：手机上一声轻震，比在屏幕上多写一行「已放置」更直接 */
+  function buzz(ms) { if (IS_TOUCH && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { } } }
   const lookAt = new V();
   const pivot = new V();
   const state = {
@@ -1194,10 +1568,11 @@
     a.needsUpdate = d.needsUpdate = true;
     turns.attributes.position.needsUpdate = true; turns.setDrawRange(0,tn);
     prevGeo.setDrawRange(0, n); dotGeo.setDrawRange(0, dn);
+    prevLine.setPoints(a.array, n);
     showComparison();
     const r = lastRoute, ok = r.hit === 'target';
     const color = ok ? 0x7fffc0 : pvBody ? 0xffd58b : 0x9feaff;
-    prevLine.material.color.setHex(color);
+    prevLine.setColor(color);
     prevDots.material.color.setHex(color);
     routeEnd.position.copy(r.p);
     routeEnd.material.color.setHex(ok ? 0x72ffb8 : 0xffab80);
@@ -1235,7 +1610,7 @@
     trailClear(); trailPush(st.p);
     state.phase = 'fly'; state.flight = 0;
     startRecording();
-    prevGeo.setDrawRange(0, 0); dotGeo.setDrawRange(0, 0);
+    prevGeo.setDrawRange(0, 0); dotGeo.setDrawRange(0, 0); prevLine.clear();
   }
   function finish(ok, why) {
     state.phase = 'done';
@@ -1244,6 +1619,7 @@
     /* 命中通过：靶心放一圈扩散的光环（纯表现，判定已经在上面算完了） */
     if (ok) { hitT = .75; hitFx.visible = true; hitFx.position.copy(target.pos); }
     el.otitle.textContent = ok ? '通过' : '未通过';
+    buzz(ok ? 16 : 26);
     if (state.custom) {
       el.osub.textContent = ok ? '你摆的场能过。' : why;
       el.obtn.textContent = ok ? '再试一次' : '继续调整';
@@ -1280,7 +1656,7 @@
   function moveBody(e){
     const a=drag.grip,p=onPlane(e,a.plane);
     if(!p)return;
-    if(a.pick!==undefined){selectBody(a.pick);delete a.pick;}
+    if(a.pick!==undefined){if(panelMode!=='play')openPanel('play');selectBody(a.pick);delete a.pick;}
     const position=p.add(a.offset);
     const next=position.toArray().map(v=>bounded(Math.round(v)));
     if(coord.some((field,i)=>+field.value!==next[i])){putPoint(position);syncDepth();}
@@ -1333,8 +1709,11 @@
         if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);
       } else moveBody(e);
     }else{
-      cam.yaw-=(x-drag.x)*.0052;
-      cam.pitch=Math.max(-1.15,Math.min(1.15,cam.pitch+(y-drag.y)*.0042));
+      const dy=(x-drag.x), dp=(y-drag.y);
+      cam.yaw-=dy*.0052;
+      cam.pitch=Math.max(-1.15,Math.min(1.15,cam.pitch+dp*.0042));
+      /* 记下最后一段的速度：松手之后还会滑一点点，手感才像真手机，而不是「一松就定住」 */
+      glideYaw=-dy*.0052; glidePitch=dp*.0042;
     }
     drag.x=x;drag.y=y;
   });
@@ -1351,6 +1730,7 @@
     // A fast flick can finish between two video frames. Use the release position.
     if(d.touch&&d.grip&&d.moved)pendingDrag={clientX:e.clientX,clientY:e.clientY};
     flushDrag();stopGesture();
+    if(!d.moved && !d.grip && resetOnDoubleTap(e)) return;
     if(d.moved){
       if(panelMode==='play'){updateCamera();syncDepth();}
       return;
@@ -1368,6 +1748,23 @@
     releaseFinger(e);
     if(drag?.id===e.pointerId)stopGesture();
   }
+  /* 双击空白 = 回到默认机位。转了半天视角想回正面，不用再手忙脚乱地拖回去。
+     触屏走「两次轻点」，鼠标直接听 dblclick。 */
+  let lastTap = { t: 0, x: 0, y: 0 };
+  function homeCamera() {
+    cam.yaw = CAM_HOME.yaw; cam.pitch = CAM_HOME.pitch;
+    glideYaw = glidePitch = 0;
+    zoomTo(CAM_HOME.dist);
+  }
+  function resetOnDoubleTap(e) {
+    const now = performance.now();
+    if (now - lastTap.t < 340 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+      lastTap.t = 0; homeCamera(); return true;
+    }
+    lastTap = { t: now, x: e.clientX, y: e.clientY };
+    return false;
+  }
+  canvas.addEventListener('dblclick', e => { e.preventDefault(); homeCamera(); });
   canvas.addEventListener('pointercancel',cancelPointer);
   canvas.addEventListener('lostpointercapture',cancelPointer);
   window.addEventListener('blur',stopAll);
@@ -1619,6 +2016,7 @@
     if (state.placed.length >= maxCores()) { P.info.textContent = '这一关最多摆 ' + maxCores() + ' 颗天体。'; return; }
     remember(); state.placed.push(cfg); buildField(); renderList(); paintPick(null);
     selectBody(state.placed.length - 1);   // 刚放下的这颗立刻选中，坐标/大小/位置马上看得见
+    buzz(10);
   }
 
   P.mu.addEventListener('input', () => { P.muv.textContent = P.mu.value; paintVisTag(); refreshPreview(); paintPlaneMark(); queueLive(); });
@@ -2088,9 +2486,16 @@
   depth.addEventListener('input', moveDepth);
 
   // 按下时保留偏移，拖动边缘时球心不会跳到手指下面。
+  /* 手指遮挡补偿：拾取点抬到指尖上方一点，不然球总是被手掌盖住、点不中也看不见落点 */
+  const TOUCH_LIFT = 26;
+  function aimPt(e) {
+    const lift = e.pointerType === 'touch' ? TOUCH_LIFT : 0;
+    return { x: e.clientX, y: e.clientY - lift };
+  }
   function rayFor(e) {
+    const p = aimPt(e);
     camera.updateMatrixWorld();
-    pickRay.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);
+    pickRay.setFromCamera({x:p.x/innerWidth*2-1,y:1-p.y/innerHeight*2},camera);
     return pickRay.ray;
   }
   function planeAt(p) {
@@ -2105,6 +2510,7 @@
   }
   // 真正的球面优先。只有点在空白处，才扩展小天体的可触区域。
   function touchAt(e){
+    const ap=aimPt(e);
     const ray=rayFor(e);
     const focal=innerHeight*camera.projectionMatrix.elements[5]/2;
     let best=null,score=Infinity;
@@ -2115,8 +2521,8 @@
       sphere.set(b.pos,b.r);
       const onSurface=ray.intersectSphere(sphere,point);
       center.copy(b.pos).project(camera);
-      const dist=Math.hypot((center.x+1)*innerWidth/2-e.clientX,(1-center.y)*innerHeight/2-e.clientY);
-      if(!onSurface&&dist>Math.max(22,focal*b.r/depth+3))continue;
+      const dist=Math.hypot((center.x+1)*innerWidth/2-ap.x,(1-center.y)*innerHeight/2-ap.y);
+      if(!onSurface&&dist>Math.max(26,focal*b.r/depth+12))continue;
       const priority=onSurface?point.distanceTo(camera.position):10000+dist;
       if(priority<score){
         const {placedIndex,lvIndex}=b.obj.userData;
@@ -2126,19 +2532,19 @@
     return best;
   }
   function grip(e,hit){
-    if(panelMode!=='play'||state.phase!=='aim')return null;
+    if(state.mode!=='play'||state.phase!=='aim')return null;
     const touch=e.pointerType==='touch';
     let b=activeBody(),pick;
-    if(touch && hit?.own && !pvBody && hit.body!==b && (hit.solid||!b)){
-      b=hit.body;pick=hit.idx;
-    }
+    /* 点到哪颗就拖哪颗：不用先点开面板、也不用先把它选中 */
+    if(hit?.body && !pvBody && hit.body!==b){ b=hit.body; pick=hit.idx; }
     if(!b)return null;
+    /* 面板没开、又没点中任何天体：这回按下是转视角，别抢成拖动 */
+    if(!panelMode && !hit)return null;
     const ray=rayFor(e);
     let r=Math.max(3.5,b.r);
     if(touch){
       const depth=-b.pos.clone().applyMatrix4(camera.matrixWorldInverse).z;
-      r=Math.max(b.r,44*depth/(innerHeight*camera.projectionMatrix.elements[5]));
-      if(hit?.solid&&hit.body!==b&&!b.isPreview)return null;
+      r=Math.max(b.r,52*depth/(innerHeight*camera.projectionMatrix.elements[5]));  // 手指比鼠标粗
     }
     if(!ray.intersectsSphere(new T.Sphere(b.pos,r)))return null;
     const plane=planeAt(b.pos),at=onPlane(e,plane);
@@ -2274,10 +2680,34 @@
     paintSel(); syncDepth(); paintPlaneMark(); reportPlacement();
   }
 
-  window.addEventListener('resize', () => {
-    stopAll();endHold();frameLayout();updateCamera();if(panelMode==='play')syncDepth();
+  /* 屏幕尺寸 / 软键盘 / 横竖屏变化都走这一条：
+     相机取景框、面板让位、辉光 RT、粗线的像素宽度，一次全部重算 */
+  function relayout() {
+    frameLayout(); updateCamera();
+    if (panelMode === 'play') syncDepth();
     renderer.setSize(innerWidth, innerHeight, false);
-  });
+    resizeBloom();
+    for (let i = 0; i < fatLines.length; i++) fatLines[i].resize();
+    refreshHalos();
+  }
+  window.addEventListener('resize', () => { stopAll(); endHold(); relayout(); });
+  window.addEventListener('orientationchange', () => { stopAll(); endHold(); setTimeout(relayout, 120); });
+  /* 手机键盘弹出时 layout viewport 不变、只有 visualViewport 变，
+     不处理的话面板会被键盘压掉半截，相机取景框也不会让位。 */
+  if (window.visualViewport) {
+    let kvT = 0;
+    const onVV = () => {
+      clearTimeout(kvT);
+      kvT = setTimeout(() => {
+        const vv = window.visualViewport;
+        document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        document.documentElement.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
+        relayout();
+      }, 90);
+    };
+    window.visualViewport.addEventListener('resize', onVV);
+    window.visualViewport.addEventListener('scroll', onVV);
+  }
 
   /* 布局历史只保存数据。拖动和连续输入在松手或离开输入框后才分成下一笔。 */
   function byId(id){return document.getElementById(id);}
@@ -2362,20 +2792,10 @@
   const compareBtn=byId('compare'), difference=byId('difference');
   const seek=byId('seek'),transport=byId('transport'),pauseBtn=byId('pause');
   const tape=new Float64Array(PREV_MAX*3);
-  const echoGeo=new T.BufferGeometry();
-  echoGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(tape.length),3));
-  echoGeo.setAttribute('lineDistance',new T.BufferAttribute(new Float32Array(PREV_MAX),1));
-  const echo=new T.Line(echoGeo,new T.LineDashedMaterial({
-    color:0xcf9fff,dashSize:2.2,gapSize:1.35,transparent:true,opacity:.90,depthWrite:false
-  }));
-  echo.renderOrder=3;echo.frustumCulled=false;echo.visible=false;scene.add(echo);
+  const echo=makeFatLine(PREV_MAX,0xcf9fff,2.2,{dashed:true,dashSize:2.2,gapSize:1.35,opacity:.90,renderOrder:3,visible:false});
   const echoEnd=glowSprite(0xcda0ff,5,.85);
   echoEnd.visible=false;scene.add(echoEnd);
-  const playback=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({
-    color:0x87e0ff,transparent:true,opacity:.87,depthWrite:false
-  }));
-  playback.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(tape.length),3));
-  playback.visible=false;playback.frustumCulled=false;scene.add(playback);
+  const playback=makeFatLine(PREV_MAX,0x87e0ff,2.2,{opacity:.87,visible:false});
   const layouts=[];
   let count=0,nearest2=Infinity,dirtyBoard=true,previousGap=null;
   let cursor=0,playing=false,boardIndex=-1,returnBoard='';
@@ -2396,18 +2816,9 @@
   }
   function sealRecording() {
     previousGap=Math.max(0,Math.sqrt(nearest2)-TARGET_R);
-    const a=echoGeo.attributes.position,d=echoGeo.attributes.lineDistance;
-    let dist=0;
-    for(let i=0;i<count;i++){
-      const k=i*3;
-      a.setXYZ(i,tape[k],tape[k+1],tape[k+2]);
-      if(i)dist+=Math.hypot(tape[k]-tape[k-3],tape[k+1]-tape[k-2],tape[k+2]-tape[k-1]);
-      d.setX(i,dist);
-    }
-    a.needsUpdate=d.needsUpdate=true;echoGeo.setDrawRange(0,count);
+    echo.setPoints(tape,count);
     echoEnd.position.copy(st.p);
-    const p=playback.geometry.attributes.position;
-    p.array.set(tape.subarray(0,count*3));p.needsUpdate=true;
+    playback.setPoints(tape,count);
     document.body.classList.remove('inflight');
     showComparison();
   }
@@ -2455,7 +2866,7 @@
     }
     ball.position.fromArray(tape,3*i);
     if (i<count-1)ball.position.lerp(nearPt.fromArray(tape,3*i+3),cursor-i);
-    playback.geometry.setDrawRange(0,i+1);
+    playback.setCount(i+1);
     seek.value=i;
     const time=(cursor*SUB).toFixed(2)+' / '+((count-1)*SUB).toFixed(2)+' 秒';
     byId('stamp').textContent=time;
@@ -2496,7 +2907,7 @@
     closePanel();resetFlightUI(true);
     state.phase='aim';state.flight=0;hitT=0;hitFx.visible=false;trailClear();
     ball.visible=false;st.p.copy(turret.position);st.v.set(0,0,0);
-    prevGeo.setDrawRange(0,0);dotGeo.setDrawRange(0,0);
+    prevGeo.setDrawRange(0,0);dotGeo.setDrawRange(0,0);prevLine.clear();
     routeEnd.visible=false;turns.setDrawRange(0,0);
     el.over.classList.remove('on');
     updatePreview();openPanel('play');
@@ -2677,16 +3088,45 @@
 
   /* ───────── 主循环 ───────── */
   const clock = new T.Clock();
-  let bucket = 0;
+  let bucket = 0, frameTick = 0, booted = false;
+  /* 一帧里主画面要先画进 RT、再叠 4 个全屏 pass，info 自动重置会把它们算成最后一趟。
+     改成手动重置：perf() 拿到的是这一帧全部的绘制开销。 */
+  renderer.info.autoReset = false;
 
   // 自适应清晰度：手机先按屏幕真实分辨率跑；一掉帧就把像素比降一档，稳住之后再慢慢升回来。
   // 画面尺寸不变、材质不变，只是少画些像素 —— 弱机帧率能明显上来，强机还是全清晰。
-  const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);
+  const DPR_MAX = Math.min(window.devicePixelRatio || 1, DPR_CAP);
   let dprNow = DPR_MAX, fAcc = 0, fN = 0, goodWin = 0;
+  let QL = 0;                                  // 0 全效 / 1 收光晕 / 2 省电档
   function setDPR(v) {
     v = Math.max(1, Math.min(DPR_MAX, +v.toFixed(2)));
     if (v === dprNow) return;
-    dprNow = v; renderer.setPixelRatio(v);
+    dprNow = v; renderer.setPixelRatio(v); resizeBloom();
+  }
+  /* 光晕调度：① 质量阶梯整体缩放叠加层；② 把「铺满整屏」的巨大光晕按屏幕像素压回来。
+     additive 的柔光是手机上的填充率大头，缩小它比减三角形有效得多。 */
+  function refreshHalos() {
+    const mul = QL <= 0 ? 1 : QL === 1 ? .78 : .55;
+    const focal = innerHeight * camera.projectionMatrix.elements[5] * .5;
+    const cap = innerHeight * .92;
+    for (let i = 0; i < halos.length; i++) {
+      const h = halos[i], sp = h.sp;
+      if (!sp.parent || sp.userData.dyn) continue;
+      sp.getWorldPosition(_lodV);
+      const d = Math.max(1, camera.position.distanceTo(_lodV));
+      const px = h.sy * mul * focal / d;
+      const k = px > cap ? cap / px : 1;
+      sp.scale.set(h.sx * mul * k, h.sy * mul * k, 1);
+    }
+  }
+  function applyQuality() {
+    refreshHalos();
+    const grain = document.getElementById('grain');
+    if (grain) grain.style.display = QL >= 2 ? 'none' : '';   // 颗粒是一层全屏混合，省电档先关它
+    scene.traverse(o => {
+      if (o.userData && o.userData.rim) o.visible = QL < 2;          // 省电档不要边缘光
+      if (o.isPoints && o.parent === sky) o.visible = QL < 2;        // 中景/近景尘埃也先关掉
+    });
   }
 
   function frameLayout() {
@@ -2725,15 +3165,27 @@
     /* 页面被切到后台（手机切 App、iPad 锁屏、别的标签页）：这段什么都不用画，
        直接跳过物理和渲染，省电也省发热；回来时 dt 已被夹到 1/20，不会一下飞很远 */
     if (document.hidden) { fAcc = 0; fN = 0; goodWin = 0; return; }
+    flushSkyWaiters();                     // 星图烘焙的一小片，接着上一帧继续
+    renderer.info.reset();
     state.time += dt;
 
     // 每 45 帧看一次平均帧时：太慢就降像素比，快了再升回去
     fAcc += raw; fN++;
     if (fN >= 45) {
       const avg = fAcc / fN; fAcc = 0; fN = 0;
-      if (avg > 1 / 42 && dprNow > 1) { setDPR(dprNow - .25); goodWin = 0; }
-      else if (avg < 1 / 57 && dprNow < DPR_MAX) { if (++goodWin >= 2) { setDPR(dprNow + .25); goodWin = 0; } }
-      else goodWin = 0;
+      if (avg > 1 / 42) {
+        goodWin = 0;
+        /* 慢下来的处理顺序：先少画像素，像素比到底了再收叠加层，最后才进省电档。
+           反过来的话，一掉帧就把画质砍掉一半，恢复时又回不来。 */
+        if (dprNow > 1) setDPR(dprNow - .25);
+        else if (QL < 2) { QL++; applyQuality(); }
+      } else if (avg < 1 / 57) {
+        if (++goodWin >= 2) {
+          goodWin = 0;
+          if (QL > 0) { QL--; applyQuality(); }
+          else if (dprNow < DPR_MAX) setDPR(dprNow + .25);
+        }
+      } else goodWin = 0;
     }
 
     for (const b of bodies) {
@@ -2770,8 +3222,20 @@
     targetGroup.rotation.y += dt * .5;
     targetGroup.rotation.x += dt * .22;
 
+    /* 甩动之后的那点惯性：每帧按 0.9 衰减，几帧就停，不会有漂移感 */
+    if (glideYaw || glidePitch) {
+      cam.yaw += glideYaw;
+      cam.pitch = Math.max(-1.15, Math.min(1.15, cam.pitch + glidePitch));
+      glideYaw *= .9; glidePitch *= .9;
+      if (Math.abs(glideYaw) < 2e-4 && Math.abs(glidePitch) < 2e-4) glideYaw = glidePitch = 0;
+    }
     updateCamera();
-    cullFrameLabels();
+    /* 框上的数字不需要每帧重算：3 帧一次就够顺，省下来的时间给真正的动画 */
+    frameTick = (frameTick + 1) % 60;
+    if (frameTick % 3 === 1) cullFrameLabels();
+    if (frameTick % 4 === 2) refreshHalos();
+    if (frameTick % 15 === 3) applyLOD();
+    syncLabels();
     if (pickMark.visible) pickRing.lookAt(camera.position);
     if (selGuide.visible) selGuide.children[0].quaternion.copy(camera.quaternion);
     key.position.set(-.86,.62,.43).applyQuaternion(camera.quaternion).multiplyScalar(140);
@@ -2805,7 +3269,13 @@
     if (state.phase==='replay' && playing) scrub(cursor+dt*(+byId('speed').value)/SUB);
     if (state.phase==='fly'||state.phase==='replay')camera.updateMatrixWorld();
     drawForces();
-    renderer.render(scene, camera);
+    renderFrame();
+    /* 第一帧真的画出来了，才把骨架屏撤掉——按「脚本加载完」撤会露出半张没准备好的画面 */
+    if (!booted) {
+      booted = true;
+      const b = document.getElementById('boot');
+      if (b) { b.classList.add('off'); setTimeout(() => b.remove(), 800); }
+    }
   }
 
   /* ───────── 调试钩子 ───────── */
@@ -2907,8 +3377,11 @@
     levelBtns.forEach((b, i) => b.classList.toggle('on', !state.custom && i === state.level));
   }
 
+  buildLabelMesh();
   frameLayout();
   applyLevel(LEVELS[0]);
+  registerHalos(scene);
+  applyQuality();
   syncLevelBar();
   animate();
 })();
