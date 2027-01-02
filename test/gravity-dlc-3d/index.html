@@ -236,7 +236,7 @@
   /* 飞行辅助与录像 */
   #vectors {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:hidden}
   #vectors[hidden]{display:none}
-  #source-ring,#force-vector{filter:drop-shadow(0 1px 2px #000)}
+  #source-ring,#force-vector{shape-rendering:geometricPrecision}
   #top{z-index:3}
   #aids{margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   #aids button,#p-tools button,#transport button,#transport select,#result-tools button{
@@ -458,10 +458,43 @@
 .touch-ui #p-visrow .chip{min-height:46px;justify-content:center;padding:3px 1px}
 .touch-ui #p-visrow .chip .nm{font-size:10px}
 .touch-ui #p-visrow .chip .mt{font-size:8.5px}
+/* 首帧骨架：three + game.js 还没到之前先给一块「像那么回事」的底，别让手机白屏干等 */
+#boot{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;
+  padding-bottom:9vh;color:#7f9bb6;font:12px/1.6 ui-monospace,monospace;letter-spacing:.14em;
+  background:radial-gradient(120% 90% at 50% 40%,#0b1424 0%,#05080f 60%,#02040a 100%);
+  transition:opacity .38s ease}
+#boot.off{opacity:0;pointer-events:none}
+#boot i{display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;
+  background:#66d9ff;box-shadow:0 0 10px #66d9ff;animation:bp 1.15s infinite ease-in-out}
+@keyframes bp{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.18)}}
+/* 暗角 + 极轻颗粒：几乎不花钱，但画面立刻就「聚焦」了，也少一点塑料味 */
+#vig{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(132% 100% at 50% 46%,rgba(0,0,0,0) 46%,rgba(2,5,12,.40) 78%,rgba(1,3,8,.70) 100%)}
+#grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.055;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='150'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='150' height='150' filter='url(%23n)' opacity='.75'/></svg>");
+  background-size:150px 150px}
+@media (prefers-reduced-motion:reduce){#grain{display:none}}
+/* 横屏手机：竖向只剩 390px 上下，面板不能再按 45vw 撑开，收成右侧窄栏 */
+@media (orientation:landscape) and (max-height:500px){
+  .touch-ui #panel,.touch-ui.placing #panel{
+    top:calc(env(safe-area-inset-top) + 4px);bottom:calc(env(safe-area-inset-bottom) + 4px);
+    right:calc(env(safe-area-inset-right) + 4px);left:auto;transform:none;
+    width:clamp(228px,33vw,300px);padding:6px 8px;gap:4px;
+  }
+  .touch-ui #levels{bottom:calc(env(safe-area-inset-bottom) + 7px);left:10px;transform:none}
+  .touch-ui #fire{bottom:calc(env(safe-area-inset-bottom) + 7px);width:33vw;min-width:118px;height:46px;font-size:14px}
+  .touch-ui #panel :is(select,input[type=number],input[type=text]){font-size:15px;min-height:32px}
+  .touch-ui #panel #p-tools button{min-height:34px;min-width:38px}
+  .touch-ui #p-visrow .chip{min-height:38px}
+}
 </style>
+<link rel="preload" as="script" href="lib/three.global.js?v=1">
+<link rel="preload" as="script" href="game.js?v=32">
 <link rel="stylesheet" href="/test/input.css?v=1"><script src="/test/input.js?v=1" data-game="space"></script><link rel="stylesheet" href="/test/visual.css?v=1"></head>
 <body>
 <canvas id="c"></canvas><div id="touch-pos" hidden aria-hidden="true"></div>
+<div id="vig" aria-hidden="true"></div><div id="grain" aria-hidden="true"></div>
+<div id="boot"><i></i>引力井 · 载入中</div>
 
 <div id="top">
   <div id="lv">01 · 引力绕行</div>
@@ -577,7 +610,7 @@
     <div class="erowline"><button class="ebtn" id="p-play">试玩</button>
       <button class="ebtn" id="p-pub">发布到大厅</button></div>
   </div>
-  <div id="p-info"></div><small id="build">3D v31</small>
+  <div id="p-info"></div><small id="build">3D v32</small>
   </div>
 </div>
 
@@ -590,6 +623,15 @@
 
 <script src="lib/three.global.js?v=1"></script>
 <script src="../gwshare.js?v=1"></script>
-<script src="game.js?v=31"></script>
+<script src="game.js?v=32"></script>
+<script>
+/* 回头客加速：three.global.js 有 669KB，第二次打开不该再从网络上重新拉一遍。
+   SW 只缓存静态库，html / game.js 一律先走网络，改了版本号立刻生效，不会卡住更新。 */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { });
+  });
+}
+</script>
 </body>
 </html>
